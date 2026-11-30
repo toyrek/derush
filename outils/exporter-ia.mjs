@@ -4,7 +4,9 @@
 // lib/exporter.mjs, jamais par l'IA.
 //
 //   node outils/exporter-ia.mjs <dossier remotion du pack> <Composition> <sortie.mp4> --echelle 2
-//        [--props '{"afficherConsignes": false}'] [--duree 74.4]   (--duree : la durée de la vidéo livrée, vérifiée avant)
+//        [--props '{"afficherConsignes": false}'] [--duree 74.4] [--muet]
+//   --duree : la durée de la vidéo livrée, vérifiée avant ; --muet : l'image seule (Dérush y remet ensuite le son de la
+//   vidéo livrée, tel quel : le mixage final de l'IA a pu être fait après le rendu, dans un autre fichier)
 //
 // Il écrit « Rendered N/M » au fil du rendu (Dérush en tire la progression), puis « FINI <largeur> <hauteur> ».
 import fs from 'node:fs';
@@ -18,6 +20,8 @@ const option = (nom, defaut = null) => { const i = args.indexOf(nom); if (i < 0)
 const echelle = Math.min(4, Math.max(0.25, Number(option('--echelle', '1')) || 1));
 const props = {afficherConsignes: false, ...JSON.parse(option('--props', '{}'))};
 const dureeAttendue = Number(option('--duree', '0')) || 0;
+const muet = args.includes('--muet');
+if (muet) args.splice(args.indexOf('--muet'), 1);
 const [REM, composition, SORTIE] = args;
 if (!REM || !composition || !SORTIE) { console.error('usage : node exporter-ia.mjs <remotion> <Composition> <sortie.mp4> --echelle 2'); process.exit(2); }
 const dossier = path.resolve(REM);
@@ -39,7 +43,7 @@ try {
   const tmp = `${SORTIE}.part.mp4`;
   let dernier = -1;
   await renderMedia({
-    composition: comp, serveUrl, codec: 'h264', outputLocation: tmp, inputProps: props, scale: echelle, crf: 15, colorSpace: 'bt709',
+    composition: comp, serveUrl, codec: 'h264', outputLocation: tmp, inputProps: props, scale: echelle, crf: 15, colorSpace: 'bt709', muted: muet,
     imageFormat: 'jpeg', jpegQuality: 98, chromiumOptions: {gl: 'angle'}, overwrite: true,
     onProgress: ({renderedFrames}) => {
       if (renderedFrames !== dernier && (renderedFrames - dernier >= 10 || renderedFrames === comp.durationInFrames)) { dernier = renderedFrames; console.log(`Rendered ${renderedFrames}/${comp.durationInFrames}`); }
