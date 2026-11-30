@@ -573,6 +573,20 @@ async function feuilleNouveauProjet({espace: voulu = null, serie: serieVoulue = 
   });
   champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') f.querySelector('[data-f="creer"]').click(); });
 }
+/**
+ * Une IA change de projet (12.2, le montage à distance) : ce que fait le bouton Bibliothèque (enregistrer, fermer), sans
+ * afficher la bibliothèque. Une feuille ouverte se ferme ; une prise au micro ou à la caméra, elle, n'est jamais coupée.
+ */
+async function quitterProjetPourIA() {
+  if (ENR.actif()) throw new Error('Un enregistrement (micro ou caméra) est ouvert dans Dérush : la personne doit l’arrêter d’abord.');
+  if (feuilleOuverte()) fermerFeuille();
+  if (feuilleOuverte()) throw new Error('Une fenêtre de Dérush demande une réponse à la personne : elle doit la fermer d’abord.');
+  if (!P) return;
+  await sauver(true);
+  await api('POST', '/api/projets/fermer').catch(() => {});
+  P = null;
+  VO.oublier();
+}
 async function quitter() {
   if (NATIF) return natif('quitter');
   // le serveur sait tout ce qui travaille (l'IA qui monte, un rendu, les tâches en attente, une analyse, une prise),
@@ -7495,7 +7509,7 @@ function sectionPorte(d) {
     <p class="cx-intro">Branche l’app Claude, ChatGPT ou Claude Code : elles montent directement dans Dérush, geste par geste, sous tes yeux. Chaque geste s’annule d’un ⌘Z. Rien ne sort de ton ordinateur.</p>
     <div class="cx-grille trois">${carte('claude')}${carte('codex')}${carte('claude-code')}</div>
     <div class="porte-pied"><label class="interrupteur" title="Laisser les IA branchées monter dans Dérush"><input type="checkbox" data-porte-ouvrir${p.fermee ? '' : ' checked'}><i></i></label><span>${p.fermee ? 'Porte fermée : aucune IA ne peut toucher à tes montages.' : 'Porte ouverte'}</span>
-      <span class="espace"></span>${p.fermee ? '' : vivant}<button class="btn petit" data-porte-copier title="Pour Cursor, Gemini, Windsurf ou une autre app qui parle MCP">${ic('copier')}Autre app</button></div>
+      <span class="espace"></span>${p.fermee ? '' : vivant}<button class="btn petit" data-porte-copier title="Pour OpenBot, Cursor, Gemini, Windsurf ou une autre app qui parle MCP">${ic('copier')}Autre app</button></div>
   </section>`;
 }
 /** HyperFrames, le second moteur de rendu : des vidéos écrites en HTML, et environ 450 blocs prêts. */
@@ -7839,8 +7853,8 @@ async function feuilleConnexions() {
     }
     if (e.target.closest('[data-porte-copier]')) {
       const texte = d.porte?.autres ?? '';
-      try { await navigator.clipboard.writeText(texte); note('Configuration copiée : colle-la dans les réglages MCP de ton app (Cursor, Gemini, Windsurf…).'); } catch {
-        feuille(`<h3>Brancher une autre app</h3><p class="sous-titre">Colle ceci dans les réglages MCP de ton app (Cursor, Gemini, Windsurf…), puis redémarre-la.</p><pre class="selectionnable porte-config">${esc(texte)}</pre><div class="pied"><span class="espace"></span><button class="btn principal" data-fermer>OK</button></div>`).querySelector('[data-fermer]').onclick = () => feuilleConnexions();
+      try { await navigator.clipboard.writeText(texte); note('Configuration copiée : colle-la dans les réglages MCP de ton app (OpenBot, Cursor, Gemini, Windsurf…).'); } catch {
+        feuille(`<h3>Brancher une autre app</h3><p class="sous-titre">Colle ceci dans les réglages MCP de ton app (OpenBot, Cursor, Gemini, Windsurf…), puis redémarre-la.</p><pre class="selectionnable porte-config">${esc(texte)}</pre><div class="pied"><span class="espace"></span><button class="btn principal" data-fermer>OK</button></div>`).querySelector('[data-fermer]').onclick = () => feuilleConnexions();
       }
       return;
     }
@@ -9130,6 +9144,26 @@ const PORTE = creerPorte({
   annuler: (sens) => annuler(sens),
   historique: () => ({annuler: ui.annuler.length, refaire: ui.refaire.length}),
   importer: async (chemins) => { const r = await api('POST', '/api/medias', {chemins}); await rafraichirMedias(); return r; },
+  // 12.2 : le montage à distance : une IA ouvre ou crée un projet comme la personne (enregistrer, fermer, ouvrir)
+  ouvrirProjet: async (dossier) => {
+    await quitterProjetPourIA();
+    await api('POST', '/api/projets/ouvrir', {dossier});
+    await demarrerEditeur();
+    return {titre: P?.titre ?? null};
+  },
+  creerProjet: async ({titre, format = 'auto', genre = 'trend', espace = null}) => {
+    await quitterProjetPourIA();
+    const r = await api('POST', '/api/projets', {titre: titre || TITRES_MODE.montage, espace, serie: null});
+    // les mêmes réglages que la feuille « Nouveau projet » : un montage, le style du genre, sans sous-titres
+    const look = TYPES_VIDEO[genre]?.look ?? 'simple';
+    const sortie = format !== 'auto' ? {preset: format, fps: 30, auto: false} : {auto: true, fps: 30};
+    await api('PUT', '/api/projet', {mode: 'montage', sortie, brief: {type: TYPES_VIDEO[genre] ? genre : 'trend'},
+      style: {...LOOKS[look].style, look, sous_titres: {...LOOKS[look].style.sous_titres, style: 'aucun'}}});
+    prefs.ecrire('espace.dernier', r.espace ?? espace);
+    rechargerEspaces();
+    await demarrerEditeur();
+    return {racine: r.racine, espace: r.espace};
+  },
   fiche: (id) => api('GET', `/api/medias/${id}/fiche`),
   api: (methode, url, corps) => api(methode, url, corps),
   // les gestes qui fabriquent un fichier, et le son détaché (Dérush 12) : les mêmes que les boutons de l'inspecteur
@@ -9138,6 +9172,10 @@ const PORTE = creerPorte({
   calerSurLeTemps: (id) => calerSurLeTemps(id),
   // une IA a lancé « Créer la vidéo » : la fenêtre la suit comme si la personne avait cliqué
   evenement: (e) => {
+    // 12.2 : une IA extérieure a confié le montage à l'IA de Dérush (demander_montage) : la colonne de l'IA la suit…
+    if (e?.type === 'demande' && !ui.remplacee) { chargerClaude(); return; }
+    // … ou importe des rushes depuis le Drive (importer_depuis_drive) : les médias se relisent à chaque arrivée
+    if (e?.type === 'medias' && !ui.remplacee) { if (P) rafraichirMedias().catch(() => {}); return; }
     // 12.1 : une IA fabrique une animation (le bloc arrivera dans la piste des effets quand ses images seront prêtes)
     if (e?.type === 'animation' && !ui.remplacee) return note(`${e.ia ?? 'Une IA'} fabrique une animation${e.nom ? ` (« ${e.nom} »)` : ''} : elle se posera dans la timeline dès qu’elle sera prête.`);
     if (e?.type !== 'rendu' || !e.tache || ui.remplacee) return;
@@ -9186,6 +9224,26 @@ window.derush = {
   ajouterEffet: (modele, t = null) => ajouterEffet(modele, t), selectionner: (id) => selectionner({type: indication(id) ? 'indic' : 'item', id}),
   projet: () => P, style: () => styleDuProjet(),
   importer: async (chemins) => { const r = await api('POST', '/api/medias', {chemins}); await rafraichirMedias(); return r; },
+  // 12.2 : le montage à distance : une IA ouvre ou crée un projet comme la personne (enregistrer, fermer, ouvrir)
+  ouvrirProjet: async (dossier) => {
+    await quitterProjetPourIA();
+    await api('POST', '/api/projets/ouvrir', {dossier});
+    await demarrerEditeur();
+    return {titre: P?.titre ?? null};
+  },
+  creerProjet: async ({titre, format = 'auto', genre = 'trend', espace = null}) => {
+    await quitterProjetPourIA();
+    const r = await api('POST', '/api/projets', {titre: titre || TITRES_MODE.montage, espace, serie: null});
+    // les mêmes réglages que la feuille « Nouveau projet » : un montage, le style du genre, sans sous-titres
+    const look = TYPES_VIDEO[genre]?.look ?? 'simple';
+    const sortie = format !== 'auto' ? {preset: format, fps: 30, auto: false} : {auto: true, fps: 30};
+    await api('PUT', '/api/projet', {mode: 'montage', sortie, brief: {type: TYPES_VIDEO[genre] ? genre : 'trend'},
+      style: {...LOOKS[look].style, look, sous_titres: {...LOOKS[look].style.sous_titres, style: 'aucun'}}});
+    prefs.ecrire('espace.dernier', r.espace ?? espace);
+    rechargerEspaces();
+    await demarrerEditeur();
+    return {racine: r.racine, espace: r.espace};
+  },
   enregistrer: (genre) => (genre === 'camera' ? ENR.camera() : genre === 'voix' ? ENR.voix() : ENR.ouvrir()), enregistre: () => ENR.actif(),
   claude: () => ui.claude, ecrire: (texte) => { montrerClaude(); ui.brouillon = texte; const ta = $('#cl-texte'); if (ta) { ta.value = texte; majEnvoi(); } }, envoyer: () => envoyerDemande(),
   vue: (v, n, k) => montrerVue(v, n, k), ui: () => ui,

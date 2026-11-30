@@ -351,6 +351,8 @@ const ctx = {
   file,
   app: modeApp || modeCoque,
   natif: modeCoque,
+  // une fenêtre va s'ouvrir (12.2 : la porte des IA lui laisse le temps de s'afficher après un lancement)
+  fenetre: !sansNavigateur,
   ouvrir(dossier, titre) {
     const racine = path.resolve(dossier);
     // sans derush.json (projet mis à la corbeille, dossier refait sous le même nom), on repart de ce qui est sur le disque

@@ -157,6 +157,16 @@ Sur ton téléphone, tu vois ton IA travailler : les images qu'elle fabrique ou 
 - **Regarder d'abord.** Au départ, le téléphone regarde seulement. Si tu veux lui écrire ou l'arrêter de là-bas, allume **Écrire à l'IA depuis le téléphone** dans la même fenêtre.
 - **Un Wi-Fi que tu connais.** La liaison n'est pas chiffrée (comme toute adresse d'un réseau local) : garde-la pour chez toi ou pour l'association, pas pour un Wi-Fi public. **Couper** referme tout, et un téléphone se retire d'un clic.
 
+## Monte à distance, avec ton agent IA (12.2)
+
+Tu es loin de ton ordinateur, et tes rushes sont sur ton Google Drive ? Écris à ton agent IA depuis ton téléphone (OpenBot, Claude Code, ChatGPT…) : « Monte les rushes du dossier Japon/Jour 3 en Reel de 45 secondes. » Il ouvre Dérush, crée le projet, importe les rushes depuis ton Drive, confie le montage à l'IA de Dérush, te dit où elle en est (avec une image), puis dépose la vidéo finie dans ton Drive. Tu la regardes dans l'app Google Drive de ton téléphone.
+
+- **Branche ton agent une fois.** Dans Connexions, la section de la porte des IA : l'app Claude, ChatGPT et Claude Code en un clic. Pour OpenBot ou une autre app, **Autre app** copie la configuration à coller dans ses réglages MCP.
+- **Ce qu'il sait faire de plus.** Lister, ouvrir et créer tes projets ; parcourir ton Drive et en importer des rushes (Dérush vérifie la place sur le disque et n'importe rien deux fois) ; confier le montage à l'IA de Dérush (Claude, ChatGPT ou Gemini, au niveau que tu veux, Mode Hollywood compris) ; suivre son travail ; l'arrêter ; envoyer la vidéo dans ton Drive (Mon Drive › Dérush › le titre du projet).
+- **Dérush fermé ?** Le premier outil que ton agent appelle l'ouvre, comme tu le ferais.
+- **Aux couleurs de Dérush.** Dans les apps qui les affichent, Dérush a son icône, et chaque outil un pictogramme sur une pastille de la couleur de sa famille.
+- **Ce qu'il faut.** Ton ordinateur allumé, branché sur secteur, réglé pour ne pas se mettre en veille, connecté à Internet, avec Google Drive pour ordinateur. Ton agent doit tourner sur cet ordinateur : rien de Dérush n'est ouvert sur Internet.
+
 ## Tes médias, analysés
 
 À l'import, Dérush regarde et écoute chaque rush : image sombre, plate ou brûlée, dominante de couleur, tourné en **Log**, bruit de fond, voix étouffée, écho. Des pastilles le disent sur les vignettes ; la fiche du média (menu « … ») détaille tout. **Analyser** fait regarder tes rushes par ton IA, sans les poser dans la timeline : ce qu'ils contiennent, leurs meilleurs moments, leurs défauts. Ton IA de montage s'en sert, et voit tous tes médias, même ceux que tu n'as pas posés.
@@ -198,7 +208,7 @@ Ouvre Dérush, puis **Connexions** (la prise, en haut à droite). Chaque carte s
 | 👂 | **Earshot** | L'oreille de l'IA : écouter, choisir, fabriquer un son (facultatif) | *Ajouter* (2,5 Go) |
 | ⏱️ | **Ralenti fluide** | Des ralentis sans saccades, jusqu'à 8 fois plus lents (RIFE) ; sans lui, l'IA ralentit avec FFmpeg, moins finement | *Installer* (18 Mo, sur Mac) |
 | 🔍 | **Agrandisseur** | Agrandir une image ou une vidéo trop petite, jusqu'à la 4K, en inventant les détails (Real-ESRGAN) | *Installer* (43 Mo, sur Mac) |
-| 🚪 | **Ouvre Dérush à tes IA** | L'app Claude, ChatGPT (Codex) ou Claude Code montent directement dans Dérush, geste par geste, sous tes yeux (39 outils) ; un interrupteur ferme la porte | *Brancher* (l'app Claude te demande « Installer ») |
+| 🚪 | **Ouvre Dérush à tes IA** | L'app Claude, ChatGPT (Codex) ou Claude Code montent directement dans Dérush, geste par geste, sous tes yeux (48 outils, dont le montage à distance) ; un interrupteur ferme la porte | *Brancher* (l'app Claude te demande « Installer ») |
 | <img src="public/logos/googledrive.svg" width="22"> | **Google Drive** | Donner tes fichiers du Drive à l'IA, y envoyer tes vidéos | Un interrupteur (il faut Google Drive pour ordinateur) |
 | <img src="public/logos/treg.svg" width="22" style="background:#000"> | **Treg** (conseillé) | Publier sur les réseaux, lire tes chiffres et tes commentaires, dresser ton profil de créateur | *Relier mes réseaux* : trois gestes, Dérush te guide et te montre quels réseaux sont reliés |
 | <img src="public/logos/blender.svg" width="22"> | **Blender** | La 3D réaliste (facultatif) | *Installer* |

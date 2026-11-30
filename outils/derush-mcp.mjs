@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import readline from 'node:readline';
+import {spawn} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -17,9 +18,8 @@ import {fileURLToPath} from 'node:url';
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const lib = (m) => import(pathToFileURL(path.join(ICI, '..', 'lib', m)).href);
 const {dossierSupport} = await lib('plateforme.mjs');
-const {DEFINITIONS, CONSIGNES_PORTE, NOM_SERVEUR, nomClient} = await lib('porte-ia-outils.mjs');
+const {CONSIGNES_PORTE, nomClient, PROTOCOLES, infoServeur, definitionsPour} = await lib('porte-ia-outils.mjs');
 const {VERSION} = await lib('commun.mjs');
-const PROTOCOLES = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const FICHIER = path.join(dossierSupport(), 'porte-ia.json');
 
 const dire = (...a) => process.stderr.write(`[derush-mcp] ${a.join(' ')}\n`);
@@ -30,6 +30,9 @@ let session = null; // l'identifiant de session donné par Dérush
 let protocole = null;
 let initialisation = null; // le message initialize de l'app, pour le rejouer quand Dérush s'ouvre (ou se relance)
 let nomIA = process.env.DERUSH_PORTE_IA || null; // le nom montré sur le curseur de l'IA
+// une IA lancée par Dérush lui-même pour une demande (il donne son nom au pont) : elle monte dans le projet ouvert, et
+// n'a pas le droit aux outils du montage à distance (changer de projet, se relancer, s'arrêter)
+const INTERNE = !!process.env.DERUSH_PORTE_IA;
 
 /** Envoie un message à Dérush ; rend {code, corps, entetes} ou lève une erreur « fermé ». */
 function poster(msg, porte) {
@@ -40,7 +43,7 @@ function poster(msg, porte) {
       headers: {
         'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'Content-Length': Buffer.byteLength(corps),
         Authorization: `Bearer ${porte.cle}`, ...(session ? {'Mcp-Session-Id': session} : {}), ...(protocole ? {'MCP-Protocol-Version': protocole} : {}),
-        ...(nomIA ? {'x-derush-ia': nomIA} : {}),
+        ...(nomIA ? {'x-derush-ia': nomIA} : {}), ...(INTERNE ? {'x-derush-interne': '1'} : {}),
       },
     }, (res) => {
       let b = '';
@@ -81,6 +84,55 @@ async function initialiserDerush() {
 }
 
 const FERME = 'Dérush n’est pas ouvert sur cet ordinateur : ouvre Dérush (et le projet à monter), puis recommence. Rien n’a été changé.';
+
+// ——— 12.2 : le montage à distance. Dérush fermé, l'appel d'un outil l'ouvre (comme la personne le ferait), puis passe ———
+// porte-ia.json garde de quoi le relancer : son dossier (app), son Node et son dernier port. Le lancement passe par
+// derush.mjs, qui ouvre sa fenêtre (l'app Mac quand elle est installée). DERUSH_PONT_SANS_OUVRIR=1 : jamais (essais).
+const OUVERTURE_MS = Number(process.env.DERUSH_PONT_OUVERTURE_MS) || 60000;
+const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
+/**
+ * L'environnement de Dérush lancé par le pont : celui de l'app d'IA, sans ce qui la regarde elle (une session de Claude
+ * Code, son compte, ses clés) : l'IA que Dérush lancera ensuite s'y croirait dans une session imbriquée, ou sur un autre compte.
+ */
+function envLancement(env = process.env) {
+  return Object.fromEntries(Object.entries(env).filter(([k]) => !/^(CLAUDE|ANTHROPIC|CODEX|OPENAI|MCP_|DERUSH_PORTE_IA$|DERUSH_PONT_)/i.test(k)));
+}
+/** Ce que le pont lance pour ouvrir Dérush : {cmd, args, cwd} ou null (pas de quoi le relancer). */
+function commandeOuverture(porte) {
+  if (!porte?.app || !porte?.node) return null;
+  const script = path.join(porte.app, 'derush.mjs');
+  if (!fs.existsSync(script) || !fs.existsSync(porte.node)) return null;
+  return {cmd: porte.node, args: [script, ...(Number(porte.port) > 0 ? ['--port', String(porte.port)] : [])], cwd: porte.app};
+}
+let ouverture = null; // un lancement en cours, partagé par les appels qui arrivent en même temps
+/** Ouvre Dérush s'il est fermé ; rend true quand sa porte répond. */
+async function ouvrirDerush() {
+  if (process.env.DERUSH_PONT_SANS_OUVRIR === '1') return false;
+  if (ouverture) return ouverture;
+  const avant = lirePorte();
+  const c = commandeOuverture(avant);
+  if (!c) return false;
+  ouverture = (async () => {
+    dire('Dérush est fermé : le pont l’ouvre pour l’IA.');
+    try {
+      const enfant = spawn(c.cmd, c.args, {cwd: c.cwd, detached: true, stdio: 'ignore', windowsHide: true, env: envLancement()});
+      enfant.on('error', (e) => dire('lancement impossible :', e.message));
+      enfant.unref();
+    } catch (e) { dire('lancement impossible :', e.message); return false; }
+    const fin = Date.now() + OUVERTURE_MS;
+    while (Date.now() < fin) {
+      await dormir(400);
+      const p = lirePorte();
+      // la porte est rouverte quand Dérush a réécrit son fichier (un autre lancement, une autre heure) et qu'il répond
+      if (!p?.port || p.le === avant?.le) continue;
+      const r = await versDerush({jsonrpc: '2.0', id: `pont-ouvert-${Date.now()}`, method: 'ping'}).catch(() => null);
+      if (r?.json) return true;
+    }
+    dire('Dérush ne s’est pas ouvert à temps.');
+    return false;
+  })().finally(() => { ouverture = null; });
+  return ouverture;
+}
 let derushVu = false; // l'initialisation a-t-elle été faite par Dérush lui-même ?
 
 async function traiter(msg) {
@@ -105,12 +157,21 @@ async function traiter(msg) {
   }
   if (r?.json) return ecrire(r.json);
   if (r?.vide || !requete) return;
+  // un outil appelé pendant que Dérush est fermé : le pont l'ouvre, lui rejoue l'initialisation, puis lui passe l'appel
+  if (msg.method === 'tools/call' && await ouvrirDerush()) {
+    try {
+      session = null;
+      derushVu = await initialiserDerush();
+      const r2 = await versDerush(msg);
+      if (r2?.json) return ecrire(r2.json);
+    } catch (e) { dire('erreur :', e.message); }
+  }
   // Dérush est fermé : le pont répond lui-même
   switch (msg.method) {
     case 'initialize':
-      return ecrire({jsonrpc: '2.0', id, result: {protocolVersion: protocole, capabilities: {tools: {listChanged: false}}, serverInfo: {name: NOM_SERVEUR, title: 'Dérush', version: VERSION}, instructions: CONSIGNES_PORTE}});
+      return ecrire({jsonrpc: '2.0', id, result: {protocolVersion: protocole, capabilities: {tools: {listChanged: false}}, serverInfo: infoServeur(protocole, VERSION), instructions: CONSIGNES_PORTE}});
     case 'ping': return ecrire({jsonrpc: '2.0', id, result: {}});
-    case 'tools/list': return ecrire({jsonrpc: '2.0', id, result: {tools: DEFINITIONS}});
+    case 'tools/list': return ecrire({jsonrpc: '2.0', id, result: {tools: definitionsPour(protocole)}});
     case 'tools/call': return ecrire({jsonrpc: '2.0', id, result: {content: [{type: 'text', text: FERME}], isError: true}});
     default: return ecrire({jsonrpc: '2.0', id, error: {code: -32601, message: `Méthode inconnue : ${msg.method}`}});
   }

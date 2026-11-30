@@ -208,6 +208,27 @@ const init2 = await demander({jsonrpc: '2.0', id: 1, method: 'initialize', param
 essai('une version inconnue : Dérush répond avec la sienne (la plus récente)', init2.corps.result.protocolVersion === PI.PROTOCOLES[0]);
 const liste = await demander({jsonrpc: '2.0', id: 2, method: 'tools/list'}, {entetes: {'mcp-session-id': sid}});
 essai('tools/list : tous les outils', liste.corps.result.tools.length === O.DEFINITIONS.length);
+essai('… une app d’une version d’avant 2025-11-25 reçoit exactement ce qu’elle recevait (ni icône, ni site)',
+  !('icons' in init.corps.result.serverInfo) && !('websiteUrl' in init.corps.result.serverInfo) && liste.corps.result.tools.every((t) => !('icons' in t)));
+// 12.2 : les icônes (MCP 2025-11-25) : celle de Dérush pour le serveur, un pictogramme sur pastille pour chaque outil
+const init3 = await demander({jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-11-25', capabilities: {}, clientInfo: {name: 'openbot', version: '0.81'}}});
+const sid3 = init3.entetes['mcp-session-id'];
+const si = init3.corps.result.serverInfo;
+const png = si.icons?.find((x) => x.mimeType === 'image/png');
+const pngOk = !!png && png.src.startsWith('data:image/png;base64,') && Buffer.from(png.src.split(',')[1], 'base64').subarray(1, 4).toString() === 'PNG';
+essai('2025-11-25 : le serveur a l’icône de Dérush (PNG 128 px et SVG), une description et son site',
+  init3.corps.result.protocolVersion === '2025-11-25' && pngOk && json(png.sizes) === json(['128x128']) && si.icons.some((x) => x.mimeType === 'image/svg+xml' && json(x.sizes) === json(['any']))
+  && si.websiteUrl === 'https://github.com/toyrek/derush' && /montage/.test(si.description ?? ''), {si: {...si, icons: si.icons?.map((x) => ({...x, src: x.src.slice(0, 40)}))}});
+const liste3 = await demander({jsonrpc: '2.0', id: 2, method: 'tools/list'}, {entetes: {'mcp-session-id': sid3}});
+const svgDe = (t) => Buffer.from(String(t.icons?.[0]?.src ?? '').split(',')[1] ?? '', 'base64').toString();
+const outils3 = liste3.corps.result.tools;
+essai('… chaque outil a son icône : un SVG dans le message, une pastille de la couleur de sa famille et un pictogramme blanc de Dérush',
+  outils3.length === O.DEFINITIONS.length && outils3.every((t) => t.icons?.length === 1 && t.icons[0].mimeType === 'image/svg+xml' && t.icons[0].src.startsWith('data:image/svg+xml;base64,')
+    && /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/.test(svgDe(t)) && /<rect [^>]*fill="#[0-9A-F]{6}"/.test(svgDe(t)) && /stroke="#fff"/.test(svgDe(t)) && !/<script|on[a-z]+=|href=/i.test(svgDe(t))),
+  outils3.filter((t) => !t.icons).map((t) => t.name));
+essai('… les familles se reconnaissent : couper (orange, des ciseaux), le Drive (vert, un nuage), confier le montage (rouge, une étincelle)',
+  /#F08C2E/.test(svgDe(outils3.find((t) => t.name === 'couper'))) && /#0F9D58/.test(svgDe(outils3.find((t) => t.name === 'parcourir_drive'))) && /#E2463B/.test(svgDe(outils3.find((t) => t.name === 'demander_montage')))
+  && svgDe(outils3.find((t) => t.name === 'couper')).includes('M8.7 8.4L20 17.5'));
 await demander({jsonrpc: '2.0', id: 3, method: 'tools/call', params: {name: 'lister_effets', arguments: {}}}, {entetes: {'mcp-session-id': sid}});
 essai('« Connexions » sait qui est venu (Claude Code) et ce qu’il a fait', PORTE.etat().ia.some((x) => x.nom === 'Claude Code') && PORTE.etat().journal.some((j) => j.outil === 'lister_effets' && j.ok && j.ia === 'Claude Code'), PORTE.etat());
 const notif = await demander({jsonrpc: '2.0', method: 'notifications/initialized'}, {entetes: {'mcp-session-id': sid}});
@@ -265,9 +286,79 @@ const pc = await pf.outil('lire_projet');
 essai('il s’initialise seul (la version demandée), donne la liste des outils, et chaque outil dit d’ouvrir Dérush (sans rien changer)',
   pi.result?.protocolVersion === '2025-06-18' && pi.result.serverInfo.name === 'derush' && pl.result?.tools?.length === O.DEFINITIONS.length && pc.isError && /ouvre Dérush/.test(pc.content[0].text), {pi, pc});
 await pf.fermer();
+{
+  const pf3 = pont({DERUSH_SUPPORT: fermeSupport});
+  const pi3 = await pf3.demande('initialize', {protocolVersion: '2025-11-25', capabilities: {}, clientInfo: {name: 'codex', version: '1'}});
+  const pl3 = await pf3.demande('tools/list');
+  await pf3.fermer();
+  essai('Dérush fermé, le pont donne aussi les icônes aux apps récentes (2025-11-25)',
+    pi3.result?.protocolVersion === '2025-11-25' && pi3.result.serverInfo.icons?.length === 2 && pl3.result?.tools?.every((t) => t.icons?.length === 1), {v: pi3.result?.protocolVersion, n: pi3.result?.serverInfo?.icons?.length});
+}
 essai('sur sa sortie, rien d’autre que du JSON (une ligne par message)', pf.brutes.length >= 3 && pf.brutes.every((l) => { try { JSON.parse(l); return true; } catch { return false; } }), pf.brutes.slice(0, 3));
 const v = spawnSync(process.execPath, [path.join(D, 'outils', 'derush-mcp.mjs'), '--verifier'], {env: {...process.env, DERUSH_SUPPORT: fermeSupport}, encoding: 'utf8'});
 essai('« --verifier » le dit en clair à la personne', v.status !== 0 && /Dérush n’a pas encore ouvert sa porte|fermé/.test(v.stdout), v.stdout);
+
+titre('Le pont ouvre Dérush pour une IA (12.2) : un faux Dérush, jamais le vrai');
+{
+  // un faux dossier de Dérush : son derush.mjs ouvre une porte qui répond, réécrit porte-ia.json et note son lancement
+  const fauxApp = path.join(T, 'faux-derush-app');
+  const ouvSupport = path.join(T, 'support-ouvert');
+  for (const d of [fauxApp, ouvSupport]) fs.mkdirSync(d, {recursive: true});
+  fs.writeFileSync(path.join(fauxApp, 'derush.mjs'), `import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+const S = process.env.DERUSH_SUPPORT;
+const cle = JSON.parse(fs.readFileSync(path.join(S, 'porte-ia.json'), 'utf8')).cle;
+const a = process.argv.slice(2);
+fs.writeFileSync(path.join(S, 'lancement.json'), JSON.stringify({args: a, env: Object.keys(process.env)}));
+fs.appendFileSync(path.join(S, 'lancements.log'), 'lancé\\n');
+const srv = http.createServer((req, res) => {
+  let b = '';
+  req.on('data', (x) => { b += x; });
+  req.on('end', () => {
+    if (req.headers.authorization !== 'Bearer ' + cle) { res.writeHead(401); return res.end('{}'); }
+    const m = JSON.parse(b);
+    if (m.id === undefined) { res.writeHead(202); return res.end(); }
+    const r = m.method === 'initialize' ? {protocolVersion: '2025-06-18', capabilities: {tools: {}}, serverInfo: {name: 'derush', version: 'faux'}}
+      : m.method === 'tools/call' ? {content: [{type: 'text', text: 'Le faux Dérush ouvert par le pont répond à ' + m.params.name + '.'}]} : {};
+    res.writeHead(200, {'Content-Type': 'application/json', 'Mcp-Session-Id': 'faux'});
+    res.end(JSON.stringify({jsonrpc: '2.0', id: m.id, result: r}));
+  });
+});
+srv.listen(Number(a[a.indexOf('--port') + 1]) || 0, '127.0.0.1', () => {
+  fs.writeFileSync(path.join(S, 'porte-ia.json'), JSON.stringify({cle, port: srv.address().port, pid: process.pid, app: ${json(fauxApp)}, node: process.execPath, le: new Date().toISOString()}));
+});
+setTimeout(() => process.exit(0), 90000);
+`);
+  const libre = () => new Promise((ok, ko) => { const s2 = net.createServer(); s2.on('error', ko); s2.listen(0, '127.0.0.1', () => { const q = s2.address().port; s2.close(() => ok(q)); }); });
+  const portOuv = await libre();
+  fs.writeFileSync(path.join(ouvSupport, 'porte-ia.json'), json({cle: 'b'.repeat(64), port: portOuv, pid: 999999, app: fauxApp, node: process.execPath, le: 'avant'}));
+  const init = (x) => x.demande('initialize', {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'openbot', version: '1'}});
+  const p0 = pont({DERUSH_SUPPORT: ouvSupport, DERUSH_PONT_SANS_OUVRIR: '1'});
+  await init(p0);
+  const r0 = await p0.outil('lister_projets');
+  await p0.fermer();
+  essai('avec DERUSH_PONT_SANS_OUVRIR=1, rien n’est lancé : l’outil dit d’ouvrir Dérush',
+    r0.isError && /ouvre Dérush/.test(r0.content[0].text) && !fs.existsSync(path.join(ouvSupport, 'lancement.json')), r0.content?.[0]?.text);
+  // l'app d'IA tourne dans une session de Claude Code, avec une clé et le nom du curseur : rien de cela ne passe à Dérush
+  const p1 = pont({DERUSH_SUPPORT: ouvSupport, CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', ANTHROPIC_API_KEY: 'sk-essai', OPENAI_API_KEY: 'sk-essai', DERUSH_PORTE_IA: 'Essai'});
+  await init(p1);
+  p1.notifier('notifications/initialized');
+  const l1 = await p1.demande('tools/list');
+  const lanceAvant = fs.existsSync(path.join(ouvSupport, 'lancement.json'));
+  const r1 = await p1.outil('lister_projets');
+  const lanc = fs.existsSync(path.join(ouvSupport, 'lancement.json')) ? JSON.parse(fs.readFileSync(path.join(ouvSupport, 'lancement.json'), 'utf8')) : null;
+  essai('la liste des outils ne lance rien ; l’appel d’un outil ouvre Dérush (sur son dernier port), attend sa porte, et passe l’appel',
+    l1.result?.tools?.length === O.DEFINITIONS.length && !lanceAvant && !r1.isError && /faux Dérush ouvert par le pont répond à lister_projets/.test(r1.content?.[0]?.text ?? '') && lanc?.args.join(' ') === `--port ${portOuv}`,
+    {r1: r1.content?.[0]?.text, args: lanc?.args, erreurs: p1.erreurs.join('').slice(-300)});
+  essai('… Dérush est lancé sans ce qui appartient à l’app d’IA (session de Claude Code, clés, nom du curseur)',
+    !!lanc && !lanc.env.some((k) => /^(CLAUDE|ANTHROPIC|OPENAI)|^DERUSH_PORTE_IA$/i.test(k)) && lanc.env.includes('DERUSH_SUPPORT'), lanc?.env.filter((k) => /CLAUDE|ANTHROPIC|OPENAI|DERUSH/i.test(k)));
+  const r2 = await p1.outil('suivre_montage');
+  const nLancements = fs.readFileSync(path.join(ouvSupport, 'lancements.log'), 'utf8').trim().split('\n').length;
+  essai('… et l’appel suivant va droit à Dérush ouvert (un seul lancement)', !r2.isError && /répond à suivre_montage/.test(r2.content?.[0]?.text ?? '') && nLancements === 1, {r2: r2.content?.[0]?.text, nLancements});
+  await p1.fermer();
+  try { process.kill(JSON.parse(fs.readFileSync(path.join(ouvSupport, 'porte-ia.json'), 'utf8')).pid); } catch { /* déjà parti */ }
+}
 
 // ——— 2 bis. brancher les apps (dans le dossier personnel d'essai : jamais les vrais réglages) ———
 titre('Brancher les apps d’IA (dans un dossier personnel d’essai)');
@@ -953,6 +1044,103 @@ console.log('Encoded 1/1');
     const ev = await ia.outil('etat_video');
     essai('etat_video : la dernière vidéo, sa durée, son niveau sonore', !ev.isError && /Dernière vidéo/.test(ev.content[0].text));
     await ia.fermer();
+
+    titre('Le montage à distance (12.2) : une IA extérieure (OpenBot) crée un projet, importe du Drive, confie le montage, suit, envoie');
+    {
+    // un faux Drive (DERUSH_DRIVE : jamais le vrai) : deux jours de tournage au Japon, et un document qui n'est pas un rush
+    const DRV = process.env.DERUSH_DRIVE;
+    fs.mkdirSync(path.join(DRV, 'Japon', 'Kyoto'), {recursive: true});
+    fs.mkdirSync(path.join(DRV, 'Japon', 'Osaka'), {recursive: true});
+    video(path.join(DRV, 'Japon', 'Kyoto', 'kyoto-temple.mp4'), 360, 640, 3);
+    video(path.join(DRV, 'Japon', 'Kyoto', 'kyoto-rue.mp4'), 360, 640, 2, 'smptebars');
+    video(path.join(DRV, 'Japon', 'Osaka', 'osaka.mp4'), 360, 640, 2);
+    fs.writeFileSync(path.join(DRV, 'Japon', 'liste.txt'), 'pas un rush');
+    const dd = (r) => JSON.parse(r.content.at(-1).text.split('\n').at(-1));
+    const restaurantAvant = disque();
+    const ob = pont({DERUSH_SUPPORT: SUPPORT});
+    await ob.demande('initialize', {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'openbot', version: '1.0'}});
+    ob.notifier('notifications/initialized');
+    const lp = await ob.outil('lister_projets');
+    essai('lister_projets : les projets de la bibliothèque, et celui qui est ouvert', !lp.isError && dd(lp).some((x) => x.titre === 'Restaurant' && x.ouvert === true && x.rushes === restaurantAvant.medias.length), lp.content[0].text);
+    const dv0 = await ob.outil('parcourir_drive');
+    const dv1 = await ob.outil('parcourir_drive', {dossier: '/drive/Japon/'});
+    const dv2 = await ob.outil('parcourir_drive', {dossier: 'drive/Japon/Kyoto'});
+    essai('parcourir_drive : les racines, puis les dossiers (avec leurs vidéos), puis les rushes d’un dossier, sans le document',
+      !dv0.isError && dd(dv0).sous_dossiers.some((x) => x.dossier === 'drive') && !dv1.isError && json(dd(dv1).sous_dossiers.map((x) => [x.nom, x.videos]).sort()) === json([['Kyoto', 2], ['Osaka', 1]])
+      && !dv2.isError && dd(dv2).fichiers.length === 2 && dd(dv2).fichiers.every((f) => f.genre === 'video' && f.rel.startsWith('drive/Japon/Kyoto/') && f.sur_cet_ordinateur === true),
+      {dv1: dv1.content.at(-1).text.slice(0, 300), dv2: dv2.content.at(-1).text.slice(0, 300)});
+    const dvx = await ob.outil('parcourir_drive', {dossier: 'drive/Nulle part'});
+    essai('… un dossier qui n’y est pas : dit clairement (après avoir relu le Drive)', dvx.isError && /pas \(ou plus\) dans ton Drive/.test(dvx.content[0].text), dvx.content[0].text);
+    // l'IA que Dérush lance elle-même (son pont porte son nom) ne change pas de projet et ne se relance pas
+    const interne = pont({DERUSH_SUPPORT: SUPPORT, DERUSH_PORTE_IA: 'Claude'});
+    await interne.demande('initialize', {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'claude-code', version: 'x'}});
+    const ri = await interne.outil('creer_projet', {titre: 'Pas permis'});
+    const rd = await interne.outil('demander_montage', {consigne: 'monte'});
+    await interne.fermer();
+    essai('l’IA lancée par Dérush ne peut ni créer un projet, ni se relancer : ces outils servent à une IA extérieure', ri.isError && rd.isError && /IA extérieure/.test(ri.content[0].text) && !fs.existsSync(path.join(BIBLIO, 'Pas permis')), ri.content[0].text);
+
+    const cp = await ob.outil('creer_projet', {titre: 'Japon à distance', format: 'vertical', genre: 'trend'});
+    const JAPON = path.join(BIBLIO, 'Japon à distance');
+    const jdisque = () => JSON.parse(fs.readFileSync(path.join(JAPON, 'derush.json'), 'utf8'));
+    const pageJapon = await jusqua("window.derush.projet()?.titre === 'Japon à distance'", 10000);
+    const jd = fs.existsSync(path.join(JAPON, 'derush.json')) ? jdisque() : null;
+    essai('creer_projet : la fenêtre enregistre le projet ouvert, crée « Japon à distance » et l’ouvre (vertical, style trend, sans sous-titres)',
+      !cp.isError && pageJapon && jd?.mode === 'montage' && jd.sortie.preset === 'vertical' && jd.sortie.auto === false && jd.style.look === 'trend' && jd.style.sous_titres.style === 'aucun' && jd.brief.type === 'trend'
+      && json(disque().montage.map((x) => x.id)) === json(restaurantAvant.montage.map((x) => x.id)),
+      {cp: cp.content.at(-1).text.slice(0, 200), jd: jd && {mode: jd.mode, sortie: jd.sortie, look: jd.style?.look}});
+    await capture('08-projet-cree-par-une-ia');
+    const ib = await ob.outil('importer_depuis_drive', {dossier: 'drive/Japon/Kyoto', attendre: true});
+    const ibd = ib.isError ? null : dd(ib);
+    const lmJ = dd(await ob.outil('lister_medias'));
+    essai('importer_depuis_drive : les deux rushes du dossier, copiés dans le projet et importés (dans l’ordre de prise de vue)',
+      !ib.isError && ibd.etat === 'fini' && ibd.ajoutes.length === 2 && lmJ.length === 2 && lmJ.every((m) => m.genre === 'video') && fs.readdirSync(path.join(JAPON, 'rushes')).filter((f) => f.endsWith('.mp4')).length === 2,
+      {ib: ib.content.at(-1).text.slice(0, 300), lmJ: lmJ.map((m) => m.nom)});
+    essai('… la fenêtre les montre aussitôt dans ses médias', await jusqua('window.derush.projet()?.medias?.length === 2', 8000), await js('window.derush.projet()?.medias?.length'));
+    const ib2 = await ob.outil('importer_depuis_drive');
+    essai('… sans rien : où en est l’import (fini, deux fichiers)', !ib2.isError && /Import fini/.test(ib2.content[0].text) && dd(ib2).ajoutes.length === 2, ib2.content[0].text);
+    const ib3 = await ob.outil('importer_depuis_drive', {dossier: 'drive/Japon/Kyoto', attendre: true});
+    essai('… le même dossier une seconde fois : rien n’est importé deux fois', !ib3.isError && dd(ib3).deja === 2 && dd(await ob.outil('lister_medias')).length === 2, ib3.content.at(-1).text.slice(0, 200));
+
+    await js('window.__demandePermise = true');
+    const dm = await ob.outil('demander_montage', {consigne: 'Un Reel rythmé de Kyoto, avec un titre animé.', ia: 'claude', niveau: 'rapide'});
+    const occupe = await ob.outil('ouvrir_projet', {projet: 'Restaurant'});
+    essai('demander_montage : l’IA de Dérush (un faux Claude) part monter, au niveau demandé', !dm.isError && dd(dm).en_cours === true && dd(dm).niveau === 'rapide' && /C’est parti/.test(dm.content[0].text), dm.content.at(-1).text);
+    essai('… pendant qu’elle travaille, changer de projet est refusé (rien ne bouge)', occupe.isError && /travaille en ce moment/.test(occupe.content[0].text) && (await js('window.derush.projet()?.titre')) === 'Japon à distance', occupe.content[0].text);
+    let vuEnCours = null;
+    let fin = null;
+    for (let k = 0; k < 240 && !fin; k++) {
+      const sv = await ob.outil('suivre_montage');
+      const x = sv.isError ? null : dd(sv);
+      if (x?.en_cours && !vuEnCours) vuEnCours = {texte: sv.content[0].text, x};
+      if (x && !x.en_cours && x.versions?.length) fin = {texte: sv.content[0].text, x};
+      else await dormir(500);
+    }
+    essai('suivre_montage, pendant le travail : son étape, le temps passé et ses gestes', !!vuEnCours && /travaille depuis/.test(vuEnCours.texte) && Array.isArray(vuEnCours.x.derniers_gestes), vuEnCours?.texte);
+    essai('… à la fin : sa réponse, et sa vidéo (fichier, durée)', !!fin && /Fini/.test(fin.texte) && /J’ai monté dans ta timeline/.test(fin.x.reponse ?? '') && fin.x.versions.at(-1).videos[0]?.fichier?.endsWith('.mp4'), fin?.x);
+    await js('window.__demandePermise = false');
+    essai('… et la fenêtre a suivi : la conversation montre la réponse de l’IA, ses gestes sont dans la timeline',
+      await jusqua("(() => { const c = window.derush.claude(); return !!c && !c.en_cours && c.echanges.at(-1)?.role === 'claude'; })()", 15000) && (await page()).montage.some((x) => x.titre === 'Par le faux Claude'),
+      await js('JSON.stringify({c: window.derush.claude()?.echanges?.at(-1)?.role, montage: window.derush.projet()?.montage?.length})'));
+    const si = await ob.outil('suivre_montage', {image: true});
+    essai('suivre_montage avec image : une image du montage, à montrer à la personne', !si.isError && si.content[0].type === 'image' && si.content[0].data.length > 1000, si.content.map((c) => c.type));
+    const ar = await ob.outil('arreter_montage');
+    essai('arreter_montage, quand rien ne travaille : le dit, sans rien changer', !ar.isError && dd(ar).arrete === false, ar.content[0].text);
+    const ed = await ob.outil('envoyer_sur_drive');
+    const surDrive = path.join(DRV, 'Dérush', 'Japon à distance');
+    const envoyes = fs.existsSync(surDrive) ? fs.readdirSync(surDrive) : [];
+    essai('envoyer_sur_drive : la vidéo la plus récente est déposée dans le Drive (Dérush › titre du projet)',
+      !ed.isError && envoyes.length === 1 && envoyes[0] === dd(ed).fichier && fs.statSync(path.join(surDrive, envoyes[0])).size > 1000 && /drive › Dérush › Japon à distance/.test(dd(ed).dossier), {ed: ed.content.at(-1).text, envoyes});
+    const ev2 = await ob.outil('envoyer_sur_drive', {video: '../derush.json'});
+    essai('… un fichier qui n’est pas une vidéo du projet est refusé', ev2.isError && /\.mp4/.test(ev2.content[0].text), ev2.content[0].text);
+    const op = await ob.outil('ouvrir_projet', {projet: 'Restaurant'});
+    essai('ouvrir_projet : la fenêtre enregistre « Japon à distance » et rouvre « Restaurant », tel qu’il était',
+      !op.isError && await jusqua("window.derush.projet()?.titre === 'Restaurant'", 10000) && json((await page()).montage.map((x) => x.id)) === json(restaurantAvant.montage.map((x) => x.id))
+      && jdisque().montage.some((x) => x.titre === 'Par le faux Claude'), op.content.at(-1).text);
+    const op2 = await ob.outil('ouvrir_projet', {projet: MAISON});
+    essai('… un dossier qui n’est pas un projet de la bibliothèque est refusé', op2.isError && /Aucun projet/.test(op2.content[0].text), op2.content[0].text);
+    await ob.fermer();
+
+    }
 
     titre('La page et le serveur');
     essai('aucune erreur dans la page', erreursPage.length === 0, erreursPage.slice(0, 5));

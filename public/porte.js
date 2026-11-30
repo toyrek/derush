@@ -6,7 +6,7 @@ import {CATALOGUE, LOOKS, POLICES, STYLES_SOUS_TITRES, styleComplet, reglagesDe,
 
 const t3 = (x) => arrondi(Number(x) || 0, 3);
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-const COULEURS_IA = {Claude: '#D97757', 'Claude Code': '#D97757', ChatGPT: '#10A37F', Gemini: '#4285F4', Cursor: '#E8E8E8', Copilot: '#8957E5', Windsurf: '#09B6A2'};
+const COULEURS_IA = {Claude: '#D97757', 'Claude Code': '#D97757', ChatGPT: '#10A37F', Gemini: '#4285F4', Cursor: '#E8E8E8', Copilot: '#8957E5', Windsurf: '#09B6A2', OpenBot: '#7C5CFF'};
 /** Une erreur dite à l'IA (rien n'a changé). */
 const refus = (texte) => { throw new Error(texte); };
 const nombre = (v) => (v === undefined || v === null || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : refus(`« ${v} » n’est pas un nombre.`));
@@ -144,6 +144,19 @@ export function creerPorte(c) {
   const GESTES = {
     // pas un outil : le serveur le demande avant de lire le montage enregistré (jouer() enregistre après chaque geste)
     enregistrer() { P(); return {texte: 'Enregistré.'}; },
+    // 12.2 : le montage à distance. La fenêtre change de projet comme la personne le ferait (elle enregistre d'abord le
+    // sien) ; le serveur a déjà vérifié que ni l'IA de Dérush ni un import depuis le Drive ne travaillent.
+    async ouvrir_projet({dossier}, ia) {
+      if (!dossier) refus('« dossier » manque.');
+      const r = await c.ouvrirProjet(String(dossier));
+      presence(ia, {texte: 'ouvre le projet'});
+      return {texte: 'Projet ouvert.', donnees: r ?? null};
+    },
+    async creer_projet({titre, format = 'auto', genre = 'trend', espace = null}, ia) {
+      const r = await c.creerProjet({titre: String(titre ?? ''), format, genre, espace});
+      presence(ia, {texte: 'crée le projet'});
+      return {texte: 'Projet créé.', donnees: r ?? null};
+    },
     lire_projet() {
       const v = vueProjet();
       return {texte: `« ${v.titre} » : ${v.format.nom} ${v.format.largeur}×${v.format.hauteur}, ${v.format.fps} i/s, ${dureeLisible(v.format.duree_s)} ; ${v.montage.length} élément${v.montage.length > 1 ? 's' : ''} au montage, ${v.par_dessus.length} par-dessus, ${v.effets.length} effet${v.effets.length > 1 ? 's' : ''}.`, donnees: v};
