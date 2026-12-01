@@ -113,8 +113,8 @@ animer, créer et exporter la vidéo). Rien ne sort de ton ordinateur ; un inter
 À la main aussi, Dérush a maintenant tous les gestes d'un logiciel de montage : vitesse d'un plan (ralenti, accéléré),
 fondu enchaîné et volet centrés sur la coupe, fondus d'entrée et de sortie (image et son, quatre courbes), arrêt sur
 image, lecture à l'envers, son détaché, marqueurs (touche M), ambiances de couleur, étalonnage copié, « Égaliser le
-son », « Couper sur le temps » d'une musique, et « Trouver un moment » (ce qu'on voit, grâce à Apple Vision, et ce qui
-est dit). L'export choisit le niveau du son (réseaux, podcast, télévision), d'autres formats d'un clic, un passage
+son », « Couper sur le temps » d'une musique, et « Trouver un moment » (ce qu'on voit, grâce à Apple Vision sur Mac ou au moteur Vision PC
+ailleurs, et ce qui est dit). L'export choisit le niveau du son (réseaux, podcast, télévision), d'autres formats d'un clic, un passage
 seulement, et le son seul en WAV. Ces idées viennent d'Editroom (Robbie Tilton, MIT) ; le code est celui de Dérush.
 
 ## Cinq façons de créer
@@ -332,7 +332,7 @@ Rien d'autre n'est installé ailleurs, sauf ce que tu acceptes (FFmpeg, Blender,
 - **Sur Mac, la première ouverture** : l'app n'est pas encore signée auprès d'Apple. Si macOS dit qu'il ne peut pas vérifier le développeur : *Réglages Système → Confidentialité et sécurité → Ouvrir quand même*, une seule fois.
 - **L'analyse de viralité** est une estimation faite par ton IA à partir de mesures et de repères publics : elle aide à améliorer une vidéo, elle ne prédit pas ses vues. Elle utilise ton abonnement Claude ou ChatGPT (une à trois minutes par analyse).
 - **Le suivi sur téléphone** a été essayé avec un téléphone simulé sur le même ordinateur, pas encore avec un vrai iPhone ni un vrai téléphone Android. Sur Windows, le pare-feu demande d'autoriser Node.js la première fois, et le réseau doit être réglé sur « Réseau privé » ; si l'ordinateur s'endort, le téléphone ne le voit plus (sur Mac, Dérush le garde éveillé tant que le téléphone regarde).
-- **Sur Mac seulement** : le recadrage qui suit les visages et le titre « derrière la personne » (ils utilisent Apple Vision).
+- **Le recadrage qui suit les visages, le titre « derrière la personne », la recherche par ce qu'on voit et la lecture du texte à l'écran** : sur Mac, Apple Vision ; sous Windows et Linux, le moteur Vision PC, fait de modèles libres, à installer d'un clic dans Réglages (environ 360 Mo ; 2,2 Go avec une carte NVIDIA, qui le rend bien plus rapide). Il n'a été essayé que sous Windows, avec et sans carte NVIDIA.
 - **Codex** travaille dans un bac à sable : il écrit dans le dossier du projet, et Dérush fait les rendus pour lui. Claude, lui, travaille directement.
 - **Le montage dans ta timeline** (12.1) a été essayé en vrai avec ChatGPT (Codex) ; avec Claude, seulement avec une IA d'essai qui fait les mêmes gestes. Gemini, lui, fabrique encore sa vidéo à part. Dis-nous ce qui coince.
 - **La publication** dépend de Treg et de tes comptes : TikTok en brouillon seulement, YouTube limité à quelques envois par jour, Instagram par un lien public temporaire. Elle n'a pas encore été essayée en vrai sur tous les réseaux.

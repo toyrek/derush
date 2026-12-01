@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Dérush — lit le texte à l'écran sur des images d'une vidéo, avec Apple Vision (sur le Mac, rien n'est envoyé en ligne).
+"""Dérush — lit le texte à l'écran sur des images d'une vidéo, avec Apple Vision sur le Mac, ou ailleurs avec le moteur
+Vision PC (outils/vision_pc.py : RapidOCR, et le correcteur d'orthographe de Windows). Rien n'est envoyé en ligne.
 
 Deux usages :
   controle.py lire <dossier d'images> <sortie.json>
       Pour chaque image (ordre alphabétique) : chaque ligne de texte lue, et chaque mot avec sa boîte
       (x, y, l, h en fractions de l'image, origine en haut à gauche) et la confiance de la lecture.
-      « connu » dit si le correcteur du Mac connaît le mot (français ou anglais) : un vrai mot n'est pas deux mots collés.
+      « connu » dit si le correcteur du Mac (ou de Windows) connaît le mot (français ou anglais) : un vrai mot n'est pas
+      deux mots collés.
   controle.py planche <description.json> <sortie.jpg>
       Une planche d'images réduites, avec des boîtes de couleur et une légende par image :
       {"colonnes": 8, "largeur": 220, "images": [{"fichier": "...", "legende": "3,5 s", "boites": [{"x": 0.1, "y": 0.2, "l": 0.3, "h": 0.05, "couleur": "#ff3030"}]}]}
@@ -39,9 +41,32 @@ def correcteur():
     return connu if langues else None
 
 
+def lire_pc(dossier, sortie):
+    """Hors du Mac : le moteur Vision PC, même sortie qu'Apple Vision."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import vision_pc
+    connu = vision_pc.correcteur()
+    fichiers = sorted(glob.glob(os.path.join(dossier, "*.jpg")) + glob.glob(os.path.join(dossier, "*.png")))
+    images = []
+    for n, f in enumerate(fichiers):
+        lignes = vision_pc.lire_texte(f)
+        if connu:
+            for l in lignes:
+                for x in l["mots"]:
+                    if sum(ch.isalpha() for ch in x["t"]) >= 4:
+                        x["connu"] = bool(connu(x["t"].strip(".,;:!?…()[]«»\"'’")))
+        images.append({"fichier": os.path.basename(f), "lignes": lignes})
+        print(f"progress={int((n + 1) * 100 / max(1, len(fichiers)))}%", file=sys.stderr, flush=True)
+    with open(sortie, "w", encoding="utf-8") as s:
+        json.dump({"langues": ["latin"], "lecteur": "rapidocr", "images": images}, s, ensure_ascii=False)
+
+
 def lire(dossier, sortie):
-    import Vision
-    from Foundation import NSURL
+    try:
+        import Vision
+        from Foundation import NSURL
+    except ImportError:
+        return lire_pc(dossier, sortie)
 
     connu = correcteur()
 

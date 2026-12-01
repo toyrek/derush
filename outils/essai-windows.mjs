@@ -174,7 +174,7 @@ try {
     const t = fs.readFileSync(path.join(D, f), 'utf8').split('\n').filter((x) => !/^\s*(\/\/|\*|\/\*\*)/.test(x)).join('\n');
     if (/shell:\s*(true|!!shell|avecShell)/.test(t) || /avecShell\(/.test(t)) restes.push(f);
   }
-  essai('plus aucun « shell: true » ni avecShell : tout passe par preparerLancement', restes.length === 0 || restes.every((f) => f === 'outils/essai-windows.mjs'), restes);
+  essai('plus aucun « shell: true » ni avecShell : tout passe par preparerLancement', restes.length === 0 || restes.every((f) => f.replace(/\\/g, '/') === 'outils/essai-windows.mjs'), restes);
 } catch (e) {
   essai('les essais sont allés au bout', false, e.stack);
 } finally {

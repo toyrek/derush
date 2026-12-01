@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Dérush — détoure la personne filmée, image par image, avec Apple Vision (sur le Mac, rien n'est envoyé en ligne).
+"""Dérush — détoure la personne filmée, image par image, avec Apple Vision sur le Mac, ou ailleurs avec le moteur
+Vision PC (outils/vision_pc.py : BiRefNet sur une carte NVIDIA, PP-HumanSeg sur le processeur). Rien n'est envoyé en ligne.
 
 Deux usages :
   detourer.py masques  <vidéo> <dossier> <t0> <t1> <fps> [largeur]
@@ -21,9 +22,15 @@ import tempfile
 import numpy as np
 from PIL import Image, ImageFilter
 
-import Quartz
-import Vision
-from Foundation import NSURL
+try:
+    import Quartz
+    import Vision
+    from Foundation import NSURL
+    APPLE = True
+except ImportError:  # hors du Mac : le moteur Vision PC, à côté de ce script
+    APPLE = False
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import vision_pc
 
 FFMPEG = os.environ.get("DERUSH_FFMPEG", "ffmpeg")
 FFPROBE = os.environ.get("DERUSH_FFPROBE", "ffprobe")
@@ -64,6 +71,8 @@ def cadence(video):
 
 def masque_personne(chemin):
     """Masque de la personne (0 à 1) pour une image, en qualité maximale."""
+    if not APPLE:
+        return vision_pc.masque_personne(chemin)
     h = Vision.VNImageRequestHandler.alloc().initWithURL_options_(NSURL.fileURLWithPath_(chemin), None)
     r = Vision.VNGeneratePersonSegmentationRequest.alloc().initWithCompletionHandler_(None)
     r.setQualityLevel_(Vision.VNGeneratePersonSegmentationRequestQualityLevelAccurate)

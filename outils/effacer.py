@@ -3,11 +3,13 @@
     python effacer.py <entrée> <sortie.mp4> [--de S] [--a S] [--zone x,y,l,h] [--methode auto|lama|telea]
                       [--modele lama_fp32.onnx] [--cache dossier] [--pas 2] [--hauteur-min 0.022]
 
-Où est le texte : Apple Vision le lit (une image sur --pas, gardé jusqu'à la lecture suivante), sur Mac ; ailleurs,
-ou pour ne pas toucher au texte filmé (une enseigne), --zone donne la bande à vider (en fractions de l'image : 0.05,0.72,
-0.9,0.16, ou en pixels). Seules les lignes d'au moins --hauteur-min de la hauteur comptent (un sous-titre, un titre).
+Où est le texte : Apple Vision le lit (une image sur --pas, gardé jusqu'à la lecture suivante), sur Mac ; ailleurs, le
+moteur Vision PC le repère (outils/vision_pc.py, RapidOCR). Pour ne pas toucher au texte filmé (une enseigne), --zone donne
+la bande à vider (en fractions de l'image : 0.05,0.72,0.9,0.16, ou en pixels). Seules les lignes d'au moins --hauteur-min
+de la hauteur comptent (un sous-titre, un titre).
 Le trou : les lettres et leur contour (d'après leur couleur), élargis ; la boîte entière si la couleur ne tranche pas.
-Le remplissage : LaMa (big-lama en ONNX, Apache-2.0) sur un carré autour du texte ramené à 512 px, par CoreML sur Mac ;
+Le remplissage : LaMa (big-lama en ONNX, Apache-2.0) sur un carré autour du texte ramené à 512 px, par CoreML sur Mac,
+par CUDA sur une carte NVIDIA ;
 Telea (OpenCV) si le modèle manque ou sur demande (aussi bon sur un fond uni, quinze fois plus rapide).
 Le son est recopié tel quel. Réponse : une ligne JSON sur la sortie ; « progress=NN% » sur la sortie d'erreur.
 """
@@ -69,8 +71,16 @@ if ZONE is None:
         VISION = (Vision, NSURL)
     except Exception:  # pas sur Mac, ou pyobjc absent
         VISION = None
-if ZONE is None and VISION is None:
-    print(json.dumps({"ok": False, "erreur": "Sans Apple Vision (Mac), donne la bande à vider : --zone x,y,l,h (fractions de l'image)."}))
+# hors du Mac : le moteur Vision PC (à côté de ce script), s'il est installé
+PC = None
+try:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import vision_pc
+    PC = vision_pc if (VISION is None and vision_pc.present("texte_reperer")) else None
+except Exception:  # noqa: BLE001 (pas de moteur Vision PC)
+    vision_pc = None
+if ZONE is None and VISION is None and PC is None:
+    print(json.dumps({"ok": False, "erreur": "Sans Apple Vision (Mac) ni le moteur Vision PC (Réglages), donne la bande à vider : --zone x,y,l,h (fractions de l'image)."}))
     sys.exit(0)
 TMP = tempfile.mkdtemp(prefix="derush-effacer-")
 
@@ -128,6 +138,8 @@ if A.methode != "telea" and A.modele and os.path.exists(A.modele):
         so = ort.SessionOptions()
         so.add_free_dimension_override_by_name("batch", 1)  # CoreML refuse une dimension libre
         fournisseurs = ["CPUExecutionProvider"]
+        if "CoreMLExecutionProvider" not in ort.get_available_providers() and vision_pc is not None:
+            fournisseurs = vision_pc.fournisseurs()  # CUDA d'abord, sur une carte NVIDIA
         if "CoreMLExecutionProvider" in ort.get_available_providers():
             cache = A.cache or os.path.join(tempfile.gettempdir(), "derush-effaceur-coreml")
             os.makedirs(cache, exist_ok=True)
@@ -181,7 +193,7 @@ while True:
         if ZONE:
             boites = [ZONE]
         elif (n - int(A.de * FPS)) % max(1, A.pas) == 0:
-            boites = boites_vision(img)
+            boites = boites_vision(img) if VISION else PC.boites_texte(img, A.hauteur_min)
         if boites:
             img = remplir(img, masque(img, boites))
             effacees += 1
@@ -194,5 +206,5 @@ enc.stdin.close()
 code = enc.wait()
 dec.wait()
 print(json.dumps({"ok": code == 0, "images": n, "effacees": effacees, "methode": "lama" if LAMA is not None else "telea",
-                  "lecture": "zone" if ZONE else "vision", "duree_s": round(time.perf_counter() - t0, 1), "sortie": A.sortie}))
+                  "lecture": "zone" if ZONE else "vision" if VISION else "vision_pc", "duree_s": round(time.perf_counter() - t0, 1), "sortie": A.sortie}))
 sys.exit(0)  # le compte rendu dit si tout s'est bien passé (« ok »)

@@ -1,0 +1,111 @@
+{
+  "releve": "2026-12-01",
+  "explication": "Le moteur Vision PC (outils/vision_pc.py) : ce qu'Apple Vision fait sur le Mac, avec des modèles libres en ONNX, hors du Mac. Installé chez la personne (lib/moteurs.mjs, installer('vision')) dans moteurs/vision du dossier de Dérush : un Python à part (paquets), les modèles dans modeles/. Chaque modèle est vérifié par sa taille et son empreinte SHA-256 ; un seul qui diffère, et il n'est pas gardé.",
+  "paquets": {
+    "commun": ["opencv-python-headless==4.14.0.94", "numpy==2.5.5", "pillow==13.0.0", "rapidocr==3.10.0"],
+    "nvidia": ["onnxruntime-gpu[cuda,cudnn]==1.32.0"],
+    "processeur": ["onnxruntime==1.32.0"],
+    "windows": ["comtypes==1.4.14"]
+  },
+  "modeles": {
+    "visages": {
+      "role": "Les visages (recadrage)",
+      "nom": "YuNet (2023mar)",
+      "fichier": "face_detection_yunet_2023mar.onnx",
+      "url": "https://huggingface.co/opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/face_detection_yunet_2023mar.onnx",
+      "octets": 232589,
+      "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "licence": "MIT (© 2020 Shiqi Yu)",
+      "source": "https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet"
+    },
+    "personnes": {
+      "role": "Les personnes, pour le haut du corps (recadrage)",
+      "nom": "YOLOX-s (2022nov, OpenCV Zoo)",
+      "fichier": "object_detection_yolox_2022nov.onnx",
+      "url": "https://huggingface.co/opencv/object_detection_yolox/resolve/78c368f74ce73ee28fc7a1be418a598c71b58b52/object_detection_yolox_2022nov.onnx",
+      "octets": 35858002,
+      "sha256": "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063",
+      "licence": "Apache-2.0 (Megvii)",
+      "source": "https://github.com/Megvii-BaseDetection/YOLOX"
+    },
+    "saillance": {
+      "role": "Ce qui attire l'œil (recadrage, quand il n'y a personne)",
+      "nom": "U²-Net-p",
+      "fichier": "u2netp.onnx",
+      "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
+      "octets": 4574861,
+      "sha256": "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8",
+      "licence": "Apache-2.0 (Xuebin Qin et al.) ; converti en ONNX par rembg (MIT)",
+      "source": "https://github.com/xuebinqin/U-2-Net"
+    },
+    "etiquettes": {
+      "role": "Ce que montre une image (étiquettes)",
+      "nom": "SigLIP 2 base, patch 16, 224 px (vision, fp16)",
+      "fichier": "siglip2_vision_model_fp16.onnx",
+      "url": "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/ba1f3b0843f24bc5417d38e19c37b287d719b2f4/onnx/vision_model_fp16.onnx",
+      "octets": 186039516,
+      "sha256": "a1959f7bd3993a607e48839f6d01e25b876fe76afda301b028b78eef68aabd95",
+      "licence": "Apache-2.0 (Google)",
+      "source": "https://huggingface.co/google/siglip2-base-patch16-224"
+    },
+    "detourage": {
+      "role": "Le détourage de la personne, sur une carte NVIDIA",
+      "nom": "BiRefNet portrait (fp16)",
+      "fichier": "BiRefNet-portrait_model_fp16.onnx",
+      "url": "https://huggingface.co/onnx-community/BiRefNet-portrait-ONNX/resolve/dd7167f6a8b54ff7efc29a4c988938d79866464f/onnx/model_fp16.onnx",
+      "octets": 489666272,
+      "sha256": "4c05930c0b6f1418d02eb1de81c46fe37638ba54f5a93adeb5c674521db10110",
+      "licence": "MIT (© 2024 ZhengPeng7) ; converti en ONNX par onnx-community (MIT)",
+      "source": "https://github.com/ZhengPeng7/BiRefNet",
+      "carte": true
+    },
+    "detourage_leger": {
+      "role": "Le détourage de la personne, sur le processeur",
+      "nom": "PP-HumanSeg (2023mar, OpenCV Zoo)",
+      "fichier": "human_segmentation_pphumanseg_2023mar.onnx",
+      "url": "https://huggingface.co/opencv/human_segmentation_pphumanseg/resolve/e876e63603f6c65c1a22576bfd5fc7c07ecf9eb9/human_segmentation_pphumanseg_2023mar.onnx",
+      "octets": 6163938,
+      "sha256": "552d8a984054e59b5d773d24b9b12022b22046ceb2bbc4c9aaeaceb36a9ddf24",
+      "licence": "Apache-2.0 (PaddlePaddle)",
+      "source": "https://github.com/PaddlePaddle/PaddleSeg/tree/release/2.8/contrib/PP-HumanSeg"
+    },
+    "texte_reperer": {
+      "role": "Où est le texte à l'écran",
+      "nom": "PP-OCRv5 détection (mobile)",
+      "fichier": "ch_PP-OCRv5_det_mobile.onnx",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx",
+      "octets": 4819576,
+      "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
+      "licence": "Apache-2.0 (PaddlePaddle) ; en ONNX par RapidOCR (Apache-2.0)",
+      "source": "https://github.com/RapidAI/RapidOCR"
+    },
+    "texte_lire": {
+      "role": "Lire le texte à l'écran (alphabet latin, accents compris)",
+      "nom": "PP-OCRv5 lecture latine (mobile)",
+      "fichier": "latin_PP-OCRv5_rec_mobile.onnx",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile.onnx",
+      "octets": 7904513,
+      "sha256": "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a",
+      "licence": "Apache-2.0 (PaddlePaddle) ; en ONNX par RapidOCR (Apache-2.0)",
+      "source": "https://github.com/RapidAI/RapidOCR"
+    },
+    "texte_lettres": {
+      "role": "Les lettres que le lecteur connaît",
+      "nom": "Dictionnaire latin de PP-OCRv5",
+      "fichier": "ppocrv5_latin_dict.txt",
+      "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/paddle/PP-OCRv5/rec/latin_PP-OCRv5_rec_mobile/ppocrv5_latin_dict.txt",
+      "octets": 1634,
+      "sha256": "3c0a8a79b612653c25f765271714f71281e4e955962c153e272b7b8c1d2b13ff",
+      "licence": "Apache-2.0 (PaddlePaddle)",
+      "source": "https://github.com/PaddlePaddle/PaddleOCR"
+    }
+  },
+  "preparation_etiquettes": {
+    "explication": "Pour l'équipe de Dérush seulement (vision_pc.py preparer-etiquettes) : la partie « texte » de SigLIP 2 calcule une fois les phrases de outils/etiquettes-vision.txt ; le résultat (outils/etiquettes-vision.npz, 1 Mo environ) est rangé dans le dépôt, la personne ne télécharge jamais ce modèle (565 Mo). Paquet en plus : tokenizers.",
+    "texte": "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/ba1f3b0843f24bc5417d38e19c37b287d719b2f4/onnx/text_model_fp16.onnx",
+    "texte_sha256": "711da56ada0a4aa11c7dd3320df741081a3cae4f0ae1b5e5c6d5b294738d0eb0",
+    "mots": "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/ba1f3b0843f24bc5417d38e19c37b287d719b2f4/tokenizer.json",
+    "mots_sha256": "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322",
+    "poids": "https://huggingface.co/google/siglip2-base-patch16-224/resolve/75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2/model.safetensors"
+  }
+}

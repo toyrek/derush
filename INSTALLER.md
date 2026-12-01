@@ -24,7 +24,7 @@ Une fois le dépôt cloné (étape 2), `node derush.mjs installer --bilan` refai
 
 - **moins de 6 Go de place, ou 8 Go de mémoire** : installe avec `--leger` (sans Whisper), et dis à la personne que le texte des vidéos pourra passer par ElevenLabs (en ligne) ;
 - **Mac à puce Intel, Windows, Linux** : Whisper tourne avec `faster-whisper` (plus lent que sur une puce Apple) ; c'est automatique ;
-- **Windows et Linux** : le recadrage qui suit les visages et le titre « derrière la personne » n'existent pas (Apple Vision) ; le reste marche pareil.
+- **Windows et Linux** : le recadrage qui suit les visages, le titre « derrière la personne », la recherche par ce qu'on voit et la lecture du texte à l'écran passent par le moteur Vision PC (des modèles libres, à la place d'Apple Vision) : dis à la personne qu'il s'installe d'un clic dans Réglages (environ 360 Mo ; 2,2 Go avec une carte NVIDIA, qui le rend bien plus rapide). Sans lui, Dérush recadre au centre ; le reste marche pareil.
 
 ## 1. Git et Node.js
 
