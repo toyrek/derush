@@ -256,6 +256,8 @@ def cycles_on_nvidia(scene):
             for d in prefs.devices:
                 d.use = d.type == kind
             scene.cycles.device = "GPU"
+            if hasattr(scene.cycles, "denoising_use_gpu"):
+                scene.cycles.denoising_use_gpu = True  # the final denoise (OIDN) on the card too (default: the CPU)
             return kind
     try:
         prefs.compute_device_type = before
