@@ -4541,6 +4541,7 @@ async function feuilleReglages() {
     ${ligne('voix', 'voix', '#30d158', 'Séparer la voix — Demucs')}
     ${SRV.systeme === 'mac' || mo.vision?.ok || mo.vision?.installable ? ligne('vision', 'cadre', '#ff9f0a', `Recadrage qui suit les visages — ${SRV.systeme === 'mac' ? 'Apple Vision' : 'Vision PC'}`) : ''}
     ${SRV.systeme === 'mac' || mo.detourage?.ok || mo.detourage?.installable ? ligne('detourage', 'titre', '#64d2ff', `Titre derrière la personne — ${SRV.systeme === 'mac' ? 'Apple Vision' : 'Vision PC'}`) : ''}
+    ${mo.alignement ? ligne('alignement', 'ciseaux', '#5e5ce6', 'Coupes au mot près — Qwen3-ForcedAligner') : ''}
     ${ligne('rendu', 'rendu', '#ff453a', 'Fabriquer la vidéo — Remotion, animation et 3D')}
     ${ligne('blender', 'cube', '#ff9f0a', '3D réaliste — Blender')}
     ${P ? `<h3 style="font-size:15px;margin:18px 0 10px">Dossier de montage</h3>
