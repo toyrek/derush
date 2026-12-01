@@ -43,7 +43,8 @@ def main():
     tout = np.memmap(pcm, dtype=np.int16, mode="r").reshape(-1, 2)
     total = tout.shape[0]
     n = max(1, math.ceil(total / (MORCEAU * sr)))
-    appareil = "mps" if torch.backends.mps.is_available() else "cpu"
+    # la carte NVIDIA (PyTorch fait pour CUDA, pris par Dérush sur un PC qui en a une), la puce Apple, sinon le processeur
+    appareil = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     modele.to(appareil)
     voix = sf.SoundFile(os.path.join(dossier, "voix.part.flac"), "w", sr, 2, "PCM_16", format="FLAC")
     fond = sf.SoundFile(os.path.join(dossier, "fond.part.flac"), "w", sr, 2, "PCM_16", format="FLAC")
