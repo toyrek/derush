@@ -158,25 +158,55 @@ def transcrire(audio, sortie, langue, modele):
     erreur.write("progress=100%\n")
 
 
+def montrer_bibliotheques_nvidia():
+    """Sous Windows, les bibliothèques de NVIDIA installées par pip (nvidia-cublas-cu12) ne sont pas trouvées toutes
+    seules par CTranslate2 : leurs dossiers sont ajoutés à ceux où Windows cherche."""
+    if os.name != "nt":
+        return
+    import glob
+    import site
+    for racine in site.getsitepackages():
+        for d in glob.glob(os.path.join(racine, "nvidia", "*", "bin")):
+            try:
+                os.add_dll_directory(d)
+            except OSError:
+                pass
+            os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
+
+
 def transcrire_faster(audio, sortie, langue, modele, amorces, erreur):
-    """faster-whisper (CTranslate2) : même sortie que MLX, avec les temps de chaque mot."""
+    """faster-whisper (CTranslate2) : même sortie que MLX, avec les temps de chaque mot. Sur une carte NVIDIA d'abord
+    (cuBLAS 12 installé par Dérush) ; si la carte ne peut pas servir (une bibliothèque qui manque, la mémoire), la même
+    transcription repart sur le processeur au lieu de s'arrêter. DERUSH_WHISPER_CPU=1 : le processeur seul."""
+    montrer_bibliotheques_nvidia()
+    import ctranslate2
     from faster_whisper import WhisperModel
 
     nom = nom_faster(modele)
-    m = WhisperModel(nom, device="auto", compute_type="auto")
-    morceaux, info = m.transcribe(
-        audio, language=langue, word_timestamps=True, condition_on_previous_text=False,
-        initial_prompt=amorces.get(langue or "", None), vad_filter=False,
-    )
+    carte = os.environ.get("DERUSH_WHISPER_CPU") != "1" and ctranslate2.get_cuda_device_count() > 0
+    essais = [("cuda", "float16"), ("cpu", "auto")] if carte else [("cpu", "auto")]
     duree = max(len(audio) / 16000.0, 0.001)
-    segments = []
-    for s in morceaux:
-        segments.append({
-            "start": s.start, "end": s.end, "text": s.text,
-            "words": [{"word": w.word, "start": w.start, "end": w.end, "probability": w.probability} for w in (s.words or [])],
-        })
-        erreur.write(f"progress={min(99, int(100 * s.end / duree))}%\n")
-        erreur.flush()
+    for k, (appareil, calcul) in enumerate(essais):
+        try:
+            m = WhisperModel(nom, device=appareil, compute_type=calcul)
+            morceaux, info = m.transcribe(
+                audio, language=langue, word_timestamps=True, condition_on_previous_text=False,
+                initial_prompt=amorces.get(langue or "", None), vad_filter=False,
+            )
+            segments = []
+            for s in morceaux:
+                segments.append({
+                    "start": s.start, "end": s.end, "text": s.text,
+                    "words": [{"word": w.word, "start": w.start, "end": w.end, "probability": w.probability} for w in (s.words or [])],
+                })
+                erreur.write(f"progress={min(99, int(100 * s.end / duree))}%\n")
+                erreur.flush()
+            break
+        except (RuntimeError, OSError) as e:
+            if appareil != "cuda" or k + 1 >= len(essais):
+                raise
+            erreur.write(f"La carte graphique n’a pas pu servir ({str(e)[:160]}) : transcription sur le processeur.\n")
+            erreur.flush()
     with open(sortie, "w", encoding="utf-8") as f:
         json.dump({"language": info.language, "modele": nom, "segments": segments}, f, ensure_ascii=False)
     erreur.write("progress=100%\n")
