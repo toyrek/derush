@@ -100,6 +100,7 @@ def run(args):
     scene.render.film_transparent = output.get("transparent", "background" not in spec)
     if scene.render.engine == "CYCLES":
         scene.cycles.samples = output.get("samples", 32)
+        _compat.cycles_on_nvidia(scene)
     else:
         scene.eevee.taa_render_samples = output.get("samples", 32)
 

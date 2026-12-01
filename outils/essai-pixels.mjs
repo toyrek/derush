@@ -250,9 +250,9 @@ try {
   let r = await sousProcessus(`const M = await import(${JSON.stringify(pathToFileURL(path.join(D, 'lib', 'moteurs-pixels.mjs')).href)}); console.log(JSON.stringify(await M.installerMoteurPixels('realesrgan')));`, {DERUSH_SUPPORT: sup2, DERUSH_MOTEURS_PIXELS_MANIFESTE: path.join(T, 'manifeste-muet.json')});
   const muet = JSON.parse(r.stdout.trim().split('\n').pop() || '{}');
   essai('un moteur qui ne démarre pas sur cet ordinateur : installé, mais pas prêt, et l’état dit pourquoi', muet.installe === true && muet.ok === false && /ne démarre pas/.test(muet.pourquoi ?? ''), muet);
-  r = await sousProcessus(`const M = await import(${JSON.stringify(pathToFileURL(path.join(D, 'lib', 'moteurs-pixels.mjs')).href)}); console.log(JSON.stringify(M.etatMoteurPixels('rife')));`, {DERUSH_MOTEURS_PIXELS_SYSTEME: 'windows'});
+  r = await sousProcessus(`const M = await import(${JSON.stringify(pathToFileURL(path.join(D, 'lib', 'moteurs-pixels.mjs')).href)}); console.log(JSON.stringify(M.etatMoteurPixels('rife')));`, {DERUSH_MOTEURS_PIXELS_SYSTEME: 'linux'});
   const ailleurs = JSON.parse(r.stdout.trim() || '{}');
-  essai('un système sans version essayée : pas installable, et dit simplement', ailleurs.installable === false && ailleurs.ok === false && /seule la version pour Mac/.test(ailleurs.pourquoi ?? ''), ailleurs);
+  essai('un système sans version essayée : pas installable, et dit simplement', ailleurs.installable === false && ailleurs.ok === false && /seules les versions pour Mac et Windows/.test(ailleurs.pourquoi ?? ''), ailleurs);
   const cp = M.consignePixels();
   essai('la consigne de l’IA dit que RIFE invente les images, et comment se servir des deux commandes (comparer avant d’agrandir)', /derush-ralenti/.test(cp) && /RIFE invente/.test(cp) && /derush-agrandir/.test(cp) && /--estimer/.test(cp) && /agrandissement simple/.test(cp), cp);
 

@@ -4562,7 +4562,8 @@ async function feuilleReglages() {
     if (asso) return ASSO[asso]?.();
     const inst = e.target.closest('[data-installer]')?.dataset.installer;
     if (inst) {
-      try { await api('POST', '/api/moteurs/installer', {nom: inst}); note('Installation lancée : suis-la en haut de la fenêtre.'); fermerFeuille(); suivreFile(); } catch (err) { note(err.message, true); }
+      // Blender s'installe comme dans Connexions (winget, Homebrew, Flatpak), pas comme un moteur de Dérush
+      try { await (inst === 'blender' ? api('POST', '/api/connexions/blender/installer', {}) : api('POST', '/api/moteurs/installer', {nom: inst})); note('Installation lancée : suis-la en haut de la fenêtre.'); fermerFeuille(); suivreFile(); } catch (err) { note(err.message, true); }
     }
   });
 }

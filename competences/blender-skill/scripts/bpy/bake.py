@@ -51,6 +51,7 @@ def run(args):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.samples = args.get("samples", 32)
+    _compat.cycles_on_nvidia(scene)
     _prep_diffuse_pass_filter(scene, bake_pass)
 
     if args.get("atlas") and len(targets) > 1:

@@ -237,6 +237,33 @@ def export_multi_action(path: str, fmt: str, **kwargs) -> None:
     export_file(path, fmt, **merged)
 
 
+def cycles_on_nvidia(scene):
+    """Dérush: render Cycles on an NVIDIA card when there is one (OptiX first, then CUDA); on any other machine nothing
+    changes (the device stays what it was: the CPU under --factory-startup, Metal on a Mac whose preferences ask for it).
+    Returns the device type used, or None."""
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+    except (KeyError, AttributeError):
+        return None
+    before = prefs.compute_device_type
+    for kind in ("OPTIX", "CUDA"):
+        try:
+            prefs.compute_device_type = kind
+        except TypeError:  # this build has no such backend (a Mac)
+            continue
+        getattr(prefs, "refresh_devices", prefs.get_devices)()
+        if any(d.type == kind for d in prefs.devices):
+            for d in prefs.devices:
+                d.use = d.type == kind
+            scene.cycles.device = "GPU"
+            return kind
+    try:
+        prefs.compute_device_type = before
+    except TypeError:
+        pass
+    return None
+
+
 def eevee_engine_id() -> str:
     """The real-time engine's RNA identifier renamed between versions: Blender 4.2-4.5 shipped
     the new Eevee under 'BLENDER_EEVEE_NEXT' (with the legacy engine removed); Blender 5.0
