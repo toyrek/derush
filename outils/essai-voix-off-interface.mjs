@@ -566,6 +566,61 @@ export async function resolve(specifier, context, next) {
     essai('retirer la dernière autorisation désactive le Switch dans la feuille', await jusqua("document.querySelector('.eq-switch[open] [data-eq-switch=claude]:enabled:not(:checked)') && document.querySelector('.eq-switch summary').textContent.endsWith('· désactivé')"));
     await touche('Escape', 'Escape', 27);
 
+    titre('Suivre une conversation de montage');
+    await js("document.querySelector('#outils-editeur summary').focus()");
+    await touche('Enter', 'Enter', 13);
+    await touche('Tab', 'Tab', 9);
+    essai('Outils s’ouvre au clavier et donne accès aux retours', await js("document.querySelector('#outils-editeur').open && document.activeElement.id === 'b-retours'"));
+    await touche('Escape', 'Escape', 27);
+    essai('Échap referme Outils et rend le clavier à son bouton', await js("!document.querySelector('#outils-editeur').open && document.activeElement.matches('#outils-editeur summary')"));
+    await clic('#outils-editeur summary');
+    await clic('#b-reglages');
+    essai('Réglages et moteurs ouvre la feuille depuis Outils', await jusqua("!document.querySelector('#outils-editeur').open && !document.querySelector('#voile').classList.contains('cache') && document.querySelector('#feuille').textContent.includes('Réglages')"));
+    await touche('Escape', 'Escape', 27);
+
+    const cheminConversation = path.join(ctx.P.racine, 'claude', 'etat.json');
+    const histoire = JSON.parse(fs.readFileSync(cheminConversation, 'utf8'));
+    for (let i = 0; i < 24; i++) {
+      histoire.echanges.push({role: i % 2 ? 'claude' : 'humain', texte: `Reprenons le plan ${i + 1} du carnet de voyage.`, quand: new Date(1700000000000 + i * 30000).toISOString()});
+    }
+    fs.writeFileSync(cheminConversation, JSON.stringify(histoire));
+    await js('window.derush.relireIA()');
+    await js("(() => { document.querySelector('#cl-haut').scrollTop = 90; const champ = document.querySelector('#cl-texte'); champ.focus(); champ.value = 'Garde le son du lac'; champ.dispatchEvent(new Event('input', {bubbles:true})); champ.setSelectionRange(6, 8); })()");
+    essai('le retour au dernier message apparaît quand on remonte dans le fil', await jusqua("document.querySelector('#cl-revenir:not(.cache)')"));
+    const lecture = await js("document.querySelector('#cl-haut').scrollTop");
+    histoire.echanges.push({role: 'claude', texte: 'La dernière coupe est prête.', quand: new Date().toISOString()});
+    fs.writeFileSync(cheminConversation, JSON.stringify(histoire));
+    await js('window.derush.relireIA()');
+    essai('une réponse arrive sans déplacer la lecture, le brouillon ou la sélection de texte',
+      await jusqua("document.querySelector('.cl-fil').textContent.includes('La dernière coupe est prête.')")
+      && Math.abs(await js("document.querySelector('#cl-haut').scrollTop") - lecture) < 2
+      && await js("document.activeElement?.id === 'cl-texte' && document.activeElement.value === 'Garde le son du lac' && document.activeElement.selectionStart === 6 && document.activeElement.selectionEnd === 8"));
+    await clic('#cl-revenir');
+    essai('Dernier message retrouve le bas et place le clavier dans l’historique', await jusqua("document.querySelector('#cl-revenir.cache') && document.activeElement?.id === 'cl-haut' && document.activeElement.scrollHeight - document.activeElement.clientHeight - document.activeElement.scrollTop < 2"));
+    await clic('.cl-relances summary');
+    await clic('.cl-relances button[data-idee]');
+    essai('choisir une idée prépare le message et referme les suggestions', await js("document.activeElement?.id === 'cl-texte' && !!document.activeElement.value.trim() && !document.querySelector('.cl-relances').open"));
+
+    await js(`(() => {
+      const origine = window.fetch;
+      window.fetch = async (url, opts = {}) => {
+        if (url === '/api/claude/ajouter') {
+          window.__envoiDiffere = JSON.parse(opts.body);
+          return Response.json({apres: window.__envoiDiffere.apres});
+        }
+        const rep = await origine(url, opts);
+        if (url !== '/api/claude') return rep;
+        const etat = await rep.json();
+        return Response.json({...etat, en_cours: {moteur: 'claude', ecoute: true, etape: 'ia', depuis_s: 30, qualite: 'soigne', activite: [], messages: []}});
+      };
+      return window.derush.relireIA();
+    })()`);
+    essai('pendant un montage les deux délais d’envoi se lisent en entier', await jusqua("document.querySelectorAll('.cl-quand button').length === 2 && [...document.querySelectorAll('.cl-quand button')].every(b => b.clientWidth >= b.scrollWidth && b.clientHeight >= b.scrollHeight)"));
+    await clic('.cl-quand [data-apres="1"]');
+    essai('Après ce travail reste sélectionné et garde le clavier', await js("document.activeElement.matches('.cl-quand [data-apres=\"1\"][aria-pressed=true]') && document.querySelector('#cl-envoyer').title.includes('quand il aura fini')"));
+    await clic('#cl-envoyer');
+    essai('le message part avec le délai choisi', await jusqua("window.__envoiDiffere?.apres === true && !!window.__envoiDiffere.message"));
+
     titre('Au bout du compte');
     essai('aucune erreur dans la page', erreursPage.length === 0, erreursPage.slice(0, 5));
     essai('deux appels indépendants au faux Claude, pour les questions et le prompteur, aucune demande de montage envoyée',

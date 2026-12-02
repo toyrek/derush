@@ -799,13 +799,22 @@ export function creerVoixOff(o) {
   }
 
   // ——— la carte de la colonne de l'IA ———
-  const replies = () => { const l = o.prefs?.lire('voixoff.replies', []); return Array.isArray(l) ? l : []; };
-  const estReplie = () => replies().includes(o.cleProjet());
+  const cartesMemorisees = (etat) => {
+    const liste = o.prefs?.lire(`voixoff.${etat}`, []);
+    return Array.isArray(liste) ? liste : [];
+  };
+  function estReplie() {
+    const cle = o.cleProjet();
+    if (cartesMemorisees('replies').includes(cle)) return true;
+    return !!o.enConversation?.() && etapeCarte(E) === 'proposer' && !cartesMemorisees('depliees').includes(cle);
+  }
   function replier(oui) {
     const cle = o.cleProjet();
-    const l = replies().filter((x) => x !== cle);
-    if (oui) l.push(cle);
-    o.prefs?.ecrire('voixoff.replies', l.slice(-60));
+    for (const [etat, garder] of [['replies', oui], ['depliees', !oui]]) {
+      const liste = cartesMemorisees(etat).filter((x) => x !== cle);
+      if (garder) liste.push(cle);
+      o.prefs?.ecrire(`voixoff.${etat}`, liste.slice(-60));
+    }
   }
   /** Les choix : en grand dans la feuille (nom, description, et pourquoi c'est impossible), en puces dans la carte. */
   function choixHtml(complet) {
@@ -828,7 +837,9 @@ export function creerVoixOff(o) {
     const qui = esc(o.nomIA());
     const replie = estReplie() && !prise;
     const titre = ['proposer', 'preparation', 'cachee'].includes(et) ? 'Une voix off ?' : 'Ta voix off';
-    const tete = `<div class="vo-carte-tete"><span class="vo-rond${E.micro?.allume ? ' allume' : ''}">${ic('micro')}</span><b>${titre}</b>${replie ? `<small>${esc(resumeCarte(E))}</small>` : ''}<span class="espace"></span><button class="icone-btn" data-cl="vo-replier" aria-expanded="${!replie}" aria-label="${replie ? 'Déplier la voix off' : 'Replier la voix off'}" title="${replie ? 'Déplier' : 'Replier'}">${ic('img-plus', replie ? 'vo-haut' : 'vo-bas')}</button></div>`;
+    const proposerTexte = et === 'proposer' && replie;
+    const ecrire = `<button class="btn petit ${proposerTexte ? 'vo-ecrire' : 'principal'}" data-cl="vo-rediger" title="Préparer le texte du prompteur à partir des rushes">${ic('texte')}Écrire mon texte</button>`;
+    const tete = `<div class="vo-carte-tete"><span class="vo-rond${E.micro?.allume ? ' allume' : ''}">${ic('micro')}</span><b>${proposerTexte ? 'Voix off' : titre}</b>${replie ? `<small${proposerTexte ? ' class="pour-lecteur"' : ''}>${esc(resumeCarte(E))}</small>` : ''}<span class="espace"></span>${proposerTexte ? ecrire : ''}<button class="icone-btn" data-cl="vo-replier" aria-expanded="${!replie}" aria-label="${replie ? 'Déplier la voix off' : 'Replier la voix off'}" title="${replie ? 'Options de voix off' : 'Replier la voix off'}">${ic('img-plus', replie ? 'vo-bas' : 'vo-haut')}</button></div>`;
     if (replie) return `<div class="vo-carte replie" data-etape="${et}">${tete}</div>`;
     let corps = prise && !feuilleIci() ? `<div class="vo-prise-ligne"><span class="vo-voyant"></span><span>Ta réponse s’enregistre…</span><span class="espace"></span><button class="btn rouge petit" data-cl="vo-stop">${ic('stop', 'plein')}Arrêter</button></div>` : '';
     const puces = () => { const h = choixHtml(false); return h ? `<small class="vo-qui">Qui fait la voix off ?</small><div class="vo-puces">${h}</div>` : ''; };
@@ -838,7 +849,7 @@ export function creerVoixOff(o) {
     if (et === 'proposer') {
       const raison = esc(E.micro?.pourquoi ?? E.avis?.pourquoi ?? '');
       corps += `<p title="${raison}">${raison}</p>
-        <div class="vo-act"><button class="btn principal petit" data-cl="vo-rediger">${ic('texte')}Écrire mon texte</button><button class="btn petit" data-cl="vo-ouvrir" title="Me poser des questions sur les rushes">${ic('dialogue')}Me guider</button></div>
+        <div class="vo-act">${ecrire}<button class="btn petit" data-cl="vo-ouvrir" title="Me poser des questions sur les rushes">${ic('dialogue')}Me guider</button></div>
         <div class="vo-puces">${choixHtml(false)}</div>`;
     } else if (et === 'redaction') {
       corps += `<p class="vo-ligne" role="status"><span class="vo-tourne"></span><span>${esc(E.redaction.nom_ia)} écrit ton texte en parallèle.</span></p>
@@ -884,7 +895,12 @@ export function creerVoixOff(o) {
   /** Les clics de la carte (data-cl « vo-… », renvoyés par la colonne de l'IA). */
   async function clic(act, el) {
     try {
-      if (act === 'vo-replier') { replier(!estReplie()); return surChangement(); }
+      if (act === 'vo-replier') {
+        replier(!estReplie());
+        surChangement();
+        document.querySelector('#claude [data-cl="vo-replier"]')?.focus({preventScroll: true});
+        return;
+      }
       if (act === 'vo-ouvrir') return ouvrir();
       if (act === 'vo-choix') return await choisir(el?.dataset.choix);
       if (act === 'vo-changer') return await suivre(await api('POST', '/api/voix-off/choix', {choix: null}));

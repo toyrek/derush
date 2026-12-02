@@ -1081,7 +1081,7 @@ function rendreRushes() {
     const image = video && m.vignettes ? `<div style="${styleVignette(m, m.duree / 2, H_VIGNETTE)}"></div>` : ic(video ? 'film' : 'onde');
     const prepare = m.etat !== 'pret' && m.etat !== 'erreur' && m.type === 'video' && !m.vignettes;
     return `<div class="carte-media${video ? '' : ' son'}${ui.mode === 'rush' && ui.src.id === m.id ? ' actif' : ''}${prepare ? ' prepare' : ''}" data-id="${esc(m.id)}" draggable="true" title="${esc(`${m.nom}\nClique pour le regarder, glisse-le dans la timeline.`)}">
-      <div class="vignette"${m.type === 'video' && m.vignettes ? ` data-skim="${esc(m.id)}"` : ''}>${image}<span class="duree-mini">${m.type === 'image' ? 'photo' : dureeCourte(m)}</span>${n ? `<span class="utilise" title="Utilisé ${n} fois dans le montage">${n}×</span>` : ''}<div class="etat">${etat.join('')}</div>
+      <div class="vignette"${m.type === 'video' && m.vignettes ? ` data-skim="${esc(m.id)}"` : ''}>${image}<span class="duree-mini">${m.type === 'image' ? 'photo' : dureeCourte(m)}</span>${n ? `<span class="utilise" title="Utilisé ${n} fois dans le montage">${ic('coche')}${n === 1 ? 'Au montage' : `${n} fois`}</span>` : ''}<div class="etat">${etat.join('')}</div>
         <button class="plus-menu" data-act="menu" title="Analyse, couleurs, voix claire, texte…">${ic('points', 'plein')}</button><button class="ajouter" data-act="ajouter" title="Ajouter au montage">${ic('plus')}</button>${pastilles}</div>
       <div class="nom">${esc(m.nom)}</div>${m.ia?.resume ? `<div class="resume-ia" title="${esc(m.ia.resume)}">${ic('etincelle')}${esc(m.ia.resume)}</div>` : ''}</div>`;
   }).join('');
@@ -4730,6 +4730,10 @@ async function chargerRetours() {
   const b = $('#nb-retours');
   b.textContent = n;
   b.classList.toggle('cache', !n);
+  const rappel = $('#rappel-retours');
+  rappel.textContent = n;
+  rappel.setAttribute('aria-label', n > 1 ? `${n} nouveaux retours` : 'Un nouveau retour');
+  rappel.classList.toggle('cache', !n);
 }
 function decrireRetour(r) {
   const cible = r.cible ? ` ${r.cible}` : '';
@@ -4961,6 +4965,20 @@ $('#b-reglages').addEventListener('click', feuilleReglages);
 $('#b-connexions').addEventListener('click', () => feuilleConnexions());
 $('#b-retours').addEventListener('click', feuilleRetours);
 $('#b-aide').addEventListener('click', feuilleAide);
+const outilsEditeur = $('#outils-editeur');
+function fermerOutilsEditeur(rendreFocus = false) {
+  outilsEditeur.open = false;
+  if (rendreFocus) $('summary', outilsEditeur).focus({preventScroll: true});
+}
+outilsEditeur.addEventListener('click', (e) => {
+  if (e.target.closest('.outils-liste button')) fermerOutilsEditeur(true);
+}, true);
+outilsEditeur.addEventListener('focusout', (e) => {
+  if (e.relatedTarget && !outilsEditeur.contains(e.relatedTarget)) fermerOutilsEditeur();
+});
+document.addEventListener('pointerdown', (e) => {
+  if (outilsEditeur.open && !outilsEditeur.contains(e.target)) fermerOutilsEditeur();
+});
 for (const ev of ['play', 'pause', 'seeked', 'loadedmetadata']) vRush.addEventListener(ev, () => { if (ui.mode === 'rush') majSourceUI(); });
 
 document.addEventListener('keydown', (e) => {
@@ -4971,6 +4989,7 @@ document.addEventListener('keydown', (e) => {
   const champ = e.target.closest?.('input, textarea, select, [contenteditable]');
   if (e.key === 'Escape') {
     if (feuilleOuverte()) return fermerFeuille();
+    if (outilsEditeur.open) { e.preventDefault(); return fermerOutilsEditeur(true); }
     if (champ) return e.target.blur();
     if (ui.outil === 'lame') return definirOutil('selection');
     if (ui.mode === 'rush') return fermerApercu();
@@ -4980,9 +4999,9 @@ document.addEventListener('keydown', (e) => {
   }
   const cmd = e.metaKey || e.ctrlKey;
   if (cmd && e.key.toLowerCase() === 's') { e.preventDefault(); sauver(true); return note('Enregistré.'); }
-  if (champ || ecranOuvert()) return;
+  if (champ || ecranOuvert() || outilsEditeur.open) return;
   // La barre d’espace active le bouton atteint au clavier, même quand le lecteur est ouvert.
-  if (e.key === ' ' && e.target.closest?.('button:focus-visible')) return;
+  if (e.key === ' ' && e.target.closest?.('button:focus-visible, summary')) return;
   // les raccourcis habituels (CapCut, OpenReel)
   if (cmd) {
     const k = e.key.toLowerCase();
@@ -6068,6 +6087,7 @@ function versionsSures(c) {
 function apresClaude(avant) {
   const c = ui.claude;
   if (!c) return;
+  if (!c.en_cours?.ecoute) ui.apresTravail = false;
   clearTimeout(minuterieClaude);
   // pendant le travail on suit de près (encore plus pendant un rendu), et tant que des pièces jointes se préparent
   if (c.en_cours) minuterieClaude = setTimeout(chargerClaude, renduActif(dernierRendu(c)) ? 800 : 1400);
@@ -6312,7 +6332,7 @@ function publicationsHtml(pubs) {
  * (son bac à sable coupe la porte). Hollywood est un interrupteur, sur la ligne de « Pour » ; allumé, la phrase devient
  * l'équipe (ses logos, « Gemini réalise, Claude monte… ») : un clic choisit le modèle de chacun.
  */
-const choixMode = (c) => {
+const choixMode = (c, avecMessages) => {
   const h = c?.hollywood ?? {};
   const hw = !!(h.ok && h.actif);
   const e = c?.equipe;
@@ -6320,8 +6340,8 @@ const choixMode = (c) => {
   const titre = h.ok ? `Hollywood : ${nomG}, le réalisateur, regarde et écoute tes rushes, propose le découpage et contrôle la vidéo ; ton IA monte ; ChatGPT dessine ce qui manque.` : 'Hollywood : branche Gemini dans Connexions, et un réalisateur regardera et écoutera tes rushes avec ton IA.';
   const rang = `<button class="cl-hollywood${hw ? ' actif' : ''}" data-cl="hollywood" role="switch" aria-checked="${hw}" title="${esc(titre)}">${logo('gemini', 12)}<span>Hollywood</span><i></i></button>`;
   const phrase = hw && e ? `<button class="cl-equipe" data-cl="equipe" title="Ton équipe. Clique pour choisir le modèle de chaque IA.">${pileEquipe(e.membres)}<span class="cl-equipe-txt">${esc(e.phrase)}</span></button>`
-    : `<p>${moteurIA() === 'gemini' ? 'Gemini fabrique toute la vidéo : montage, animations, sous-titres, musique.' : 'Ton IA monte dans ta timeline, sous tes yeux : plans, animations, sous-titres, musique. Tu retouches tout ensuite.'}</p>`;
-  return {rang, aide: `<div class="cl-mode-aide">${phrase}</div>`};
+    : avecMessages ? '' : `<p>${moteurIA() === 'gemini' ? 'Gemini fabrique toute la vidéo : montage, animations, sous-titres, musique.' : 'Ton IA monte dans ta timeline, sous tes yeux : plans, animations, sous-titres, musique. Tu retouches tout ensuite.'}</p>`;
+  return {rang, aide: phrase ? `<div class="cl-mode-aide">${phrase}</div>` : ''};
 };
 /** Les logos de l'équipe, en pile (le réalisateur, le monteur, le graphiste). */
 const pileEquipe = (membres = [], t = 14) => `<span class="pile-equipe">${membres.map((k) => logo(k, t)).join('')}</span>`;
@@ -6657,14 +6677,13 @@ function bulleTravail(c) {
   const e = c.en_cours;
   return `<div class="cl-b claude travail" id="cl-travail"><div class="cl-travail-tete">${ill('bobine')}<div><b id="cl-etape"></b><small><span id="cl-temps"></span> · ${esc(nomIA(e.moteur))}${c.qualites?.[e.qualite]?.nom ? ` · ${esc(c.qualites[e.qualite].nom)}` : ''}${e.publier ? ' · publication' : ''}</small></div></div>
     <ol class="cl-etapes" id="cl-etapes">${ETAPES_TRAVAIL.map(([k, n]) => `<li data-etape="${k}"><i></i><span>${n}</span></li>`).join('')}</ol>
-    <div class="cl-barre"><i id="cl-jauge"></i></div>
+    <div class="cl-barre" role="progressbar" aria-label="Progression de l’étape" aria-valuemin="0" aria-valuemax="100"><i id="cl-jauge"></i></div>
     <p class="cl-geste cache" id="cl-geste" role="status"></p>
-    <p class="cl-attente" id="cl-attente"></p>
     <div class="cl-provisoire cache" id="cl-provisoire"></div>
     <button class="cl-mini cache" id="cl-mini" data-cl="voir-direct" title="Voir en grand dans le lecteur"><img alt=""><span></span></button>
-    <details class="ia-detail"${ui.clDetail ? ' open' : ''}><summary>Voir le détail</summary><ul class="cl-activite" id="cl-activite"></ul></details>
+    <details class="ia-detail"${ui.clDetail ? ' open' : ''}><summary>Détails de l’activité</summary><p class="cl-attente" id="cl-attente"></p><ul class="cl-activite" id="cl-activite"></ul>
     <button class="cl-lien" data-cl="pourquoi-long">${ic('aide')}Pourquoi c’est long, et que faire en attendant ?</button>
-    <button class="cl-lien" data-cl="telephone">${ic('tel-direct')}Suivre sur mon téléphone</button></div>`;
+    <button class="cl-lien" data-cl="telephone">${ic('tel-direct')}Suivre sur mon téléphone</button></details></div>`;
 }
 /** La feuille qui explique l'attente : ce que fait l'IA, ce qui la rend longue, ce qu'on peut faire pendant ce temps. */
 function feuillePourquoiLong() {
@@ -6709,6 +6728,8 @@ function etapeClaude(a, qui = 'L’IA') {
 function majTravail(c) {
   const e = c?.en_cours;
   if (!e || !$('#cl-travail')) return;
+  const haut = $('#cl-haut');
+  const suivait = enBasDuFil(haut);
   ui.clDebut = Date.now() - e.depuis_s * 1000;
   $('#cl-temps').textContent = minSec(e.depuis_s);
   const r = dernierRendu(c);
@@ -6744,8 +6765,12 @@ function majTravail(c) {
   }
   const jauge = $('#cl-jauge');
   const mesure = e.etape === 'preparation' || (enRendu && r.etape === 'rendu');
-  jauge.style.width = e.etape === 'preparation' ? `${Math.max(4, Math.round(e.progression * 100))}%` : enRendu && r.etape === 'rendu' ? `${Math.max(3, pct)}%` : '100%';
-  jauge.classList.toggle('libre', !mesure);
+  jauge.parentElement.classList.toggle('cache', !mesure);
+  if (mesure) {
+    const valeur = e.etape === 'preparation' ? Math.min(100, Math.max(0, Math.round((e.progression || 0) * 100))) : pct;
+    jauge.style.width = `${valeur}%`;
+    jauge.parentElement.setAttribute('aria-valuenow', String(valeur));
+  }
   // le direct en petit : la dernière image rendue, ou l'image que Claude regarde
   const mini = $('#cl-mini');
   const vue = e.direct?.vues?.at(-1);
@@ -6768,12 +6793,12 @@ function majTravail(c) {
     ul.append(li);
   }
   while (ul.children.length > 30) ul.firstElementChild.remove();
-  const haut = $('#cl-haut');
-  if (nouveaux && haut && haut.scrollHeight - haut.scrollTop - haut.clientHeight < 140) haut.scrollTop = haut.scrollHeight;
+  if (suivait) haut.scrollTop = haut.scrollHeight;
+  montrerRetourAuFil(haut);
 }
 setInterval(() => { const el = $('#cl-temps'); if (el && ui.claude?.en_cours && ui.clDebut) el.textContent = minSec((Date.now() - ui.clDebut) / 1000); }, 1000);
 
-const hauteurTexte = (ta) => { ta.style.height = 'auto'; ta.style.height = `${Math.min(220, Math.max(64, ta.scrollHeight))}px`; };
+const hauteurTexte = (ta) => { ta.style.height = 'auto'; ta.style.height = `${Math.min(220, ta.scrollHeight)}px`; };
 // pendant le travail, seul un texte peut partir (les pièces jointes et les réglages attendent la fin)
 const majEnvoi = () => { const b = $('#cl-envoyer'); if (b) b.disabled = ui.claude?.en_cours ? !(ui.brouillon.trim() || piecesEnAttente().length) || !!ui.claude.en_cours.arret :!(ui.brouillon.trim() || piecesEnAttente().length || ui.reglagesIA.length) || !iaPrete(); };
 $('#claude').addEventListener('click', (e) => {
@@ -6801,6 +6826,11 @@ const menuIA = (c, suite) => `<div class="ia-menu" role="menu">
 /** Ce qui, dans les notes des vidéos livrées, change l'affichage des cartes (pour la clé de rendreClaude). */
 const signatureNotes = () => (ui.notes ? [ui.notes.espace?.id ?? '', !!ui.notes.espace?.apprend, ui.notes.espace?.type ?? '',
   Object.entries(ui.notes.notes ?? {}).map(([k, v]) => [k, v.note ?? 0, v.mot ?? '', v.espace ?? '', (v.publications ?? []).map((p) => p.lien ?? p.reseau).join(' ')])] : null);
+const enBasDuFil = (haut) => haut.scrollHeight - haut.clientHeight - haut.scrollTop < 36;
+function montrerRetourAuFil(haut) {
+  const bouton = haut.parentElement?.querySelector('#cl-revenir');
+  if (bouton) bouton.classList.toggle('cache', enBasDuFil(haut));
+}
 /** La colonne de l'IA : une conversation simple. En haut l'IA choisie, au milieu les messages et les vidéos, en bas la zone d'écriture. */
 function rendreClaude() {
   const box = $('#claude');
@@ -6825,6 +6855,7 @@ function rendreClaude() {
     // bouton, qui restait sur l'ancien choix jusqu'au changement suivant (11.6.1) ; de même pour « Vidéo finie » ou « Dans
     // ma timeline » (12.0.1 : en 12.0, le bouton « Timeline » ne s'allumait qu'au changement suivant)
     c.hollywood?.ok ?? false, c.hollywood?.actif ?? false, c.equipe?.membres ?? null, c.equipe?.phrase ?? '',
+    !!c.en_cours?.ecoute, !!ui.apresTravail,
     // la carte « Une voix off ? » (et le bouton « Au micro » sous les questions de l'IA)
     VO.signature(),
     // les vidéos de la timeline : laquelle est ouverte, leurs noms, une vidéo de l'IA qui y entre (public/sequences.js)
@@ -6837,7 +6868,9 @@ function rendreClaude() {
   const curseur = ancien ? [ancien.selectionStart, ancien.selectionEnd] : [0, 0];
   const ancienHaut = $('#cl-haut', box);
   const defile = ancienHaut?.scrollTop ?? 0;
-  const enBas = !ancienHaut || ancienHaut.scrollHeight - ancienHaut.scrollTop - ancienHaut.clientHeight < 60;
+  const enBas = !ancienHaut || enBasDuFil(ancienHaut);
+  const nbMessagesAvant = ancienHaut?.querySelectorAll('.cl-fil > .cl-b:not(.travail)').length ?? 0;
+  const focusHistorique = ancienHaut && document.activeElement === ancienHaut;
   const etapeFil = `${c.atelier}/${c.echanges.length}/${!!c.en_cours}`;
   const nouvelEchange = ui.clEchanges !== etapeFil;
   ui.clEchanges = etapeFil;
@@ -6845,7 +6878,7 @@ function rendreClaude() {
   ui.clTotal = 0;
 
   // en haut : l'IA choisie (un clic pour changer), ce qu'elle a reçu, et le menu
-  const tete = `<div class="ia-tete">
+  const tete = `<div class="ia-tete"><h2>Conversation</h2>
     <button class="ia-choix" data-cl="choisir-ia" title="Choisir l’IA et la qualité">${logo(m, 26)}<span><b>${nomIA(m)}</b><small>${pret ? esc([nomModeleIA(m), c.qualites?.[qualiteIA()]?.nom ?? '', vitesseIA(m) ? nomVitesse(vitesseIA(m)) : null].filter(Boolean).join(' · ')) : 'à brancher'}</small></span>${ic('img-plus', 'chevron')}</button>
     <span class="espace"></span>
     ${envoyees.length ? `<button class="ia-recus${ui.clRecus ? ' actif' : ''}" data-cl="recus" title="Les fichiers que l’IA a reçus">${ic('trombone')}<span>${envoyees.length}</span></button>` : ''}
@@ -6868,7 +6901,8 @@ function rendreClaude() {
   const dansLeFil = new Set(c.echanges.map((x) => x.version).filter(Boolean));
   const anciennes = c.versions.filter((v) => !dansLeFil.has(v.n));
   const bande = anciennes.length ? `<div class="cl-anciennes"><span>${suite ? 'Versions d’avant' : 'Vidéos déjà faites'}</span>${anciennes.map((v) => `<button data-version="${v.n}"${ui.vue === 'claude' && ui.versionVue === v.n ? ' class="actif"' : ''} title="Regarder la version ${v.n}">${ic('lire', 'plein')}v${v.n}${v.videos.length > 1 ? ` · ${v.videos.length}` : ''}</button>`).join('')}</div>` : '';
-  const relances = suite && pret && !c.en_cours && c.echanges.at(-1)?.role === 'claude' && !c.echanges.at(-1)?.erreur ? blocIdees(true) : '';
+  const relances = suite && pret && !c.en_cours && c.echanges.at(-1)?.role === 'claude' && !c.echanges.at(-1)?.erreur
+    ? `<details class="cl-relances"${ancienHaut?.querySelector('.cl-relances')?.open ? ' open' : ''}><summary>${ic('etincelle')}Idées de retouches${ic('img-plus', 'deplier')}</summary>${blocIdees(true)}</details>` : '';
   // après un montage livré : ton IA demande la permission d'apprendre de tes vidéos publiées (leurs chiffres)
   const finLivree = suite && pret && !c.en_cours && c.echanges.at(-1)?.role === 'claude' && !!c.echanges.at(-1)?.version;
   if (finLivree) {
@@ -6888,14 +6922,16 @@ function rendreClaude() {
   const qui = nomIA(m);
   const texteVide = !pret ? 'Branche d’abord ton IA (Connexions)…' : c.en_cours ? (c.en_cours.ecoute ? `Écris à ${nomIA(c.en_cours.moteur)} pendant qu’il travaille : il le lira au prochain geste…` : `Écris la suite : elle partira dès que ${nomIA(c.en_cours.moteur)} aura fini…`)
     : attente.length ? `Dis à ${qui} quoi en faire, ou envoie tel quel…`
-      : suite ? 'Une retouche, une question, une autre vidéo, « publie-la »…'
+      : suite ? 'Une retouche ou une question…'
         : modeP === 'motion' ? 'Exemple : une animation de 20 secondes qui présente notre atelier du samedi, avec nos couleurs…' : 'Exemple : fais 3 clips de 20 secondes pour TikTok, dans le style de ma référence…';
+  const quand = c.en_cours?.ecoute ? `<div class="cl-delai"><span>Envoyer</span><div class="segmente cl-quand" role="group" aria-label="Quand envoyer le message"><button data-cl="quand-envoyer" data-apres="0" aria-pressed="${!ui.apresTravail}" title="Claude le lit au prochain geste">Maintenant</button><button data-cl="quand-envoyer" data-apres="1" aria-pressed="${!!ui.apresTravail}" title="Commencer une nouvelle demande à la fin de ce travail">Après ce travail</button></div></div>` : '';
   const compose = `<div class="cl-compose${attente.length ? ' avec-pj' : ''}" id="cl-compose">
     ${ui.reglagesIA.length ? `<div class="cl-reglages"><small>${ic('reglages')}${ui.reglagesIA.length} réglage${ui.reglagesIA.length > 1 ? 's' : ''} sur la table de montage, envoyé${ui.reglagesIA.length > 1 ? 's' : ''} avec ton message</small>${ui.reglagesIA.map((r, i) => `<span class="bloc-regle" title="${esc(r.texte)}"><b>${esc(r.nom)}</b> ${esc(r.texte)}<button data-reglage-i="${i}" title="Retirer ce réglage">${ic('fermer')}</button></span>`).join('')}</div>` : ''}
     ${attente.length ? `<div class="cl-pjs">${attente.map(pucePiece).join('')}</div>` : ''}
     <textarea id="cl-texte" rows="2" aria-label="Message à l’IA de montage" spellcheck="true" placeholder="${esc(texteVide)}"${pret ? '' : ' disabled'}></textarea>
+    ${quand}
     <div class="cl-envoi"><button class="cl-joindre" data-cl="joindre" title="Joindre des fichiers : références, vidéos, charte graphique, logo, polices, zip… Tu peux aussi les glisser ou les coller ici.">${ic('trombone')}</button>${c.drive?.synchronise ? `<button class="cl-joindre" data-cl="joindre-drive" title="Joindre depuis ton Google Drive">${logo('drive', 16)}</button>` : ''}<button class="cl-joindre cl-style" data-cl="styles" title="Choisir un style : 199 styles en deux collections, et 99 de plus à télécharger. Styles vidéo (face caméra, explications, promos, effets…) pour habiller tes rushes ; Tableaux en mouvement (peinture, dessin, encre, motion design) et Films en 99 styles (un film entier dans une manière précise), tout en code. Ton IA lit la fiche du style et la suit.">${ic('palette')}</button>
-    <span class="espace"></span>${c.en_cours ? `${c.en_cours.ecoute ? `<div class="segmente cl-quand" title="Quand ton message part : tout de suite (l’IA le lit au prochain geste, sans s’arrêter), ou quand elle a fini ce travail (une nouvelle demande)"><button data-cl="quand-envoyer" data-apres="0"${ui.apresTravail ? '' : ' class="actif"'}>Maintenant</button><button data-cl="quand-envoyer" data-apres="1"${ui.apresTravail ? ' class="actif"' : ''}>Après ce travail</button></div>` : ''}<button data-cl="arreter" class="stop" title="Arrêter ${qui}">${ic('stop', 'plein')}</button><button data-cl="envoyer" id="cl-envoyer" title="${c.en_cours.ecoute ? (ui.apresTravail ? 'Envoyer quand il aura fini ce travail (⌘↵)' : 'Lui écrire pendant son travail (⌘↵)') : 'Envoyer à la fin de son travail (⌘↵)'}">${ic('envoi')}</button>` : `<button data-cl="envoyer" id="cl-envoyer" title="Envoyer à ${qui} (⌘↵)">${ic('envoi')}</button>`}</div>
+    <span class="espace"></span>${c.en_cours ? `<button data-cl="arreter" class="stop" title="Arrêter ${qui}">${ic('stop', 'plein')}</button><button data-cl="envoyer" id="cl-envoyer" title="${c.en_cours.ecoute ? (ui.apresTravail ? 'Envoyer quand il aura fini ce travail (⌘↵)' : 'Lui écrire pendant son travail (⌘↵)') : 'Envoyer à la fin de son travail (⌘↵)'}">${ic('envoi')}</button>` : `<button data-cl="envoyer" id="cl-envoyer" title="Envoyer à ${qui} (⌘↵)">${ic('envoi')}</button>`}</div>
     <div class="cl-depot-ici">${ic('trombone')}<span>Lâche ici : ${qui} le recevra avec ton message</span></div></div>`;
   // pour qui l'IA monte ce projet : toujours visible près de la zone d'écriture (un clic pour changer)
   const E = ui.espace;
@@ -6903,10 +6939,20 @@ function rendreClaude() {
   // les cartes du pied (le montage a changé, le Drive, la voix off, la vidéo ouverte) : elles défilent entre elles quand la
   // colonne est courte, pour que la conversation garde sa place (style.css, .cl-cartes)
   const cartesPied = `${changement}${carteDrive()}${VO.carte()}${SQ.ligneIA()}`.trim();
-  const mode = choixMode(c);
-  box.innerHTML = `${tete}<div class="cl-haut" id="cl-haut">${recus}${brancher}${accueil}${fil}${reprendre}${bande}${apprendre}${relances}</div>
+  const mode = choixMode(c, suite || !!c.en_cours);
+  const retour = suite || c.en_cours ? `<button id="cl-revenir" class="cl-revenir cache">${ic('img-plus', 'deplier')}${c.en_cours ? 'Dernière activité' : 'Dernier message'}</button>` : '';
+  box.innerHTML = `${tete}<div class="cl-lecture"><div class="cl-haut" id="cl-haut" tabindex="0" role="region" aria-label="Historique de la conversation">${recus}${brancher}${accueil}${fil}${reprendre}${bande}${apprendre}${relances}</div>${retour}</div>
     <div class="cl-pied">${cartesPied ? `<div class="cl-cartes">${cartesPied}</div>` : ''}<div class="cl-pour-rang">${pour}${mode.rang}</div>${mode.aide}${compose}</div>`;
   const haut = $('#cl-haut', box);
+  if (focusHistorique) haut.focus({preventScroll: true});
+  if (retour) {
+    haut.addEventListener('scroll', () => montrerRetourAuFil(haut), {passive: true});
+    $('#cl-revenir', box).addEventListener('click', () => {
+      haut.focus({preventScroll: true});
+      haut.scrollTop = haut.scrollHeight;
+      montrerRetourAuFil(haut);
+    });
+  }
   const ta = $('#cl-texte', box);
   ta.value = ui.brouillon;
   hauteurTexte(ta);
@@ -6916,9 +6962,13 @@ function rendreClaude() {
   if (c.en_cours) majTravail(c);
   // une réponse arrive : on montre ton message puis la réponse ; l'IA au travail : on suit le bas ; l'accueil se lit par le haut
   const derniere = $$('.cl-b.humain', box).at(-1);
-  if (nouvelEchange && suite && !c.en_cours && derniere) haut.scrollTop = derniere.offsetTop - 8;
-  else if ((suite || c.en_cours) && (nouvelEchange || enBas)) haut.scrollTop = haut.scrollHeight;
+  if (nouvelEchange && enBas && suite && !c.en_cours && derniere) haut.scrollTop = derniere.offsetTop - 8;
+  else if ((suite || c.en_cours) && enBas) haut.scrollTop = haut.scrollHeight;
   else haut.scrollTop = defile;
+  if (nouvelEchange && enBas && nbMessagesAvant && c.echanges.length > nbMessagesAvant) {
+    $$('.cl-fil > .cl-b:not(.travail)', box).at(-1)?.classList.add('cl-arrive');
+  }
+  montrerRetourAuFil(haut);
   ajusterAccueil(haut);
 }
 
@@ -6929,7 +6979,8 @@ function ajusterAccueil(haut) {
   if (!haut?.isConnected) return;
   if (tailleAccueil && haut.dataset.suivi !== '1') { haut.dataset.suivi = '1'; tailleAccueil.disconnect(); tailleAccueil.observe(haut); }
   // les cartes du pied qui défilent : un fondu en bas dit qu'il y a une suite
-  const cartes = haut.parentElement?.querySelector('.cl-pied > .cl-cartes');
+  montrerRetourAuFil(haut);
+  const cartes = haut.closest('#claude')?.querySelector('.cl-pied > .cl-cartes');
   if (cartes) {
     const fondu = () => cartes.classList.toggle('deborde', cartes.scrollTop + cartes.clientHeight < cartes.scrollHeight - 2);
     if (!cartes.dataset.suivi) { cartes.dataset.suivi = '1'; cartes.addEventListener('scroll', fondu, {passive: true}); }
@@ -7236,6 +7287,8 @@ $('#claude').addEventListener('click', async (e) => {
   if (e.target.closest('select')) return;
   const idee = e.target.closest('[data-idee]');
   if (idee) {
+    const relances = idee.closest('.cl-relances');
+    if (relances) relances.open = false;
     const ta = $('#cl-texte');
     ui.brouillon = idee.dataset.idee;
     ta.value = ui.brouillon;
@@ -7312,7 +7365,12 @@ $('#claude').addEventListener('click', async (e) => {
       ui.propApprendre = {proposer: false};
       return rendreClaude();
     }
-    if (act === 'quand-envoyer') { ui.apresTravail = e.target.closest('[data-apres]').dataset.apres === '1'; return rendreClaude(); }
+    if (act === 'quand-envoyer') {
+      ui.apresTravail = e.target.closest('[data-apres]').dataset.apres === '1';
+      rendreClaude();
+      $('.cl-quand [aria-pressed=true]')?.focus({preventScroll: true});
+      return;
+    }
     if (act === 'finder') return await api('POST', '/api/ouvrir', {chemin: c.versions.flatMap((v) => v.videos).find((x) => x.nom === e.target.closest('[data-nom]').dataset.nom)?.chemin});
     if (act === 'annexes') return await api('POST', '/api/ouvrir', {chemin: c.versions.find((v) => String(v.n) === e.target.closest('[data-version]').dataset.version)?.annexes?.chemin});
     if (act === 'aux-medias') {
@@ -9083,6 +9141,7 @@ const VO = creerVoixOff({
   },
   urlMedia: (id, quoi) => urlMedia(encodeURIComponent(id), quoi),
   cleProjet: () => P && ui.cleProjet ? `${ui.cleProjet}/${P.sequence ?? 'principale'}` : null,
+  enConversation: () => !!(ui.claude?.echanges.length || ui.claude?.en_cours),
   video: () => P?.sequence, actif: () => !!P && ui.ecran === 'montage',
   // la demande en cours (ce qu'on écrit, sinon le dernier message) : « un vlog du vendredi » aide l'avis et les questions
   demande: () => ui.brouillon?.trim() || [...(ui.claude?.echanges ?? [])].reverse().find((x) => x.role === 'humain' && x.texte)?.texte || '',

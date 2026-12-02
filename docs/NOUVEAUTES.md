@@ -1,5 +1,12 @@
 # Dérush — ce qui est nouveau, version après version
 
+**12.4 — Plus de place pour la conversation.** Tu peux relire une consigne pendant que ton IA monte.
+
+- Les nouveaux gestes de l’IA te laissent à l’endroit où tu lis. **Dernière activité** ramène au direct. La timeline reste visible dans la vue **Suivi**.
+- La voix off tient sur une ligne pendant la conversation. **Écrire mon texte** lance la rédaction du prompteur. La flèche donne accès au guide et aux autres choix.
+- Les vignettes indiquent **Au montage** quand un rush est utilisé. Le menu **Outils** réunit les retours de l’IA, le suivi sur téléphone, le tableau de bord, les réglages et les raccourcis clavier.
+- Sur Windows, ton IA peut clarifier la voix d’un rush avec un moteur local installé, dont NVIDIA Studio Voice. Dans **Médias → Dérusher un disque**, tu peux chercher un passage dans les dossiers analysés et importer le rush. Les modèles configurés sur ton ordinateur peuvent aussi décrire les images et écrire le prompteur.
+
 **12.3 — Tes rushes au premier plan.** Tu peux enregistrer ta voix pendant que ton IA monte.
 
 - Les premières images de tes rushes ouvrent directement le lecteur. Dans **Suivi**, tu vois les plans se poser en direct. **Montage précis** déplie les pistes et les outils de coupe au même instant de la vidéo. Dérush retient ta vue.

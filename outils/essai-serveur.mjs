@@ -574,7 +574,7 @@ try {
     const nouvelle = await autre('POST', '/api/sequences', {});
     ctx.fenetrePrincipale = null;
     essai('une autre fenêtre : l’aperçu d’un import passe (lecture seule), chercher et ajouter une vidéo sont refusés', apercu.j?.remplacee !== true && chercher.code === 409 && chercher.j?.remplacee === true && nouvelle.code === 409 && nouvelle.j?.remplacee === true, [apercu, chercher, nouvelle]);
-    essai('une recherche ou un import depuis le Drive compte comme un travail en cours, et s’arrête avec Dérush (quitter, mise à jour)', /const travailEnCours = \(\) => .*\|\| driveOccupe\(\)\);/.test(SOURCE) && (SOURCE.match(/arreterConseils\(\); arreterDrive\(\); arreterEnfants\(\);/g) ?? []).length === 2);
+    essai('une recherche ou un import depuis le Drive compte comme un travail en cours, et s’arrête avec Dérush (quitter, mise à jour)', /const travailEnCours = \(\) => [^;]*\|\| driveOccupe\(\)(?= \|\||\);)/.test(SOURCE) && (SOURCE.match(/arreterConseils\(\); arreterDrive\(\); arreterEnfants\(\);/g) ?? []).length === 2);
     const oui = ['Va dans mon Drive, récupère les vidéos du Japon et fais-moi un vlog du vendredi', 'J’ai mis tout mon séjour au Japon sur mon Google Drive, fais-moi un vlog de la journée du vendredi', 'prends les rushs de mon séjour sur le drive'];
     const non = ['monte la vidéo du vendredi', 'Envoie la vidéo sur mon Drive', 'Mets les 10 TikToks dans mon Drive', 'le drive-in de Kyoto'];
     essai('parleDuDrive (partagé avec l’interface) : « va dans mon Drive… » oui ; « envoie la vidéo sur mon Drive » non', oui.every(C.parleDuDrive) && !non.some(C.parleDuDrive), [oui.map(C.parleDuDrive), non.map(C.parleDuDrive)]);

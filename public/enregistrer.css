@@ -131,6 +131,14 @@
 .vo-puces { display: flex; flex-wrap: wrap; gap: 5px; }
 .vo-carte[data-etape=proposer] .vo-puces { margin-top: 6px; }
 .vo-carte[data-etape=proposer] .vo-act { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.vo-carte.replie[data-etape=proposer] { padding: 5px 8px; background: #29241f; border-color: #4a3e31; border-radius: 10px; animation: none; }
+.vo-carte[data-etape=proposer] .vo-rond { background: #483825; animation: none; box-shadow: none; }
+.vo-carte[data-etape=proposer] .vo-rond .ic { color: #ffd190; }
+.vo-carte-tete .pour-lecteur { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+.vo-carte-tete .vo-ecrire { min-height: 29px; padding-inline: 9px; gap: 5px; background: #4b3b2b; color: #ffe1af; font-weight: 600; }
+.vo-carte-tete .vo-ecrire:hover { background: #5e4932; }
+.vo-ecrire .ic { width: 14px; height: 14px; }
+.vo-carte-tete .icone-btn { flex: none; width: 28px; height: 29px; margin: 0; }
 @media (max-height: 800px) {
   .vo-carte[data-etape=proposer] p { -webkit-line-clamp: 1; }
 }

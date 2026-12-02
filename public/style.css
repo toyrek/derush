@@ -1619,8 +1619,10 @@ body.tire-col iframe, body.tire-lig iframe, body.tire-col video, body.tire-lig v
 .cl-copier:hover { background: rgba(255, 255, 255, .09); color: var(--texte); }
 .cl-b.humain { position: relative; }
 .cl-b.humain > .cl-copier { position: absolute; left: -27px; top: 3px; }
-.cl-quand { margin-right: 6px; font-size: 10.5px; }
-.cl-quand button { padding: 3px 8px; font-size: 10.5px; }
+.cl-delai { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; padding: 2px 9px 5px; }
+.cl-delai > span { color: var(--dim); font-size: 11px; }
+.cl-quand button { min-height: 26px; padding: 2px 7px; color: #c4c0bd; font-size: 11px; white-space: nowrap; }
+.cl-quand button[aria-pressed=true] { color: #ffdfb6; background: #4a3726; }
 
 /* ——— 11.1 : « Exporter », comme dans CapCut ——— */
 .btn.exporter { margin-right: 6px; background: rgba(255, 255, 255, .1); color: var(--texte); }
@@ -2119,7 +2121,10 @@ body.tire-col iframe, body.tire-lig iframe, body.tire-col video, body.tire-lig v
   .rush-apercu:is(:hover, :focus-visible) .rush-image { transform: none; }
 }
 
-.disque-local { margin: 4px 0 8px; }
+.disque-local { margin: 2px 0 0; min-height: 32px; justify-content: flex-start; background: transparent; color: var(--dim); }
+.disque-local > .ic:first-child { color: #e3b985; }
+.disque-local > .ic:last-child { margin-left: auto; width: 14px; height: 14px; }
+.disque-local:hover { color: var(--texte); }
 .disque-feuille .champ { margin: 10px 0; }
 .disque-commandes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .disque-commandes input { flex: 1 1 180px; min-width: 0; }
@@ -2131,3 +2136,61 @@ body.tire-col iframe, body.tire-lig iframe, body.tire-col video, body.tire-lig v
 .disque-resultats article { padding: 10px 0; border-bottom: 1px solid var(--ligne-forte); }
 .disque-resultats small { margin-left: 8px; }
 .disque-resultats p { white-space: pre-line; margin: 4px 0; }
+
+/* La barre du projet garde ses commandes de montage. Les outils secondaires ont un nom dans le menu. */
+.editeur > .barre { position: relative; z-index: 8; }
+.barre > :is(.btn, .icone-btn, .outils-editeur) { flex-shrink: 0; }
+@media (max-width: 1140px) {
+  .editeur > .barre { gap: 5px; padding-inline: 8px; }
+  .barre .titre-projet { width: 15vw; min-width: 88px; }
+}
+.outils-editeur { position: relative; flex: none; }
+.outils-editeur summary, .cl-relances summary { list-style: none; cursor: default; }
+.outils-editeur summary::-webkit-details-marker, .cl-relances summary::-webkit-details-marker { display: none; }
+.outils-editeur summary, .connexion-editeur { height: 32px; padding: 0 10px; gap: 6px; color: #d3d2d3; background: transparent; }
+.outils-editeur[open] summary, .connexion-editeur:hover { color: var(--texte); background: rgba(255,255,255,.09); }
+.outils-editeur summary > .ic, .connexion-editeur .ic { width: 16px; height: 16px; }
+.ic.deplier { width: 13px; height: 13px; transform: rotate(90deg); transition: transform .16s ease; }
+details[open] > summary .deplier { transform: rotate(-90deg); }
+.outils-liste { position: absolute; top: calc(100% + 7px); right: 0; width: 230px; padding: 5px; background: #27272b; border: 1px solid var(--ligne-forte); border-radius: 12px; box-shadow: var(--ombre); }
+.outils-liste button { position: relative; display: flex; align-items: center; gap: 11px; width: 100%; min-height: 36px; border: 0; border-radius: 6px; padding: 6px 10px; color: var(--texte); background: transparent; text-align: left; }
+.outils-liste button:hover, .outils-liste button:focus-visible { background: rgba(255,255,255,.09); }
+.outils-liste .ic { width: 17px; height: 17px; color: #c4bcb4; }
+.outils-liste kbd, .outils-liste #nb-retours { margin-left: auto; }
+.outils-liste #b-reglages { border-top: 1px solid var(--ligne); margin-top: 3px; border-radius: 0; }
+#rappel-retours, .outils-liste #nb-retours { padding: 1px 5px; border-radius: 6px; font-size: 11px; background: #62462b; color: #ffe2b7; }
+#ecran-montage :is(summary, #cl-haut):focus-visible { outline: 2px solid #ffc67a; outline-offset: -2px; }
+
+/* Le regard arrive sur les messages. Les actions de rédaction et le champ restent à portée du pouce. */
+.ia-tete h2 { margin: 0 auto 0 3px; font-size: 15px; line-height: 1.2; font-weight: 650; letter-spacing: -.02em; }
+.ia-tete:has(h2) > .espace { display: none; }
+.ia-tete .ia-choix { min-width: 0; }
+.ia-tete .ia-choix > span:not(.logo) { min-width: 0; }
+.ia-tete .ia-choix small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cl-lecture { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.cl-lecture .cl-haut { padding: 14px 15px 12px; overscroll-behavior: contain; }
+.cl-fil { gap: 14px; }
+.cl-fil > .cl-b { font-size: 13.5px; line-height: 1.53; animation: none; }
+.cl-b.humain { color: #f5e9d9; background: #34302b; border: 1px solid #494036; }
+.cl-b.humain.pendant { border-style: dashed; }
+.cl-lecture .cl-relances { margin: 2px 0 0; }
+.cl-relances summary { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 5px; color: #c2b5a4; font-size: 12px; border-radius: 5px; }
+.cl-relances summary:hover { color: var(--texte); background: rgba(255,255,255,.05); }
+.cl-relances summary > .ic { width: 13px; height: 13px; }
+.cl-relances .ia-idees { justify-content: flex-start; padding-top: 4px; }
+.cl-revenir { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px; min-height: 30px; border: 1px solid #78614b; border-radius: 16px; padding: 3px 12px; background: #302a23; box-shadow: 0 2px 10px #0006; color: #ffe6c4; font-size: 12px; white-space: nowrap; }
+.cl-pour-rang { margin-bottom: 5px; }
+.cl-compose textarea { min-height: 46px; }
+.cl-compose textarea::placeholder, .trouver input::placeholder { color: #a4a1a0; }
+.carte-media .utilise { display: inline-flex; align-items: center; gap: 3px; padding: 1px 4px; background: #172a23ed; color: #d7f0e2; }
+.carte-media .utilise .ic { width: 11px; height: 11px; stroke-width: 2.4; }
+#visionneuse { container: lecteur / inline-size; }
+@container lecteur (max-width: 520px) {
+  .transport { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "temps actions" "lecture lecture"; gap: 3px 8px; }
+  .tc-grand { grid-area: temps; font-size: 15px; }
+  .commandes { grid-area: lecture; justify-self: center; }
+  .actions-lecteur { grid-area: actions; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .outils-editeur[open] .outils-liste, .cl-fil > .cl-b.cl-arrive { animation: apparait .18s ease-out; }
+}

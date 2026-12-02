@@ -192,12 +192,17 @@
     <span class="espace"></span>
     <span id="taches" class="taches"></span>
     <span id="sauvegarde" class="etat-sauvegarde"></span>
-    <button class="icone-btn" id="b-retours" title="Retours de l'IA"><svg class="ic"><use href="#i-bulle"/></svg><span id="nb-retours" class="pastille-nombre cache"></span></button>
-    <button class="icone-btn" id="b-aide" title="Raccourcis (?)"><svg class="ic"><use href="#i-aide"/></svg></button>
-    <button class="icone-btn" id="b-telephone" title="Suivre ton montage depuis ton téléphone"><svg class="ic"><use href="#i-tel-direct"/></svg></button>
-    <button class="icone-btn" id="b-tableau" title="Tableau de bord : tes vidéos, leurs vues, ce qui marche"><svg class="ic"><use href="#i-tableau"/></svg></button>
-    <button class="icone-btn" id="b-connexions" title="Connexions : ton IA, ElevenLabs, Google Drive, Treg, Blender"><svg class="ic"><use href="#i-prise"/></svg></button>
-    <button class="icone-btn" id="b-reglages" title="Réglages et moteurs"><svg class="ic"><use href="#i-reglages"/></svg></button>
+    <details class="outils-editeur" id="outils-editeur">
+      <summary class="btn"><svg class="ic"><use href="#i-reglages"/></svg>Outils<small id="rappel-retours" class="cache"></small><svg class="ic deplier" aria-hidden="true"><use href="#i-img-plus"/></svg></summary>
+      <div class="outils-liste" role="group" aria-label="Outils du projet">
+        <button id="b-retours"><svg class="ic"><use href="#i-bulle"/></svg>Retours de l’IA<span id="nb-retours" class="cache"></span></button>
+        <button id="b-telephone"><svg class="ic"><use href="#i-tel-direct"/></svg>Suivre sur mon téléphone</button>
+        <button id="b-tableau"><svg class="ic"><use href="#i-tableau"/></svg>Tableau de bord</button>
+        <button id="b-reglages"><svg class="ic"><use href="#i-reglages"/></svg>Réglages et moteurs</button>
+        <button id="b-aide"><svg class="ic"><use href="#i-aide"/></svg>Raccourcis clavier<kbd>?</kbd></button>
+      </div>
+    </details>
+    <button class="btn connexion-editeur" id="b-connexions" title="Connexions aux IA et aux services"><svg class="ic"><use href="#i-prise"/></svg>Connexions</button>
     <button class="icone-btn coeur" id="b-soutenir" title="Dérush est gratuit : découvre l’association qui le fait, et soutiens-la"><svg class="ic"><use href="#i-coeur"/></svg></button>
     <button class="btn exporter" id="b-exporter" title="Exporter ta vidéo : ta timeline ou celle de l’IA, en 1080p, 2K ou 4K"><svg class="ic"><use href="#i-rendu"/></svg><span>Exporter</span></button>
     <button class="btn claude" id="b-claude" title="Écris ce que tu veux : ton IA monte la vidéo à partir de tes rushes"><svg class="ic plein"><use href="#i-etincelle"/></svg><span>Demander à l’IA</span></button>
@@ -216,8 +221,8 @@
         <button class="importer-grand" data-a="importer" title="Choisir des vidéos, des sons ou des photos sur ton ordinateur"><svg class="ic"><use href="#i-importer"/></svg><span><b>Importer</b><small>ou glisse tes fichiers ici</small></span></button>
         <button class="importer-grand enregistrer-grand" data-a="enregistrer" title="Enregistrer ta voix (micro) ou te filmer (webcam), sans quitter Dérush"><svg class="ic"><use href="#i-micro"/></svg><span><b>Enregistrer</b><small>ta voix ou ta webcam</small></span></button>
         <button class="importer-grand drive-grand" data-a="drive" title="Retrouver tes rushes dans ton Google Drive : écris ce que tu cherches (« le vendredi au Japon »), ou choisis dossier par dossier"><span class="logo l-drive" style="--t:26px"><img src="/logos/googledrive.svg" alt="" draggable="false"></span><span><b><i class="long">Depuis mon </i>Drive</b><small>« le vendredi au Japon »</small></span></button>
-        <button class="btn disque-local" data-a="disque-local" title="Indexer un dossier de tournage et retrouver un passage"><svg class="ic"><use href="#i-dossier"/></svg>Dérusher un disque</button>
-        <div class="trouver"><svg class="ic"><use href="#i-loupe"/></svg><input id="trouver" type="search" placeholder="Trouver un moment : plage, chien, « on part demain »…" autocomplete="off" spellcheck="false"></div>
+        <button class="btn disque-local" data-a="disque-local" title="Indexer un dossier de tournage et retrouver un passage"><svg class="ic"><use href="#i-dossier"/></svg>Dérusher un disque<svg class="ic" aria-hidden="true"><use href="#i-img-plus"/></svg></button>
+        <div class="trouver"><svg class="ic"><use href="#i-loupe"/></svg><input id="trouver" type="search" placeholder="Chercher dans les rushes…" aria-label="Chercher une image ou des mots prononcés dans les rushes" autocomplete="off" spellcheck="false"></div>
         <div id="trouver-res" class="trouver-res cache"></div>
         <div id="grille-medias" class="grille-medias"></div>
       </div>
