@@ -239,6 +239,14 @@ Le manuel complet (tous les gestes, les effets, le studio ElevenLabs, les vrais 
 
 ---
 
+## La voix et le dérushage sur le PC
+
+Dans la fiche d’un rush, **Voix claire → Nettoyer** prépare une piste qu’on peut écouter dans le montage. Sur une RTX équipée, **Automatique** privilégie Maxine pour le bruit et la réverbération. **NVIDIA Broadcast · Studio Voice** retravaille le timbre d’une voix filmée de loin. La commande « Clarifie la voix de cette interview » permet au monteur de faire le même geste. La piste originale reste disponible dans le sélecteur du plan.
+
+Dans **Médias → Dérusher un disque**, choisis le dossier de tournage, lance l’analyse, puis cherche un lieu, un bruit ou quelques mots prononcés. Chaque résultat donne le rush et le temps du passage. Les repères terminés sont conservés après un arrêt. Un nouveau passage sur le dossier reprend les fichiers modifiés. Gemma ou Qwen décrivent les images et l’ambiance. Parakeet transcrit les paroles quand il est installé. Un descriptif d’ambiance reste une estimation.
+
+**Modèle et réglages Hollywood** permet de choisir le modèle, d’ajouter un GGUF multimodal avec son projecteur et de régler la rédaction locale. Dans **Voix off → Écrire mon texte**, Gemma E4B prépare le prompteur à partir des rushes et des plans déjà posés pendant que le monteur travaille. Tu peux modifier le texte avant d’enregistrer. L’analyse du dossier et cette rédaction utilisent les moteurs de l’ordinateur.
+
 ## Analyser, puis partager
 
 Sous chaque vidéo livrée (et à la fin de « Créer la vidéo »), deux boutons ouvrent l'écran **Avant de publier**.

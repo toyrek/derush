@@ -87,8 +87,29 @@ async function verifierOutils() {
 // l'interface s'ouvre dans une fenêtre d'application (Chrome, Edge, Chromium ou Brave), sinon dans le navigateur
 const {ouvrirFenetre, MAC, fichierJournal} = await import('./lib/plateforme.mjs');
 
-const COMMANDES = ['ajouter', 'transcrire', 'transcription', 'voix', 'exporter', 'rendre', 'demander', 'installer', 'construire-app', 'mettre-a-jour', 'competences'];
+const COMMANDES = ['ajouter', 'transcrire', 'transcription', 'voix', 'exporter', 'rendre', 'demander', 'installer', 'construire-app', 'mettre-a-jour', 'competences', 'derusher-disque'];
 const commande = COMMANDES.includes(args[0]) ? args.shift() : 'ouvrir';
+if (commande === 'derusher-disque') {
+  const {derusherDossier, chercherCatalogue, cataloguesLocaux, etatPerception} = await import('./lib/perception.mjs');
+  try {
+    const nom = option('--modele') ?? etatPerception().nom;
+    const recherche = option('--chercher');
+    let resultat;
+    if (drapeau('--etat')) resultat = {perception: etatPerception(), catalogues: cataloguesLocaux()};
+    else if (!args.length || drapeau('--help')) { console.log('derusher-disque <dossier> [--modele e4b|12b|qwen|personnel] [--chercher "mots"] · --etat pour voir les modèles et les catalogues. Ctrl+C conserve les passages terminés.'); process.exit(0); }
+    else if (recherche) {
+      const j = cataloguesLocaux().find((c) => c.dossier === fs.realpathSync(args[0]) && c.modele === nom);
+      if (!j) throw new Error('Ce dossier n’a pas encore de catalogue pour ce modèle.');
+      resultat = await chercherCatalogue(j.id, recherche);
+    } else {
+      let arret = false;
+      process.once('SIGINT', () => { arret = true; });
+      resultat = await derusherDossier(args[0], {nom, annule: () => arret, noter: (f, n, total) => console.error(`${n + 1}/${total} · ${f}`)});
+    }
+    console.log(JSON.stringify(resultat, null, 2));
+    process.exit(resultat.termine === false ? 130 : resultat.erreurs?.length ? 1 : 0);
+  } catch (e) { console.error(e.message); process.exit(1); }
+}
 const port = Number(option('--port')) || 4321;
 const sansNavigateur = drapeau('--sans-navigateur') || process.env.DERUSH_SANS_NAVIGATEUR === '1';
 const modeApp = drapeau('--app');
@@ -186,8 +207,8 @@ if (commande === 'installer') {
     else if (nom === 'rendu') { await installerRendu(barre()); console.log('\nrendu : prêt'); }
     else if (nom === 'real-sfx' || nom === 'realsfx') { const {telechargerRealSfx} = await import('./lib/sons.mjs'); await telechargerRealSfx(); console.log('Real SFX : téléchargé.'); }
     else if (nom === 'earshot') { const {installerEarshot} = await import('./lib/sons.mjs'); const e = await installerEarshot(console.log); console.log(`Earshot : ${e.ok ? 'prêt' : e.pourquoi}`); }
-    else if (['whisper', 'voix', 'detourage', 'outils'].includes(nom)) { const etat = await installer(nom, barre()); console.log(`\n${nom} : ${etat[nom] ? (etat[nom].ok ? 'prêt' : etat[nom].pourquoi) : 'prêt'}`); }
-    else { console.error('Usage : node derush.mjs installer [--leger] [--blender] [--earshot] | --bilan | whisper|voix|detourage|rendu|outils|blender|remotion|real-sfx|earshot'); process.exit(1); }
+    else if (['whisper', 'voix', 'detourage', 'outils', 'vision', 'alignement'].includes(nom)) { const etat = await installer(nom, barre()); console.log(`\n${nom} : ${etat?.[nom] ? (etat[nom].ok ? 'prêt' : etat[nom].pourquoi) : 'prêt'}`); }
+    else { console.error('Usage : node derush.mjs installer [--leger] [--blender] [--earshot] | --bilan | whisper|voix|vision|alignement|detourage|rendu|outils|blender|remotion|real-sfx|earshot'); process.exit(1); }
   } catch (e) { console.error(`\n${nom} : ${e.message}`); process.exit(1); }
   process.exit(0);
 }
@@ -316,10 +337,11 @@ try {
   const j = await (await fetch(`${base}api/ping`, {signal: AbortSignal.timeout(800)})).json();
   if (j.derush) {
     let garder = true;
-    if (modeCoque && j.version !== VERSION) {
+    const ancienneFenetreFermee = modeApp && j.fenetres === 0 && j.occupe === false;
+    if ((modeCoque || ancienneFenetreFermee) && j.version !== VERSION) {
       // un Dérush d'une autre version (avant une mise à jour) : on le remplace, sauf s'il est en plein travail
       const ancien = await dejaOuvert(base).catch(() => ({occupe: true}));
-      if (!ancien.occupe) {
+      if (!ancien.occupe && !j.occupe && ancien.jeton) {
         await fetch(`${base}api/quitter`, {method: 'POST', headers: {'x-derush-jeton': ancien.jeton}}).catch(() => {});
         for (let k = 0; k < 40; k++) {
           await new Promise((ok) => setTimeout(ok, 150));
@@ -400,15 +422,14 @@ if (modeCoque && MAC) {
 }
 // Quand Dérush s'arrête (la fenêtre native qui quitte, Ctrl+C, le terminal fermé), tout ce qu'il a lancé s'arrête avec
 // lui : FFmpeg, l'IA et ses rendus. Sans cela, une IA lancée continuerait seule, sans personne pour la suivre.
-{
-  const arreter = () => {
-    try { arreterToutesLesDemandes(); arreterConseils(); arreterDrive(); arreterEnfants(); } catch { /* rien à arrêter */ }
-    process.exit(0);
-  };
-  for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, arreter);
-  // une prise de voix ou de caméra pas terminée reste dans le projet, quel que soit le chemin de sortie
-  process.on('exit', () => { try { fermerEnregistrements(); } catch { /* rien à refermer */ } });
-}
+const {etatDisque} = await import('./lib/perception.mjs');
+const arreter = () => {
+  try { arreterToutesLesDemandes(); arreterConseils(); arreterDrive(); arreterEnfants(); } catch { /* rien à arrêter */ }
+  process.exit(0);
+};
+for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, arreter);
+// une prise de voix ou de caméra pas terminée reste dans le projet, quel que soit le chemin de sortie
+process.on('exit', () => { try { fermerEnregistrements(); } catch { /* rien à refermer */ } });
 if (modeCoque) {
   // Elle tient aussi notre entrée ouverte : si elle disparaît sans prévenir (plantage), on finit le travail en cours,
   // puis on s'arrête, pour ne jamais rester en arrière-plan sans fenêtre.
@@ -420,13 +441,13 @@ if (modeCoque) {
       process.stdin.resume();
     }
   } catch { /* pas d'entrée à surveiller */ }
-  setInterval(() => { if (orphelin && !file.enCours && !file.attente.length && !claudeTravaille() && !conseilEnCours()) arreter(); }, 2000).unref?.();
+  setInterval(() => { if (orphelin && !file.enCours && !file.attente.length && !claudeTravaille() && !conseilEnCours() && !etatDisque()?.actif) arreter(); }, 2000).unref?.();
 } else if (modeApp) {
   // Dérush s'arrête tout seul quand on ferme sa fenêtre : la page le signale en se fermant, et on attend la fin
   // du travail en cours. Un simple silence ne suffit pas : Chrome endort les fenêtres cachées pendant des heures.
   // Filets de sécurité : aucune fenêtre ouverte 10 min après le lancement, ou plus aucun signe de vie depuis 12 h.
   setInterval(() => {
-    if (file.enCours || file.attente.length || claudeTravaille() || enregistrementEnCours()) return;
+    if (file.enCours || file.attente.length || claudeTravaille() || conseilEnCours() || enregistrementEnCours() || etatDisque()?.actif) return;
     const maintenant = Date.now();
     for (const [id, t] of ctx.fenetres) if (maintenant - t > 12 * 3600e3) ctx.fenetres.delete(id);
     const fermee = ctx.fermeeA && !ctx.fenetres.size && maintenant - ctx.fermeeA > 8000;

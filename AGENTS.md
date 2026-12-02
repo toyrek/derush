@@ -49,6 +49,12 @@ Suis **[INSTALLER.md](INSTALLER.md)** pas à pas. Ne modifie pas le code pour «
   l'utilisateur, à une version précise qui a été relue (`VERSIONS_SONS`). Avant d'en changer, relis leur code.
   `earshot llm` reste coupé : il envoie le son à Google.
 
+## Les moteurs locaux de voix et de perception
+
+- `lib/voix-locale.mjs` traite les fichiers du projet avec Maxine, Studio Voice dans NVIDIA Broadcast ou ClearerVoice. La porte propose `clarifier_voix` puis `regler_son` avec la version `clair`. Le serveur prépare et garde une piste synchronisée. Pour Codex et Gemini, la commande `derush-son clair` échange du PCM par la route `/voix` du relais. Les chemins transmis à Broadcast sont choisis par Dérush.
+- `lib/perception.mjs` indexe les passages d’un dossier choisi. Les résultats horodatés sont mis en cache sur l’ordinateur. Seules les fiches des rushes du projet vont dans `contexte/perception` du montage. Parakeet fournit les mots, Gemma ou Qwen les observations. La fenêtre « Dérusher un disque » et la commande `derusher-disque` partagent ce catalogue.
+- Quand la rédaction locale est activée, `redigerPourPrompteur` lance Gemma E4B. Il reçoit des notes du projet courant et des passages numérotés. Dérush garde les temps du montage, valide le résultat et conserve les corrections de la personne. Le modèle utilise la même file GPU que la perception.
+
 ## Le plan du code
 
 | Fichier | Rôle |

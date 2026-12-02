@@ -347,8 +347,13 @@ export function creerPorte(c) {
       presence(ia, {t: s?.debut, id: b.id, texte: `réserve une case « ${GENRES_BLOC[genre]} »`});
       return {texte: `${b.id} : case « ${GENRES_BLOC[genre]} » de ${t3(s?.debut)} s à ${t3(s?.fin)} s.`, donnees: {id: b.id, debut: t3(s?.debut), fin: t3(s?.fin)}};
     },
-    regler_son(args, ia) {
+    async regler_son(args, ia) {
       if (!Array.isArray(args.ids) || !args.ids.length) refus('« ids » : les plans ou éléments par-dessus.');
+      if (args.version === 'clair') {
+        const projet = P();
+        await c.rafraichirMedias?.();
+        if (P() !== projet) refus('Le projet a changé pendant la préparation de la voix.');
+      }
       const liste = args.ids.map((id) => trouver(id));
       for (const x of liste) if (x.ou !== 'montage' && x.ou !== 'dessus' || x.it.type === 'bloc') refus(`${x.it.id} n’a pas de son à régler.`);
       const g = nombre(args.gain_db);

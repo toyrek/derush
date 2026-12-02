@@ -44,8 +44,16 @@ function retardMs(a, b) {
 
 console.log('Une voix d’essai, abîmée exprès');
 const propre = path.join(tmp, 'propre.wav');
-const say = spawnSync('say', ['-o', path.join(tmp, 'voix.aiff'), 'Bonjour à tous. On visite aujourd’hui l’atelier, où chaque pièce est faite à la main, puis contrôlée avant de partir chez les clients.']);
-if (say.status === 0) ff(['-i', path.join(tmp, 'voix.aiff'), '-af', 'apad=pad_dur=1', '-ar', '48000', '-ac', '1', propre]);
+const phrase = 'Bonjour à tous. On visite aujourd’hui l’atelier, où chaque pièce est faite à la main, puis contrôlée avant de partir chez les clients.';
+let voixEssai = path.join(tmp, 'voix.aiff');
+const say = spawnSync('say', ['-o', voixEssai, phrase]);
+if (say.status !== 0) {
+  voixEssai = path.join(tmp, 'voix.wav');
+  // Le modèle de parole prend un simple sinus pour du bruit. Utiliser une vraie synthèse vocale si elle est là.
+  spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile($env:DERUSH_ESSAI_WAV); $s.Speak($env:DERUSH_ESSAI_PHRASE); $s.Dispose()'],
+    {env: {...process.env, DERUSH_ESSAI_WAV: voixEssai, DERUSH_ESSAI_PHRASE: phrase}, windowsHide: true});
+}
+if (fs.existsSync(voixEssai)) ff(['-i', voixEssai, '-af', 'apad=pad_dur=1', '-ar', '48000', '-ac', '1', propre]);
 else ff(['-f', 'lavfi', '-i', 'sine=f=180:d=5', '-af', "volume='if(lt(mod(t,0.5),0.3),1,0)':eval=frame,apad=pad_dur=1", '-ar', '48000', '-ac', '1', propre]);
 const abime = path.join(tmp, 'abime.wav');
 // écho de la pièce, aigus coupés, souffle de ventilation
@@ -55,7 +63,7 @@ essai('la voix abîmée existe', fs.existsSync(abime) && duree(abime) > 3);
 
 console.log('La voix claire (normal)');
 const clair = path.join(tmp, 'clair.wav');
-const r = await S.voixClaire(abime, clair, {force: 'normal'});
+const r = await S.voixClaire(abime, clair, {force: 'normal', moteur: 'classique'});
 essai('le fichier est écrit', fs.existsSync(clair));
 essai('même durée, à la milliseconde', Math.abs(duree(clair) - duree(abime)) < 0.002, `${duree(clair)} contre ${duree(abime)}`);
 // avec DeepFilterNet (s'il est installé), le souffle part par lui, sans afftdn : il compense lui-même son retard
@@ -74,7 +82,7 @@ essai('ce qui a été fait est dit', r.fait.length >= 3 && r.fait.some((x) => /s
 
 console.log('La voix claire (fort)');
 const fort = path.join(tmp, 'fort.flac');
-const rf = await S.voixClaire(abime, fort, {force: 'fort'});
+const rf = await S.voixClaire(abime, fort, {force: 'fort', moteur: 'classique'});
 const souffleFort = rmsDb(pcm(fort, fin - 0.7, 0.6)) - rmsDb(pcm(fort, 0.5, fin - 2));
 essai('« fort » retire plus de souffle que « normal »', souffleFort < souffleApres - 3, `${souffleApres.toFixed(1)} → ${souffleFort.toFixed(1)} dB`);
 essai(avecDfn ? '« fort » reste synchrone (DeepFilterNet sans limite)' : '« fort » reste synchrone (deux passes de afftdn, décalage retiré)', Math.abs(retardMs(pcm(abime), pcm(fort))) <= 5 && (avecDfn ? rf.fait.some((x) => /DeepFilterNet\)/.test(x)) : rf.decalage_ms >= 40), rf.fait.join(', '));
@@ -86,7 +94,7 @@ await S.voixClaire(abime, passage, {force: 'doux', debut: 1, duree: 2.5});
 essai('un passage de 2,5 s sort à 2,5 s', Math.abs(duree(passage) - 2.5) < 0.002, `${duree(passage)}`);
 if (await S.echoPossible()) {
   const echo = path.join(tmp, 'echo.wav');
-  const re = await S.voixClaire(abime, echo, {force: 'normal', echo: true});
+  const re = await S.voixClaire(abime, echo, {force: 'normal', moteur: 'classique', echo: true});
   essai('l’écho est réduit (WPE)', re.fait.includes('écho réduit'));
   essai('avec l’écho réduit, même durée et synchrone', Math.abs(duree(echo) - fin) < 0.002 && Math.abs(retardMs(pcm(abime), pcm(echo))) <= 5);
   // la vitesse : 20 s de stéréo (deux canaux différents). Les sommes écrites terme à terme (einsum) en prenaient une

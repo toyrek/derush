@@ -92,6 +92,22 @@ Sur **Windows et Linux**, il n'y a pas besoin de Chrome, d'Edge ou de Brave, mai
 
 Pour donner Dérush à quelqu'un sans passer par GitHub (Mac) : `node derush.mjs construire-app --dmg` fabrique une image disque (on l'ouvre, on glisse Dérush dans Applications), `--zip` un zip. Il faut quand même Node.js et FFmpeg sur la machine : l'app le dit clairement s'il en manque un.
 
+### Voix et perception locales sur RTX
+
+**NVIDIA Broadcast 2.3** propose Studio Voice dans son traitement de fichiers. Installe l’application signée de NVIDIA avec l’accord de la personne puis ouvre-la. Dérush découvre sa passerelle locale et envoie un WAV temporaire quand on choisit **Voix claire → NVIDIA Broadcast · Studio Voice**. Pour une voix off en direct, le micro virtuel de Broadcast se choisit dans le prompteur. [Guide officiel de Broadcast](https://www.nvidia.com/en-us/geforce/guides/broadcast-app-setup-guide/)
+
+Sur Windows, les moteurs supplémentaires sont rangés sous `%APPDATA%\Dérush\moteurs`. Les fichiers et les environnements Python des éditeurs restent chez l’utilisateur.
+
+| Dossier | Moteur utilisé |
+|---|---|
+| `nvidia/afx-ampere/nv/bin` | SDK Audio Effects NVIDIA pour Ampere 1.6.1.2, bibliothèque et modèles 48 kHz de bruit et de réverbération |
+| `clearvoice` | Environnement Python ClearerVoice et modèles MossFormer2 SE 48 kHz et AV-MossFormer2 TSE 16 kHz. La commande `derush-son personne --help` indique comment sélectionner le visage d’un passage |
+| `perception/llama-b12910`, `perception/e4b`, `perception/12b` | llama.cpp CUDA, Gemma 4 E4B et 12B en GGUF avec le projecteur multimodal correspondant |
+| `parakeet` | Parakeet TDT 0.6B v3 en ONNX INT8. Sur ce poste, le Python de ClearerVoice fournit onnx-asr et ONNX Runtime GPU 1.22 pour CUDA 12 |
+| `qwen-omni` | Qwen2.5-Omni-7B et son Python dédié. Le Thinker lit les images et le son sur la RTX en 4 bits |
+
+`node derush.mjs derusher-disque --etat` affiche les modèles détectés et les catalogues. Les commandes `node derush.mjs derusher-disque "D:\Tournage"` et `node derush.mjs derusher-disque "D:\Tournage" --chercher "marché"` passent par le même moteur que la fenêtre. Chaque dossier analysé est choisi par la personne. Les catalogues se rangent dans `index-local` du dossier de Dérush.
+
 ## 4. L'IA qui monte
 
 Dérush a besoin d'au moins une IA : **Claude Code** (compte Claude Pro ou Max), **Codex** (compte ChatGPT Plus, Pro ou Business) ou **Gemini** (la commande `agy` d'Antigravity, compte Google ; son installateur officiel ajoute `~/.local/bin` au PATH dans `~/.zshrc` et `~/.profile`). Tu es toi-même l'une d'elles : elle est donc sans doute déjà installée et connectée, et le bilan le dit.

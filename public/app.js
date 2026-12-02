@@ -1497,10 +1497,13 @@ async function feuilleVoixClaire(ids, plan = null) {
   try { fiche = await api('GET', `/api/medias/${liste[0].id}/fiche`); } catch { /* sans fiche, l'écho reste proposé */ }
   const echoOk = fiche?.echo_possible !== false;
   ui.forceVoix ??= 'auto';
-  const f = feuille(`<h3>Voix claire</h3><p class="sous-titre">${liste.length > 1 ? `${liste.length} médias` : esc(liste[0].nom)} · sur ton ordinateur, sans IA. L’original ne change pas : tu choisis ensuite « Voix claire » dans le son d’un plan.</p>
+  const choixMoteurs = {auto: 'Automatique', maxine: 'NVIDIA Maxine', broadcast: 'NVIDIA Broadcast · Studio Voice', clearvoice: 'ClearerVoice', classique: 'Voix claire classique'};
+  const f = feuille(`<h3>Voix claire</h3><p class="sous-titre">${liste.length > 1 ? `${liste.length} médias` : esc(liste[0].nom)} · Traitement sur ton ordinateur. Écoute ensuite la piste « Voix claire » dans ton montage.</p>
+    <label class="rangee">Moteur <select id="vc-moteur">${Object.entries(choixMoteurs).filter(([id]) => id === 'auto' || id === 'classique' || fiche?.moteurs_voix?.[id]).map(([id, nom]) => `<option value="${id}"${fiche?.moteur_voix === id ? ' selected' : ''}>${esc(nom)}</option>`).join('')}</select></label>
+    <label class="rangee"><input type="checkbox" id="vc-memoriser"> Utiliser ce moteur pour mes prochains montages</label>
     <div class="forces">${[['auto', 'Auto', 'Dérush mesure le son : une voix déjà nettoyée par le téléphone est seulement rendue plus nette.'], ['doux', 'Doux', 'Retire le souffle léger, garde l’ambiance.'], ['normal', 'Normal', 'Voix filmée : souffle retiré, voix claire et posée.'], ['fort', 'Fort', 'Son très sale (rue, salle, ventilation) : silence net entre les phrases.']].map(([k, n, a]) => `<button class="force${ui.forceVoix === k ? ' actif' : ''}" data-force="${k}"><b>${n}</b><small>${a}</small></button>`).join('')}</div>
     <label class="rangee case-echo"><input type="checkbox" id="vc-echo"${echoOk ? '' : ' disabled'}> <span><b>Réduire l’écho de la pièce</b><small>${echoOk ? 'Pour une voix qui résonne (salle, couloir). Un peu plus long : quelques secondes par minute de son.' : 'Installe le moteur « Voix » (Réglages › Moteurs) pour l’activer.'}</small></span></label>
-    <p class="dim" style="font-size:11.5px">${ic('oreille')} Ce que fait Dérush : souffle retiré${fiche?.deepfilter ? ' (DeepFilterNet)' : ''} (pas sur une voix déjà propre), graves inutiles coupés, voix désembouée et plus présente, sifflantes adoucies, compression douce, volume d’une voix (−16 LUFS). Le son reste exactement sur les lèvres.</p>
+    <p class="dim" style="font-size:11.5px">${ic('oreille')} Dérush prépare une piste à −16 LUFS et la recale sur les lèvres. Tu peux reprendre le son original à tout moment. Studio Voice retravaille le timbre. Maxine réduit le bruit et peut aussi atténuer la réverbération.</p>
     <div class="pied"><button class="btn" data-fermer>Annuler</button><span class="espace"></span><button class="btn principal" data-go>${ic('filtre')}Nettoyer ${liste.length > 1 ? `${liste.length} médias` : 'la voix'}</button></div>`);
   f.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-force]');
@@ -1508,7 +1511,7 @@ async function feuilleVoixClaire(ids, plan = null) {
     if (!e.target.closest('[data-go]')) return;
     const echo = $('#vc-echo', f).checked;
     try {
-      for (const m of liste) await api('POST', `/api/medias/${m.id}/voix-claire`, {force: ui.forceVoix, echo});
+      for (const m of liste) await api('POST', `/api/medias/${m.id}/voix-claire`, {force: ui.forceVoix, echo, moteur: $('#vc-moteur', f).value, memoriser: $('#vc-memoriser', f).checked});
       if (plan) { const it = item(plan) ?? dessus(plan); if (it) ui.voixClaireAttendue = {plan: it.id, media: it.media}; }
       fermerFeuille();
       note(liste.length > 1 ? `Voix claire lancée pour ${liste.length} médias.` : 'Voix claire lancée : quelques secondes à quelques minutes.');
@@ -4424,27 +4427,28 @@ function apresFormat() {
   majCadre();
 }
 
-async function feuilleParcourir({dossier, dossiers = false} = {}) {
+async function feuilleParcourir({dossier, dossiers = false, surDossier} = {}) {
   let d;
   try { d = await api('GET', `/api/parcourir${dossier ? `?dossier=${encodeURIComponent(dossier)}` : ''}`); } catch (e) { return note(e.message, true); }
   const deja = (c) => P?.medias.some((m) => m.chemin === c);
   const medias = dossiers ? [] : d.entrees.filter((x) => x.type === 'media' && !deja(x.chemin));
-  const f = feuille(`<h3>${dossiers ? 'Ouvrir un projet' : 'Importer des rushes'}</h3>
-    <p class="sous-titre">${dossiers ? 'Choisis le dossier d’un projet Dérush (ou un dossier vide pour en créer un).' : 'Les fichiers restent à leur place : Dérush les lit sans les copier.'}</p>
+  const f = feuille(`<h3>${surDossier ? 'Choisir le dossier à dérusher' : dossiers ? 'Ouvrir un projet' : 'Importer des rushes'}</h3>
+    <p class="sous-titre">${surDossier ? 'Le catalogue sera conservé sur cet ordinateur.' : dossiers ? 'Choisis le dossier d’un projet Dérush (ou un dossier vide pour en créer un).' : 'Les fichiers restent à leur place : Dérush les lit sans les copier.'}</p>
     <div class="raccourcis-dossiers">${d.raccourcis.map((r) => `<button class="btn petit" data-aller="${esc(r.chemin)}">${esc(r.nom)}</button>`).join('')}</div>
     <div class="chemin-actuel">${esc(d.dossier)}</div>
     <div class="fichiers">${d.parent ? `<div class="fichier" data-aller="${esc(d.parent)}">${ic('retour')}Dossier parent</div>` : ''}
       ${d.entrees.filter((x) => !dossiers || x.type === 'dossier').map((x) => (x.type === 'dossier'
         ? `<div class="fichier" data-aller="${esc(x.chemin)}">${ic(x.projet ? 'film' : 'dossier')}${esc(x.nom)}${x.projet ? ' <span class="dim">· projet Dérush</span>' : ''}</div>`
         : `<label class="fichier"><input type="checkbox" value="${esc(x.chemin)}"${deja(x.chemin) ? ' disabled' : ''}>${ic(/\.(mp3|wav|m4a|aac|aif|aiff|flac|ogg|oga|opus|wma)$/i.test(x.nom) ? 'onde' : 'film')}${esc(x.nom)}${deja(x.chemin) ? ' <span class="dim">· déjà importé</span>' : ''}<span class="taille">${x.taille ? `${(x.taille / 1e6).toLocaleString('fr-FR', {maximumFractionDigits: 1})} Mo` : ''}</span></label>`)).join('') || '<div class="fichier dim">Rien ici.</div>'}</div>
-    <div class="pied">${medias.length ? '<button class="btn" data-tout>Tout cocher</button>' : ''}<span class="espace"></span><button class="btn" data-fermer>Annuler</button><button class="btn principal" data-ok>${!dossiers ? 'Importer' : d.projet ? 'Ouvrir ce projet' : d.vide ? 'Créer le projet ici' : 'Ouvrir ce dossier'}</button></div>`);
+    <div class="pied">${medias.length ? '<button class="btn" data-tout>Tout cocher</button>' : ''}<span class="espace"></span><button class="btn" data-fermer>Annuler</button><button class="btn principal" data-ok>${surDossier ? 'Choisir ce dossier' : !dossiers ? 'Importer' : d.projet ? 'Ouvrir ce projet' : d.vide ? 'Créer le projet ici' : 'Ouvrir ce dossier'}</button></div>`);
   f.addEventListener('click', async (e) => {
     const aller = e.target.closest('[data-aller]')?.dataset.aller;
-    if (aller) return feuilleParcourir({dossier: aller, dossiers});
-    if (e.target.closest('[data-fermer]')) return fermerFeuille();
+    if (aller) return feuilleParcourir({dossier: aller, dossiers, surDossier});
+    if (e.target.closest('[data-fermer]')) { fermerFeuille(); return surDossier?.(); }
     if (e.target.closest('[data-tout]')) return $$('input[type=checkbox]:not(:disabled)', f).forEach((c) => { c.checked = true; });
     if (!e.target.closest('[data-ok]')) return;
     if (dossiers) {
+      if (surDossier) { fermerFeuille(); return surDossier(d.dossier); }
       if (!d.projet && dossierTropLarge(d)) return note(MOT_DOSSIER_TROP_LARGE, true);
       // un dossier déjà rempli (un dossier de tournage) : le projet se range à côté des fichiers, on le dit avant
       if (d.projet === false && d.vide === false && !confirm('Ce dossier n’est pas un projet Dérush et il contient déjà des fichiers. Dérush y ajoutera son projet, à côté d’eux, sans les toucher. Continuer ?')) return;
@@ -4925,6 +4929,10 @@ const ACTIONS = {
   'zoom-': () => zoomer(Number($('#zoom').value) - 10),
   'zoom+': () => zoomer(Number($('#zoom').value) + 10),
   importer: feuilleImporter,
+  'disque-local': async () => {
+    const {ouvrirDisque} = await import('./perception.js');
+    return ouvrirDisque({api, feuille, fermerFeuille, feuilleParcourir, importerChemins, esc, note});
+  },
   drive: () => DR.ouvrir(),
   enregistrer: () => ENR.ouvrir(),
   'fermer-apercu': fermerApercu,
@@ -9180,6 +9188,7 @@ const DR = creerDrive({
 // monte ici, geste par geste. Chaque geste passe par modifier() (un ⌘Z l'annule) et le projet est enregistré avant que
 // l'IA ait sa réponse : ce qu'elle lit ensuite (une image du montage, la vidéo finale) est à jour.
 const PORTE = creerPorte({
+  rafraichirMedias,
   P: () => (ui.ecran === 'montage' && P ? P : null),
   media,
   pps: () => ui.pps,

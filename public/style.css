@@ -2119,3 +2119,15 @@ body.tire-col iframe, body.tire-lig iframe, body.tire-col video, body.tire-lig v
   .rush-apercu:is(:hover, :focus-visible) .rush-image { transform: none; }
 }
 
+.disque-local { margin: 4px 0 8px; }
+.disque-feuille .champ { margin: 10px 0; }
+.disque-commandes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.disque-commandes input { flex: 1 1 180px; min-width: 0; }
+.disque-feuille progress { width: 100%; }
+.disque-reglages { margin: 12px 0; }
+.disque-reglages details { margin: 10px 0; }
+.disque-reglages > label:not(.champ) { display: flex; align-items: center; gap: 6px; margin: 7px 0; }
+.disque-resultats { max-height: 28vh; overflow-y: auto; }
+.disque-resultats article { padding: 10px 0; border-bottom: 1px solid var(--ligne-forte); }
+.disque-resultats small { margin-left: 8px; }
+.disque-resultats p { white-space: pre-line; margin: 4px 0; }

@@ -144,10 +144,17 @@ export function creerEnregistreur(o) {
     } catch { return {micros: [], cameras: []}; }
   }
   const options = (liste, choisi, defaut) => liste.map((d, k) => `<option value="${esc(d.deviceId)}"${d.deviceId === choisi ? ' selected' : ''}>${esc(d.label || `${defaut} ${k + 1}`)}</option>`).join('');
-  const ouvrirFlux = (video, micro, camera) => navigator.mediaDevices.getUserMedia({
-    audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(micro ? {deviceId: {exact: micro}} : {})},
-    ...(video ? {video: {width: {ideal: 1920}, height: {ideal: 1080}, frameRate: {ideal: 30}, ...(camera ? {deviceId: {exact: camera}} : {})}} : {}),
-  });
+  const ouvrirFlux = async (video, micro, camera) => {
+    const flux = await navigator.mediaDevices.getUserMedia({
+      audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(micro ? {deviceId: {exact: micro}} : {})},
+      ...(video ? {video: {width: {ideal: 1920}, height: {ideal: 1080}, frameRate: {ideal: 30}, ...(camera ? {deviceId: {exact: camera}} : {})}} : {}),
+    });
+    const piste = flux.getAudioTracks()[0];
+    if (/nvidia broadcast/i.test(piste?.label ?? '') && piste.applyConstraints) {
+      await piste.applyConstraints({echoCancellation: false, noiseSuppression: false, autoGainControl: false}).catch(() => {});
+    }
+    return flux;
+  };
   /** Le niveau du micro, en direct (une barre qui bouge quand on parle). Renvoie une fonction pour l'arrêter. */
   function suivreNiveau(flux, barre) {
     let ctx;
@@ -180,7 +187,8 @@ export function creerEnregistreur(o) {
   async function demarrer(genre, flux, surErreur = () => {}) {
     const mime = formatDe(genre === 'camera');
     const rec = new MediaRecorder(flux, {...(mime ? {mimeType: mime} : {}), audioBitsPerSecond: 192000, ...(genre === 'camera' ? {videoBitsPerSecond: 8000000} : {})});
-    const {id} = await api('POST', '/api/enregistrements', {genre, mime: rec.mimeType || mime});
+    const micro_broadcast = /nvidia broadcast/i.test(flux.getAudioTracks()[0]?.label ?? '');
+    const {id} = await api('POST', '/api/enregistrements', {genre, mime: rec.mimeType || mime, micro_broadcast});
     let n = 0;
     let chaine = Promise.resolve();
     let erreur = null;
