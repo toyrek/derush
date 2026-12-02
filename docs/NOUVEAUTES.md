@@ -6,6 +6,9 @@
 - La conversation montre l’action en cours. Le conseil de voix off y apparaît une seule fois. Quand le texte est prêt, tu retrouves le prompteur à côté des médias.
 - Une IA peut écrire ta voix off en parallèle à partir des rushes et des plans déjà posés. Pour un TikTok, elle s’appuie sur la compétence de script court. Tu peux retoucher le texte, le lire sur les images et poser ta prise dans le montage.
 - En mode Hollywood, tu peux activer **Mode Switch** et choisir les autres IA connectées autorisées à prendre le relais. À 10 % de quota restant ou moins, Dérush peut confier la demande suivante à l’une d’elles. Le changement de compte et le crédit API de Claude gardent leur choix au clic.
+- Sous Windows, Dérush peut utiliser la RTX pour l’encodage vidéo, la transcription et des effets comme le ralenti. **Vision PC** apporte le cadrage sur les visages, la lecture du texte à l’écran et la photo en relief. Sur une photo, tu peux demander à l’IA de faire glisser la caméra autour du sujet.
+- **Parole fine** recale chaque mot sur la voix. Dans un plan où plusieurs personnes parlent, la caméra peut suivre celle qui prend la parole. Ces moteurs s’installent depuis les réglages de Dérush.
+- Sous Windows, un projet dont le nom contient un accent retrouve bien les polices, les sons et les autres fichiers de son kit de montage.
 
 **12.2 — Monte à distance : ton agent IA lance le montage, Dérush le fait.** Tu es loin de ton ordinateur et tes rushes sont sur ton Drive : ton agent IA fait monter la vidéo par Dérush, puis te l'envoie.
 - **Neuf outils de plus dans la porte des IA.** Ton agent (OpenBot, Claude Code, ChatGPT…) liste, ouvre et crée tes projets, parcourt ton Google Drive et en importe des rushes. Il confie le montage à l'IA de Dérush (Claude, ChatGPT ou Gemini, au niveau voulu, Mode Hollywood compris), suit son travail avec une image, peut l'arrêter, et dépose la vidéo finie dans ton Drive (Mon Drive › Dérush › le titre du projet).

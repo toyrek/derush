@@ -253,7 +253,7 @@ export async function resolve(specifier, context, next) {
       await cdp('Input.insertText', {text: texte});
       await dormir(80);
     };
-    const touche = async (key, code = key, vk = 0, mod = 0) => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', {type, key, code, windowsVirtualKeyCode: vk, modifiers: mod}); await dormir(100); };
+    const touche = async (key, code = key, vk = 0, mod = 0) => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', {type, key, code, windowsVirtualKeyCode: vk, modifiers: mod, ...(key === 'Enter' && type === 'keyDown' ? {text: '\r'} : {})}); await dormir(100); };
     const capture = async (nom) => { if (!CAPTURES) return; await dormir(450); fs.mkdirSync(CAPTURES, {recursive: true}); const {data} = await cdp('Page.captureScreenshot', {format: 'png'}); fs.writeFileSync(path.join(CAPTURES, `${nom}.png`), Buffer.from(data, 'base64')); };
     const appels = (re) => js(`window.__appels.filter((a) => ${re}.test(a.m + ' ' + a.u)).map((a) => a.corps)`);
     const texteDe = (sel) => js(`(document.querySelector(${JSON.stringify(sel)})?.textContent ?? '').replace(/\\s+/g, ' ').trim()`);
@@ -289,8 +289,9 @@ export async function resolve(specifier, context, next) {
       && await js("!document.querySelector('#p-medias .vo-bulle') && /parlent très peu/.test(document.querySelector('.enregistrer-grand').title)"));
     essai('… le bouton le dit aussi en petit, et l’onglet « Médias » n’a pas de point (on est dessus)',
       (await texteDe('#p-medias .enregistrer-grand small')) === 'une voix off est conseillée' && !(await js("getComputedStyle(document.querySelector('[data-panneau=medias]'), '::after').content.includes('\"')")));
-    essai('la carte « Une voix off ? » est dans la colonne de l’IA : la raison, « Pose-moi des questions », les choix possibles seulement',
+    essai('la carte propose tout de suite d’écrire le texte, de poser des questions et de choisir sa voix',
       await jusqua("document.querySelector('#claude .vo-carte[data-etape=proposer] [data-cl=vo-ouvrir]')")
+      && await js("!!document.querySelector('#claude .vo-carte[data-etape=proposer] [data-cl=vo-rediger]')")
       && JSON.stringify(await js("[...document.querySelectorAll('#claude .vo-carte .vo-puce')].map((b) => b.dataset.choix)")) === '["moi","aucune"]',
     await js("document.querySelector('#claude .vo-carte')?.outerHTML.slice(0, 600)"));
     essai('rien n’est parti chez une IA : l’avis se calcule sur l’ordinateur', lancements().length === 0);

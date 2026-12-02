@@ -3785,7 +3785,7 @@ async function trouver(q) {
   const dit = (r.dit ?? []).map((x) => `<div class="trouver-ligne">${vignette(x.media, x.moments[0]?.debut ?? 0)}<div><b>${esc(x.nom)}</b>${x.moments.slice(0, 4).map((mo) => `<div class="trouver-dit">${pastille(x.media, mo.debut, mo.fin, mo.autour)}<span>${esc(mo.autour)}</span></div>`).join('')}</div></div>`).join('');
   const rien = !voit && !dit;
   res.innerHTML = `${voit ? `<h4>${ic('loupe')}On le voit</h4>${voit}` : ''}${dit ? `<h4>${ic('texte')}On le dit</h4>${dit}` : ''}${rien ? `<p class="dim trouver-rien">Rien pour « ${esc(q)} ».</p>` : ''}
-    ${r.a_regarder ? `<p class="dim trouver-attente">${anneau(0.5)} Dérush regarde encore ${r.a_regarder} média${r.a_regarder > 1 ? 's' : ''} (Apple Vision, sur ton Mac).</p>` : ''}`;
+    ${r.a_regarder ? `<p class="dim trouver-attente">${anneau(0.5)} Dérush regarde encore ${r.a_regarder} média${r.a_regarder > 1 ? 's' : ''} (${SRV.systeme === 'mac' ? 'Apple Vision, sur ton Mac' : 'sur ton ordinateur'}).</p>` : ''}`;
   res.classList.remove('cache');
   grille.classList.add('cache');
 }
@@ -4541,7 +4541,7 @@ async function feuilleReglages() {
   try { mo = await api('GET', '/api/moteurs'); SRV.moteurs = mo; } catch { /* état connu */ }
   const ligne = (cle, icone, couleur, titre) => {
     const x = mo[cle] ?? {ok: false, pourquoi: 'Indisponible.'};
-    return `<div class="moteur"><div class="rond" style="background:${couleur}22;color:${couleur}">${ic(icone)}</div><div class="desc"><b>${titre}</b><small>${esc(x.ok ? (x.detail ?? x.nom) : x.pourquoi)}</small></div>${x.ok ? `<span class="etiq ok">${ic('coche')}prêt</span>` : x.installable ? `<button class="btn bleu petit" data-installer="${cle}">Installer · ${esc(x.taille)}</button>` : '<span class="etiq">indisponible</span>'}</div>`;
+    return `<div class="moteur"><div class="rond" style="background:${couleur}22;color:${couleur}">${ic(icone)}</div><div class="desc"><b>${titre}</b><small>${esc(x.ok ? (x.detail ?? x.nom) : x.pourquoi)}</small></div>${x.ok && x.accelerer ? `<button class="btn petit" data-installer="${cle}">${esc(x.accelerer)}</button>` : x.ok ? `<span class="etiq ok">${ic('coche')}prêt</span>` : x.installable ? `<button class="btn bleu petit" data-installer="${cle}">Installer · ${esc(x.taille)}</button>` : '<span class="etiq">indisponible</span>'}</div>`;
   };
   const f = feuille(`<h3>Réglages</h3><p class="sous-titre">Les moteurs tournent sur ton ordinateur. Seule ton IA travaille en ligne, avec ton compte.</p>
     <div class="moteur">${logo('claude', 30)}<div class="desc"><b>Connexions</b><small>Ton IA (Claude, Codex ou Gemini), ElevenLabs, Google Drive, Treg pour publier, Blender, les mises à jour.</small></div><button class="btn bleu petit" data-connexions>Ouvrir</button></div>
@@ -4549,8 +4549,9 @@ async function feuilleReglages() {
     <div class="moteur"><div class="rond" style="background:#bf5af222;color:#bf5af2">${ic('texte')}</div><div class="desc"><b>Carnet du monteur</b><small>Ce que ton IA a appris d’un montage à l’autre, pour toi et pour chaque client : les rushes, les goûts, les pièges. Elle relit celui du projet.</small></div><button class="btn bleu petit" data-carnet>Ouvrir</button></div>
     ${ligne('whisper', 'texte', '#0a84ff', 'Texte mot à mot — Whisper')}
     ${ligne('voix', 'voix', '#30d158', 'Séparer la voix — Demucs')}
-    ${SRV.systeme === 'mac' || mo.vision?.ok || mo.vision?.installable ? ligne('vision', 'cadre', '#ff9f0a', 'Recadrage qui suit les visages — Apple Vision') : ''}
-    ${SRV.systeme === 'mac' || mo.detourage?.ok || mo.detourage?.installable ? ligne('detourage', 'titre', '#64d2ff', 'Titre derrière la personne — Apple Vision') : ''}
+    ${SRV.systeme === 'mac' || mo.vision?.ok || mo.vision?.installable ? ligne('vision', 'cadre', '#ff9f0a', `Recadrage qui suit les visages — ${SRV.systeme === 'mac' ? 'Apple Vision' : 'Vision PC'}`) : ''}
+    ${SRV.systeme === 'mac' || mo.detourage?.ok || mo.detourage?.installable ? ligne('detourage', 'titre', '#64d2ff', `Titre derrière la personne — ${SRV.systeme === 'mac' ? 'Apple Vision' : 'Vision PC'}`) : ''}
+    ${mo.alignement ? ligne('alignement', 'ciseaux', '#5e5ce6', 'Coupes au mot près, caméra qui suit la parole') : ''}
     ${ligne('rendu', 'rendu', '#ff453a', 'Fabriquer la vidéo — Remotion, animation et 3D')}
     ${ligne('blender', 'cube', '#ff9f0a', '3D réaliste — Blender')}
     ${P ? `<h3 style="font-size:15px;margin:18px 0 10px">Dossier de montage</h3>
@@ -4572,7 +4573,8 @@ async function feuilleReglages() {
     if (asso) return ASSO[asso]?.();
     const inst = e.target.closest('[data-installer]')?.dataset.installer;
     if (inst) {
-      try { await api('POST', '/api/moteurs/installer', {nom: inst}); note('Installation lancée : suis-la en haut de la fenêtre.'); fermerFeuille(); suivreFile(); } catch (err) { note(err.message, true); }
+      // Blender s'installe comme dans Connexions (winget, Homebrew, Flatpak), pas comme un moteur de Dérush
+      try { await (inst === 'blender' ? api('POST', '/api/connexions/blender/installer', {}) : api('POST', '/api/moteurs/installer', {nom: inst})); note('Installation lancée : suis-la en haut de la fenêtre.'); fermerFeuille(); suivreFile(); } catch (err) { note(err.message, true); }
     }
   });
 }
@@ -4971,6 +4973,8 @@ document.addEventListener('keydown', (e) => {
   const cmd = e.metaKey || e.ctrlKey;
   if (cmd && e.key.toLowerCase() === 's') { e.preventDefault(); sauver(true); return note('Enregistré.'); }
   if (champ || ecranOuvert()) return;
+  // La barre d’espace active le bouton atteint au clavier, même quand le lecteur est ouvert.
+  if (e.key === ' ' && e.target.closest?.('button:focus-visible')) return;
   // les raccourcis habituels (CapCut, OpenReel)
   if (cmd) {
     const k = e.key.toLowerCase();
@@ -5632,7 +5636,7 @@ function inspecteurEffet(i) {
     const pret = SRV.moteurs?.detourage?.ok;
     const enCours = SRV.file?.en_cours?.meta?.type === 'detourage' || SRV.file?.attente?.some((t) => t.meta?.type === 'detourage');
     const video = sous.some((id) => media(item(id)?.media)?.type === 'video');
-    detourage = `<div class="info-detourage">${!video ? 'Pose ce titre sur un plan vidéo où l’on voit une personne.' : enCours ? 'Détourage de la personne en cours… Le titre passera derrière elle dans quelques secondes.' : pret ? 'La personne est détourée automatiquement, sur ton Mac. Règle la hauteur pour que le titre passe derrière sa tête.' : 'Le détourage s’installe tout seul la première fois (40 Mo), puis le titre passe derrière la personne.'}</div>`;
+    detourage = `<div class="info-detourage">${!video ? 'Pose ce titre sur un plan vidéo où l’on voit une personne.' : enCours ? 'Détourage de la personne en cours… Le titre passera derrière elle dans quelques secondes.' : pret ? `La personne est détourée automatiquement, ${SRV.systeme === 'mac' ? 'sur ton Mac' : 'sur ton ordinateur'}. Règle la hauteur pour que le titre passe derrière sa tête.` : `Le détourage s’installe tout seul la première fois (${SRV.moteurs?.detourage?.taille ?? '40 Mo'}), puis le titre passe derrière la personne.`}</div>`;
   }
   return `${tete(`effet cat-${d.categorie}`, ICONE_CAT[d.categorie], d.nom, `${tc(i.debut, F())} → ${tc(i.fin, F())}${sous.length ? ` · sur ${sous.join(', ')}` : ''}`)}
     <p class="dim" style="margin:-4px 0 12px">${esc(d.description)}</p>${detourage}

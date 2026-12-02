@@ -109,3 +109,17 @@ Le dossier, les échanges utiles et les messages en attente accompagnent la repr
 **Vérifications effectuées.** Sous Windows, les 307 contrôles réussis couvrent l’interface dans Chrome (74), le lancement et le relais des IA (64), la rédaction de voix off (55), l’équipe et le graphiste (56), l’enregistrement (39) et les chemins Windows (19). Sous Linux dans WSL, les suites Hollywood (91), Gemini (77), comptes (48) et quotas (22) ajoutent 238 contrôles réussis. L’essai des deux assistants garde le monteur du projet en activité jusqu’à la livraison du texte par le rédacteur. L’essai Chrome va jusqu’à l’enregistrement de la prise, sa pose et son retrait de la timeline. Le nettoyage d’images du graphiste, optionnel, demande le Python de Dérush et n’a pas été exercé par cette suite.
 
 Les changements de cette étude s’appliquent en vérification à blanc sur la branche Windows de Claude au commit `4de502a`. Le petit correctif du test des chemins Windows est déjà identique dans les deux copies. La validation repose sur des composants locaux réels, Chrome et des assistants simulés pour les tests fonctionnels. Une journée complète de rushes, la qualité éditoriale d’un vrai modèle sur les images du créateur, le micro physique et une session dans la coque macOS restent à évaluer.
+
+## Ce qui a été livré en 12.3
+
+La 12.3 réunit la refonte de l’éditeur et les ajouts Windows de la branche `windows-alternatives` jusqu’au commit `48324b7`.
+
+| À l’essai sur le même projet | Changement livré |
+|---|---|
+| Le lecteur donnait deux consignes de montage et les actions pour la voix étaient répétées à gauche et à droite. | Le lecteur ouvre les rushes depuis leurs vignettes. Les trois boutons de médias tiennent sur une ligne. Le chat propose directement « Écrire mon texte ». |
+| Sur une fenêtre de 1 464 pixels de large, la timeline vide occupait 290 pixels de haut. | La vue Suivi occupe 151 pixels sur cette scène. Les pistes occupées et le geste de l’IA restent visibles. Montage précis conserve le zoom et la position. La fenêtre retient le choix. |
+| Sur un écran de portable, les commandes de voix off et de cadrage étaient difficiles à retrouver. | À 1 280 × 720, la rédaction, le guide, le message à l’IA, les formats et le zoom restent accessibles. Le clavier permet de changer de vue et l’interface respecte le réglage de mouvement réduit. |
+
+[Éditeur avant la passe](editeur-avant.png) · [Vue Suivi après la passe](editeur-suivi.png) · [Sur un écran de portable](editeur-portable.png) · [Un plan posé en direct](timeline-direct.png)
+
+Les contrôles ont aussi reproduit un défaut de copie des dossiers accentués avec Node sous Windows. Un montage demandé dans un projet intitulé « Japon à distance » retrouve désormais le kit, ses sons et sa vidéo livrée. Sur la RTX, les vrais moteurs ont produit un ralenti de 48 images et un agrandissement de 128 × 80 à 256 × 160. Le relief a été essayé avec la carte et sur processeur seul.

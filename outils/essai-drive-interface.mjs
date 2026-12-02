@@ -140,8 +140,10 @@ if (!CHROME || !ffOk) {
     const GOPR = dans(`${J}/Kyoto/GOPR0099.MP4`); // resté sur le Drive : une taille, aucun bloc
     fs.writeFileSync(GOPR, '');
     fs.truncateSync(GOPR, 5e6);
-    fs.utimesSync(GOPR, new Date('2024-11-08T03:00:00Z'), new Date('2024-11-08T03:00:00Z'));
     const CREUX = fs.statSync(GOPR).blocks === 0;
+    // Quand le disque alloue les blocs, Dérush lira ce fichier local. Il lui faut alors une vraie vidéo.
+    if (!CREUX) video(`${J}/Kyoto/GOPR0099.MP4`, {creation_time: '2024-11-08T03:00:00Z'});
+    fs.utimesSync(GOPR, new Date('2024-11-08T03:00:00Z'), new Date('2024-11-08T03:00:00Z'));
     video('Travail/Réunion/reunion.mp4', {creation_time: '2025-01-10T09:00:00Z'});
     const avantDrive = new Map([KYOTO_1, GOPR].map((f) => [f, {taille: fs.statSync(f).size, date: fs.statSync(f).mtimeMs}]));
 
@@ -375,7 +377,7 @@ export async function resolve(specifier, context, next) {
     } else {
       await clic('[data-dr="importer-go"]');
       essai('« Importer maintenant » : l’import part, avec les mêmes fichiers', ((await appels('/POST \\/api\\/drive\\/importer$/'))[0]?.fichiers ?? []).join() === rels.join());
-      essai('l’import finit, la fin dit ce qui est arrivé', await jusqua("document.querySelector('.dr-fin .dr-fin-tete')", 60000) && /4 fichiers importés/.test(await texteDe('.dr-fin-tete')), await texteDe('.dr-fin-tete'));
+      essai('l’import finit, la fin dit ce qui est arrivé', await jusqua("document.querySelector('.dr-fin .dr-fin-tete')", 60000) && /4 fichiers importés/.test(await texteDe('.dr-fin-tete')), await texteDe('.dr-fin'));
       await capture('08-fin');
       await jusqua('window.derush.projet().medias.length === 4', 10000);
       const medias = await js('window.derush.projet().medias.map((m) => m.nom)');
@@ -404,8 +406,9 @@ export async function resolve(specifier, context, next) {
     await jusqua("window.derush.driveCarte()?.etape === 'proposer'");
     await clic('[data-cl="drive-tel-quel"]');
     await jusqua('!window.derush.driveCarte()', 5000);
+    await jusqua(`window.__appels.some((a) => a.u === '/api/claude/demander' && a.corps?.message === ${JSON.stringify(AUTRE)})`, 5000);
     const tel = await appels('/claude\\/demander/');
-    essai('la demande part telle quelle, sans détour par le Drive', tel.at(-1)?.message === AUTRE, tel);
+    essai('la demande part telle quelle, sans détour par le Drive', tel.at(-1)?.message === AUTRE, tel.at(-1)?.message === AUTRE ? '' : await js(`({carte:window.derush.driveCarte()?.etape, brouillon:window.derush.ui().brouillon, feuille:document.querySelector('#voile:not(.cache)')?.innerText.slice(0,200), note:document.querySelector('#notes')?.innerText, appels:window.__appels.slice(-8).map(x=>[x.m,x.u])})`));
     await js("window.derush.ecrire('monte la vidéo du vendredi')");
     await clic('#cl-envoyer');
     await dormir(400);

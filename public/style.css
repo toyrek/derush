@@ -2068,6 +2068,9 @@ body.tire-col iframe, body.tire-lig iframe, body.tire-col video, body.tire-lig v
 #ecran-montage.tl-suivi:has(#sequences:not(.cache)) { --h-videos: 34px; }
 .editeur.tl-suivi .outils-tl > .outil:not(.seq-plus-seul), .editeur.tl-suivi .outils-tl > .sep { display: none; }
 .editeur.tl-suivi .format-tl { margin-left: auto; }
+@container (min-width: 760px) {
+  .editeur.tl-suivi .fmt:not([data-format-tl="auto"]) span { display: inline; }
+}
 .editeur.tl-suivi .outils-tl .espace { flex: 0; }
 .editeur.tl-suivi .piste-indic:has(> .piste-nom:only-child), .editeur.tl-suivi .piste-dessus:has(> .piste-nom:only-child) { display: none; }
 .editeur.tl-suivi .piste-montage { height: 74px; }

@@ -828,8 +828,10 @@ export function creerVoixOff(o) {
     const r = E.repondues ?? 0;
     const changer = '<button class="btn petit lien" data-cl="vo-changer" title="Revenir au choix">Changer</button>';
     if (et === 'proposer') {
-      corps += `<p>${esc(E.micro?.pourquoi ?? E.avis?.pourquoi ?? '')}</p>
-        <div class="vo-act"><button class="btn principal petit" data-cl="vo-ouvrir">${ic('dialogue')}Pose-moi des questions</button></div>${puces()}`;
+      const raison = esc(E.micro?.pourquoi ?? E.avis?.pourquoi ?? '');
+      corps += `<p title="${raison}">${raison}</p>
+        <div class="vo-act"><button class="btn principal petit" data-cl="vo-rediger">${ic('texte')}Écrire mon texte</button><button class="btn petit" data-cl="vo-ouvrir" title="Me poser des questions sur les rushes">${ic('dialogue')}Me guider</button></div>
+        <div class="vo-puces">${choixHtml(false)}</div>`;
     } else if (et === 'redaction') {
       corps += `<p class="vo-ligne" role="status"><span class="vo-tourne"></span><span>${esc(E.redaction.nom_ia)} écrit ton texte en parallèle.</span></p>
         <div class="vo-act"><button class="btn petit" data-cl="vo-arreter-texte">Arrêter la rédaction</button></div>`;

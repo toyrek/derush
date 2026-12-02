@@ -39,7 +39,8 @@ essai('pas installé : il dit où l’installer', /Connexions › Effaceur de te
 
 console.log('L’installation');
 const etat = await E.etatEffaceur();
-essai('pas installé : dit, avec sa taille', etat.ok === false && etat.taille === '260 Mo' && /pas encore installé/.test(etat.pourquoi), JSON.stringify(etat));
+// sur Mac, 260 Mo ; ailleurs, le modèle et le moteur Vision PC qui trouve le texte (sa taille dépend de la carte graphique)
+essai('pas installé : dit, avec sa taille', etat.ok === false && (process.platform === 'darwin' ? etat.taille === '260 Mo' : /^\d[\d,]* (Mo|Go)$/.test(etat.taille)) && /pas encore installé/.test(etat.pourquoi), JSON.stringify(etat));
 const P = {d: {medias: [{id: 'M1'}, {id: 'M2'}]}, cache: path.join(tmp, 'cache')};
 fs.mkdirSync(path.join(P.cache, 'medias', 'M1'), {recursive: true});
 fs.writeFileSync(path.join(P.cache, 'medias', 'M1', 'analyse.json'), JSON.stringify({incrustes: {texte: []}}));

@@ -40,6 +40,9 @@ process.env.DERUSH_SANS_NAVIGATEUR = '1';
 process.env.DERUSH_TREG_BASE = 'http://127.0.0.1:9';
 process.env.HOME = MAISON;
 process.env.USERPROFILE = MAISON;
+process.env.APPDATA = path.join(MAISON, 'AppData', 'Roaming');
+process.env.CODEX_HOME = path.join(MAISON, '.codex');
+process.env.XDG_CONFIG_HOME = path.join(MAISON, '.config');
 process.env.TMPDIR = TMP;
 process.env.TEMP = TMP;
 process.env.TMP = TMP;
@@ -117,7 +120,7 @@ process.exit(0);
 `);
 fs.writeFileSync(path.join(B, 'faux-ia.mjs'), `export * from '${vrai('ia.mjs')}';
 export async function etatIA() { return {claude: {ok: true, chemin: ${json(FAUX_MONTEUR)}, version: '0.0.0-essai', modeles: []}, codex: {ok: false, pourquoi: 'absent (essai)'}, gemini: {ok: false, pourquoi: 'absent (essai)'}, choisi: 'claude'}; }
-export function commandeLancement(chemin) { if (chemin === ${json(FAUX_MONTEUR)}) return {cmd: process.execPath, prefixe: [chemin]}; throw new Error('essai : aucune IA ne doit être lancée (' + chemin + ')'); }
+export function commandeLancement(chemin) { if (chemin === ${json(FAUX_MONTEUR)} || chemin === ${json(path.join(T, 'faux-claude.mjs'))}) return {cmd: process.execPath, prefixe: [chemin]}; throw new Error('essai : aucune IA ne doit être lancée (' + chemin + ')'); }
 `);
 fs.writeFileSync(path.join(B, 'faux-disque.mjs'), `export * from '${vrai('disque.mjs')}';
 import {verifierPlace as vraie} from '${vrai('disque.mjs')}';
@@ -364,8 +367,11 @@ setTimeout(() => process.exit(0), 90000);
 titre('Brancher les apps d’IA (dans un dossier personnel d’essai)');
 const PA = await lib('porte-apps.mjs');
 const L = PA.lanceur();
-const LANCEUR_OK = process.platform === 'win32' || (fs.existsSync(L.fichier) && (fs.statSync(L.fichier).mode & 0o111) && L.command === '/bin/sh' && L.fichier.startsWith(SUPPORT));
-essai('le lanceur du pont : un script exécutable dans le dossier de Dérush, qui démarre Node et le pont', LANCEUR_OK && fs.readFileSync(L.fichier, 'utf8').includes('derush-mcp.mjs') && fs.readFileSync(L.fichier, 'utf8').includes(process.execPath), L);
+const {WINDOWS, dossierAppClaude} = await lib('plateforme.mjs');
+const LANCEUR_OK = WINDOWS ? L.fichier === null && L.command === process.execPath && L.args[0] === path.join(D, 'outils', 'derush-mcp.mjs')
+  : fs.existsSync(L.fichier) && (fs.statSync(L.fichier).mode & 0o111) && L.command === '/bin/sh' && L.fichier.startsWith(SUPPORT)
+    && fs.readFileSync(L.fichier, 'utf8').includes('derush-mcp.mjs') && fs.readFileSync(L.fichier, 'utf8').includes(process.execPath);
+essai('le lanceur du pont démarre Node avec le programme de Dérush', LANCEUR_OK && L.env.DERUSH_SUPPORT === SUPPORT, L);
 const viaLanceur = spawnSync(L.command, [...L.args, '--verifier'], {env: {...process.env, DERUSH_SUPPORT: fermeSupport}, encoding: 'utf8'});
 essai('… et il marche (le pont répond par lui)', /Dérush/.test(viaLanceur.stdout), viaLanceur.stdout + viaLanceur.stderr);
 const e0 = PA.etatApps({claude: null});
@@ -378,7 +384,7 @@ PA.brancherApp('codex');
 PA.brancherApp('codex');
 const t1 = fs.readFileSync(CODEX, 'utf8');
 essai('ChatGPT (Codex) : une section [mcp_servers.derush] (une seule, même branché deux fois), le reste gardé, une copie de sécurité',
-  t1.split('[mcp_servers.derush]').length === 2 && t1.startsWith(AVANT.trim()) && /command = "\/bin\/sh"/.test(t1) && t1.includes(JSON.stringify(L.fichier)) && /tool_timeout_sec = 300/.test(t1)
+  t1.split('[mcp_servers.derush]').length === 2 && t1.startsWith(AVANT.trim()) && t1.includes(`command = ${JSON.stringify(L.command)}`) && L.args.every((a) => t1.includes(JSON.stringify(a))) && /tool_timeout_sec = 300/.test(t1)
   && fs.readFileSync(path.join(MAISON, '.codex', 'config.toml.avant-derush'), 'utf8') === AVANT && PA.etatApps().codex.branchee, t1);
 PA.debrancherApp('codex');
 essai('… débranché : il ne reste que ce qui était là (sans la ligne de Dérush)', fs.readFileSync(CODEX, 'utf8') === AVANT && !PA.etatApps().codex.branchee, fs.readFileSync(CODEX, 'utf8'));
@@ -404,19 +410,30 @@ essai('Claude Code : la commande officielle « claude mcp add --scope user derus
   rc.fait && JSON.stringify(trace.at(-1).a) === JSON.stringify(['mcp', 'add', '--scope', 'user', 'derush', '--', L.command, ...L.args]) && trace.every((x) => x.dossier === null) && PA.etatApps({claude: FAUX_CLAUDE})['claude-code'].branchee, trace);
 PA.debrancherApp('claude-code', {claude: FAUX_CLAUDE});
 essai('… débranché par « claude mcp remove »', !PA.brancheClaudeCode() && JSON.stringify(fs.readFileSync(TRACE, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).at(-1).a) === JSON.stringify(['mcp', 'remove', '--scope', 'user', 'derush']));
-const {fichier: MCPB, manifeste} = PA.fabriquerExtension();
-const contenu = spawnSync('unzip', ['-Z1', MCPB], {encoding: 'utf8'});
-const test = spawnSync('unzip', ['-tq', MCPB], {encoding: 'utf8'});
-essai('l’extension de l’app Claude (Dérush.mcpb) : un zip sain avec son manifeste, l’icône de Dérush et le lanceur',
-  test.status === 0 && contenu.stdout.trim().split('\n').sort().join() === ['icon.png', 'manifest.json', 'server/derush-mcp'].join() && manifeste.name === 'derush' && manifeste.display_name === 'Dérush'
-  && manifeste.server.mcp_config.command === '/bin/sh' && manifeste.tools.length === O.DEFINITIONS.length && manifeste.tools.every((x) => x.description.length > 10 && x.description.length < 260) && /^\d+\.\d+\.\d+$/.test(manifeste.version), {contenu: contenu.stdout, test: test.stdout + test.stderr});
-const dansZip = spawnSync('unzip', ['-p', MCPB, 'server/derush-mcp'], {encoding: 'utf8'}).stdout;
-essai('… son lanceur appelle celui du dossier de Dérush (qui suit Dérush s’il change de place)', dansZip.includes(L.fichier) && /^#!\/bin\/sh/.test(dansZip), dansZip);
-const ext = path.join(PA.etatApps ? (await lib('plateforme.mjs')).dossierAppClaude(MAISON) : '', 'Claude Extensions', 'ant.dir.derush');
-fs.mkdirSync(ext, {recursive: true});
-fs.writeFileSync(path.join(ext, 'manifest.json'), JSON.stringify({name: 'derush'}));
-essai('l’extension installée dans l’app Claude (son dossier « Claude Extensions ») : l’app Claude est dite branchée', PA.brancheClaudeApp() && PA.etatApps().claude.branchee);
-fs.rmSync(ext, {recursive: true, force: true});
+if (WINDOWS) {
+  const config = path.join(dossierAppClaude(MAISON), 'claude_desktop_config.json');
+  fs.mkdirSync(path.dirname(config), {recursive: true});
+  fs.writeFileSync(config, JSON.stringify({mcpServers: {autre: {command: 'essai'}}}));
+  PA.brancherApp('claude', {ouvrir: false});
+  const lu = JSON.parse(fs.readFileSync(config, 'utf8'));
+  essai('l’app Claude sous Windows reçoit le pont, garde ses autres outils et une copie de sécurité', lu.mcpServers.derush.command === L.command && json(lu.mcpServers.derush.args) === json(L.args) && fs.existsSync(config + '.avant-derush') && PA.brancheClaudeApp());
+  PA.debrancherApp('claude');
+  essai('débrancher retire uniquement Dérush de l’app Claude', !PA.brancheClaudeApp() && JSON.parse(fs.readFileSync(config, 'utf8')).mcpServers.autre.command === 'essai');
+} else {
+  const {fichier: MCPB, manifeste} = PA.fabriquerExtension();
+  const contenu = spawnSync('unzip', ['-Z1', MCPB], {encoding: 'utf8'});
+  const test = spawnSync('unzip', ['-tq', MCPB], {encoding: 'utf8'});
+  essai('l’extension de l’app Claude (Dérush.mcpb) : un zip sain avec son manifeste, l’icône de Dérush et le lanceur',
+    test.status === 0 && contenu.stdout.trim().split('\n').sort().join() === ['icon.png', 'manifest.json', 'server/derush-mcp'].join() && manifeste.name === 'derush' && manifeste.display_name === 'Dérush'
+    && manifeste.server.mcp_config.command === '/bin/sh' && manifeste.tools.length === O.DEFINITIONS.length && manifeste.tools.every((x) => x.description.length > 10 && x.description.length < 260) && /^\d+\.\d+\.\d+$/.test(manifeste.version), {contenu: contenu.stdout, test: test.stdout + test.stderr});
+  const dansZip = spawnSync('unzip', ['-p', MCPB, 'server/derush-mcp'], {encoding: 'utf8'}).stdout;
+  essai('… son lanceur appelle celui du dossier de Dérush (qui suit Dérush s’il change de place)', dansZip.includes(L.fichier) && /^#!\/bin\/sh/.test(dansZip), dansZip);
+  const ext = path.join(dossierAppClaude(MAISON), 'Claude Extensions', 'ant.dir.derush');
+  fs.mkdirSync(ext, {recursive: true});
+  fs.writeFileSync(path.join(ext, 'manifest.json'), JSON.stringify({name: 'derush'}));
+  essai('l’extension installée dans l’app Claude (son dossier « Claude Extensions ») : l’app Claude est dite branchée', PA.brancheClaudeApp() && PA.etatApps().claude.branchee);
+  fs.rmSync(ext, {recursive: true, force: true});
+}
 const autres = JSON.parse(PA.configAutres());
 essai('pour une autre app (Cursor, Gemini…) : la configuration MCP à copier', autres.mcpServers.derush.command === L.command && JSON.stringify(autres.mcpServers.derush.args) === JSON.stringify(L.args));
 
@@ -441,7 +458,7 @@ if (!CHROME || !ffOk) {
     const video = (f, l, h, d, src = 'testsrc2') => { ff(['-f', 'lavfi', '-i', `${src}=size=${l}x${h}:rate=30:duration=${d}`, '-f', 'lavfi', '-i', `sine=frequency=330:duration=${d}`, '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', f]); return f; };
     const RUSHES = path.join(T, 'rushes');
     fs.mkdirSync(RUSHES, {recursive: true});
-    const rushes = [video(path.join(RUSHES, 'cuisine.mp4'), 360, 640, 6), video(path.join(RUSHES, 'salle.mp4'), 360, 640, 5, 'smptebars'), video(path.join(RUSHES, 'dehors.mp4'), 640, 360, 4, 'rgbtestsrc')];
+    const rushes = [video(path.join(RUSHES, 'cuisine.mp4'), 360, 640, 6), video(path.join(RUSHES, 'salle.mp4'), 360, 640, 5, 'testsrc'), video(path.join(RUSHES, 'dehors.mp4'), 640, 360, 4, 'rgbtestsrc')];
     const PHOTO = path.join(RUSHES, 'logo.png');
     ff(['-f', 'lavfi', '-i', 'color=c=0xE10600:s=400x400', '-frames:v', '1', PHOTO]);
 
@@ -713,11 +730,14 @@ console.log('Encoded 1/1');
     essai('a_l_envers : le plan pointe vers son passage retourné (un nouveau fichier, son compris), et se souvient d’où il vient',
       !env.isError && ret.media !== autre.media && ret.entree === 0 && Math.abs(ret.sortie - (autre.sortie - autre.entree)) < 0.06 && ret.envers?.media === autre.media && /à l’envers/.test(mEnv?.chemin ?? '') && fs.existsSync(mEnv.chemin), {env: env.content.at(-1).text, ret, mEnv: mEnv?.chemin});
     if (mEnv?.chemin) {
-      const luma = (f, t) => spawnSync(FF, ['-v', 'error', '-ss', String(t), '-i', f, '-frames:v', '1', '-vf', 'scale=64:-2,format=gray', '-f', 'rawvideo', '-'], {encoding: 'buffer'}).stdout;
+      // La source SD et le rendu BT.709 ont des matrices différentes. On compare les couleurs affichées.
+      const pixels = (f, t) => spawnSync(FF, ['-v', 'error', '-ss', String(t), '-i', f, '-frames:v', '1', '-vf', 'scale=64:-2,format=rgb24', '-threads', '1', '-f', 'rawvideo', '-'], {encoding: 'buffer'}).stdout;
       const src = await js(`window.derush.projet().medias.find((m) => m.id === ${json(autre.media)}).chemin`);
       const d = autre.sortie - autre.entree;
       const egal = (a, b) => a && b && a.length === b.length && a.reduce((x, v, i) => x + Math.abs(v - b[i]), 0) / a.length < 6;
-      essai('… la première image du passage retourné est la dernière du passage d’origine (et l’inverse)', egal(luma(mEnv.chemin, 0), luma(src, autre.entree + d - 1 / 30)) && egal(luma(mEnv.chemin, d - 1 / 30), luma(src, autre.entree)));
+      const premiere = pixels(src, autre.entree);
+      const derniere = pixels(src, autre.entree + d - 1 / 30);
+      essai('… la première image du passage retourné est la dernière du passage d’origine (et l’inverse)', !egal(premiere, derniere) && egal(pixels(mEnv.chemin, 0), derniere) && egal(pixels(mEnv.chemin, d - 1 / 30), premiere));
     }
     const env2 = await ia.outil('a_l_envers', {id: autre.id});
     const ret2 = (await page()).montage.find((x) => x.id === autre.id);
@@ -957,7 +977,7 @@ console.log('Encoded 1/1');
     essai('la demande part au monteur avec la porte de Dérush (ses outils permis) et la méthode de la timeline dans ses consignes',
       lancement.classique && cfgM?.mcpServers?.derush?.env?.DERUSH_PORTE_IA === 'Claude' && lancement.permis === 'mcp__derush' && /tu montes DANS la timeline/.test(lancement.consignes ?? '')
       // 12.1 : le dossier de Dérush est donné au pont (Codex ne transmet pas l'environnement : le pont lisait un autre dossier)
-      && cfgM.mcpServers.derush.env.DERUSH_SUPPORT === SUPPORT && fs.readFileSync(cfgM.mcpServers.derush.args[0], 'utf8').includes(`export DERUSH_SUPPORT='${SUPPORT}'`),
+      && cfgM.mcpServers.derush.env.DERUSH_SUPPORT === SUPPORT && (WINDOWS ? cfgM.mcpServers.derush.command === L.command && json(cfgM.mcpServers.derush.args) === json(L.args) : fs.readFileSync(cfgM.mcpServers.derush.args[0], 'utf8').includes(`export DERUSH_SUPPORT='${SUPPORT}'`)),
       {args: lancement.args?.slice(-14), consignes: (lancement.consignes ?? '').slice(0, 200)});
     essai('… ses gestes arrivent dans la timeline : son plan, son marqueur, et son titre animé (un bloc de la piste des effets)',
       finTl && plan?.titre === 'Par le faux Claude' && plan.media === 'M1' && (await js('window.derush.projet().marqueurs')).some((k) => k.nom === 'Faux Claude')

@@ -28,7 +28,7 @@ process.env.DERUSH_SANS_NAVIGATEUR = '1';
 const lib = (m) => import(pathToFileURL(path.join(D, 'lib', m)).href);
 const {cheminFiltre, filtreCube} = await lib('couleurs.mjs');
 const {FFMPEG} = await lib('outils.mjs');
-const {argumentPourCmd, ligneCmd, preparerLancement, WINDOWS} = await lib('plateforme.mjs');
+const {argumentPourCmd, ligneCmd, preparerLancement, copierDossier, WINDOWS} = await lib('plateforme.mjs');
 const {cibleDuScript} = await lib('ia.mjs');
 
 let bons = 0;
@@ -40,6 +40,13 @@ function essai(nom, ok, detail) {
 }
 
 try {
+  const origine = path.join(T, 'pièces');
+  const copie = path.join(T, 'montage à vérifier', 'pièces');
+  fs.mkdirSync(origine);
+  fs.writeFileSync(path.join(origine, 'été.txt'), 'copie fidèle');
+  copierDossier(origine, copie);
+  essai('le kit garde ses dossiers et fichiers accentués', fs.readFileSync(path.join(copie, 'été.txt'), 'utf8') === 'copie fidèle'
+    && fs.readdirSync(T).includes('montage à vérifier'));
   // ——— 1. Les chemins dans les filtres de FFmpeg ———
   const police = ['/System/Library/Fonts/Supplemental/Arial.ttf', '/Library/Fonts/Arial.ttf', '/System/Library/Fonts/Helvetica.ttc',
     '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 'C:\\Windows\\Fonts\\arial.ttf'].find((f) => fs.existsSync(f));

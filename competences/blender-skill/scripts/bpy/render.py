@@ -67,6 +67,7 @@ def _setup_scene(engine: str, resolution, samples):
     scene.render.engine = "CYCLES" if engine == "cycles" else _compat.eevee_engine_id()
     if engine == "cycles":
         scene.cycles.samples = samples
+        _compat.cycles_on_nvidia(scene)
     else:
         scene.eevee.taa_render_samples = samples
     scene.render.resolution_x, scene.render.resolution_y = resolution

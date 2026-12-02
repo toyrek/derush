@@ -1,0 +1,410 @@
+# Dérush — les étiquettes de « ce qu'on voit » hors du Mac (outils/vision_pc.py, modèle SigLIP 2).
+# Une ligne par étiquette : l'identifiant, une tabulation, ce qu'il montre en anglais (la phrase donnée au modèle).
+# Les identifiants sont ceux d'Apple Vision (VNClassifyImageRequest), pour que la recherche de Dérush (lib/etiquettes.mjs,
+# MOTS) marche pareil sur Mac et sur PC. Les 149 premières sont celles du dictionnaire de Dérush. Les suivantes sont un
+# vocabulaire courant, écrit à la manière d'Apple.
+# La liste complète d'Apple (1 303 étiquettes) n'est publiée nulle part. Pour la reprendre, sur un Mac :
+#   swift -e 'import Vision; print(try! VNClassifyImageRequest().supportedIdentifiers().joined(separator: "\n"))'
+# Après tout changement de ce fichier : python outils/vision_pc.py preparer-etiquettes (refait etiquettes-vision.npy).
+people	people
+adult	an adult person
+child	a child
+baby	a baby
+teen	a teenager
+crowd	a crowd of people
+concert	a concert
+stadium	a stadium
+dog	a dog
+cat	a cat
+adult_cat	an adult cat
+bird	a bird
+horse	a horse
+fish	a fish
+animal	an animal
+beach	a beach
+shore	a shoreline
+sand	sand
+ocean	the ocean
+water_body	a body of water
+sand_dune	a sand dune
+mountain	a mountain
+hill	a hill
+forest	a forest
+tree	a tree
+palm_tree	a palm tree
+flower	a flower
+flower_arrangement	a flower arrangement
+garden	a garden
+park	a park
+amusement_park	an amusement park
+lake	a lake
+river	a river
+waterfall	a waterfall
+water	water
+pool	a swimming pool
+desert	a desert
+snow	snow
+winter_sport	a winter sport
+sky	the sky
+blue_sky	a blue sky
+sun	the sun
+sunset_sunrise	a sunset or a sunrise
+night_sky	the night sky
+moon	the moon
+fire	fire
+candle	a candle
+building	a building
+skyscraper	a skyscraper
+street	a street
+road	a road
+alley	an alley
+dirt_road	a dirt road
+house_single	a house
+bridge	a bridge
+tower	a tower
+clock_tower	a clock tower
+castle	a castle
+statue	a statue
+graffiti	graffiti
+restaurant	a restaurant
+kitchen	a kitchen
+kitchen_room	a kitchen room
+living_room	a living room
+bedroom	a bedroom
+office_supplies	office supplies
+computer	a computer
+classroom	a classroom
+stage	a stage
+museum	a museum
+interior_shop	the inside of a shop
+swimming	people swimming
+train_station	a train station
+airport	an airport
+car	a car
+bus	a bus
+train	a train
+train_real	a real train
+bicycle	a bicycle
+motorcycle	a motorcycle
+airplane	an airplane
+aircraft	an aircraft
+boat	a boat
+cruise_ship	a cruise ship
+food	food
+pizza	a pizza
+cake	a cake
+birthday_cake	a birthday cake
+wedding_cake	a wedding cake
+bread	bread
+sushi	sushi
+ramen	ramen
+pasta	pasta
+soup	soup
+rice	rice
+meat	meat
+fried_chicken	fried chicken
+grilled_chicken	grilled chicken
+salad	a salad
+dessert	a dessert
+ice_cream	ice cream
+frozen_dessert	a frozen dessert
+chocolate	chocolate
+fruit	fruit
+coffee	coffee
+tea_drink	a cup of tea
+drink	a drink
+wine	wine
+red_wine	red wine
+white_wine	white wine
+beer	beer
+laptop	a laptop
+phone	a phone
+book	a book
+camera	a camera
+guitar	a guitar
+piano	a piano
+microphone	a microphone
+drum	a drum
+bongo_drum	a bongo drum
+music	people playing music
+ball	a ball
+soccer	soccer
+basketball	basketball
+football	american football
+tennis	tennis
+golf	golf
+boxing	boxing
+ski_equipment	ski equipment
+sport	a sport
+dance	people dancing
+wedding	a wedding
+wedding_dress	a wedding dress
+fireworks	fireworks
+christmas_tree	a christmas tree
+christmas_decoration	christmas decorations
+table	a table
+chair	a chair
+window	a window
+door	a door
+lamp	a lamp
+light	lights
+computer_monitor	a computer monitor
+screenshot	a screenshot
+document	a document
+art	art
+illustrations	an illustration
+drawing	a drawing
+painting	a painting
+portrait	a portrait of a person
+selfie	a selfie
+interview	an interview
+podcast	a podcast recording
+conference	a conference
+meeting	a meeting
+office	an office
+workshop	a workshop
+factory	a factory
+warehouse	a warehouse
+construction	a construction site
+studio	a studio
+hall	a large hall
+corridor	a corridor
+staircase	a staircase
+church	a church
+temple	a temple
+shrine	a shrine
+market	a market
+shop	a shop
+supermarket	a supermarket
+cafe	a cafe
+bar	a bar
+hotel	a hotel
+hospital	a hospital
+school	a school
+library	a library
+gym	a gym
+parking_lot	a parking lot
+city	a city
+cityscape	a cityscape
+village	a village
+countryside	the countryside
+field	a field
+farm	a farm
+vineyard	a vineyard
+grass	grass
+plant	a plant
+leaves	leaves
+rock	rocks
+cliff	a cliff
+cave	a cave
+island	an island
+harbor	a harbor
+port	a port
+canal	a canal
+fountain	a fountain
+rain	rain
+fog	fog
+storm	a storm
+cloud	clouds
+rainbow	a rainbow
+ice	ice
+aerial	an aerial view
+drone	a drone
+landscape	a landscape
+underwater	an underwater scene
+outdoor	outdoors
+indoor	indoors
+crowd_audience	an audience
+performance	a performance
+festival	a festival
+parade	a parade
+party	a party
+celebration	a celebration
+ceremony	a ceremony
+costume	a costume
+cosplay	cosplay
+mask	a mask
+lantern	lanterns
+decoration	decorations
+neon	neon lights
+sign	a sign
+poster	a poster
+banner	a banner
+flag	a flag
+logo	a logo
+text	text
+handwriting	handwriting
+map	a map
+chart	a chart
+whiteboard	a whiteboard
+television	a television
+screen	a screen
+smartphone	a smartphone
+tablet	a tablet
+keyboard	a keyboard
+headphones	headphones
+speaker	a loudspeaker
+cable	cables
+video_camera	a video camera
+tripod	a tripod
+lighting_equipment	studio lighting equipment
+robot	a robot
+machine	a machine
+tool	tools
+vehicle	a vehicle
+truck	a truck
+van	a van
+taxi	a taxi
+scooter	a scooter
+skateboard	a skateboard
+subway	a subway
+tram	a tram
+helicopter	a helicopter
+ship	a ship
+sailboat	a sailboat
+kayak	a kayak
+surfing	surfing
+skiing	skiing
+snowboarding	snowboarding
+cycling	cycling
+running	running
+hiking	hiking
+climbing	climbing
+yoga	yoga
+martial_arts	martial arts
+skating	skating
+volleyball	volleyball
+baseball	baseball
+rugby	rugby
+handball	handball
+table_tennis	table tennis
+badminton	badminton
+horse_riding	horse riding
+fishing	fishing
+cooking	cooking
+eating	people eating
+drinking	people drinking
+shopping	shopping
+reading	reading
+writing	writing
+working	people working
+studying	studying
+playing	playing
+game	a game
+video_game	a video game
+board_game	a board game
+toy	a toy
+doll	a doll
+plush	a plush toy
+clothing	clothing
+dress	a dress
+suit	a suit
+uniform	a uniform
+shoes	shoes
+sneakers	sneakers
+hat	a hat
+glasses	glasses
+sunglasses	sunglasses
+jewelry	jewelry
+watch	a watch
+bag	a bag
+handbag	a handbag
+backpack	a backpack
+umbrella	an umbrella
+cosmetics	cosmetics
+makeup	makeup
+hair	hair
+hand	a hand
+face	a face
+smile	a smiling person
+kiss	a kiss
+hug	a hug
+family	a family
+couple	a couple
+friends	friends
+team	a team
+student	a student
+musician	a musician
+singer	a singer
+dancer	a dancer
+athlete	an athlete
+chef	a chef
+doctor	a doctor
+police	police
+soldier	a soldier
+worker	a worker
+elderly	an elderly person
+woman	a woman
+man	a man
+girl	a girl
+boy	a boy
+plate	a plate
+bowl	a bowl
+cup	a cup
+glass	a glass
+bottle	a bottle
+can	a can
+box	a box
+bed	a bed
+sofa	a sofa
+desk	a desk
+shelf	a shelf
+mirror	a mirror
+curtain	curtains
+carpet	a carpet
+wall	a wall
+floor	a floor
+ceiling	a ceiling
+roof	a roof
+balcony	a balcony
+terrace	a terrace
+fence	a fence
+gate	a gate
+stairs	stairs
+elevator	an elevator
+bathroom	a bathroom
+toilet	a toilet
+sink	a sink
+shower	a shower
+vegetables	vegetables
+apple	an apple
+banana	a banana
+orange	an orange
+strawberry	strawberries
+cheese	cheese
+egg	eggs
+sandwich	a sandwich
+burger	a burger
+fries	french fries
+noodles	noodles
+dumplings	dumplings
+seafood	seafood
+cocktail	a cocktail
+juice	juice
+water_bottle	a bottle of water
+tea	tea
+pastry	a pastry
+croissant	a croissant
+cookie	a cookie
+candy	candy
+bento	a bento box
+insect	an insect
+butterfly	a butterfly
+spider	a spider
+cow	a cow
+sheep	a sheep
+pig	a pig
+chicken	a chicken
+duck	a duck
+rabbit	a rabbit
+deer	a deer
+monkey	a monkey
+elephant	an elephant
+lion	a lion
+tiger	a tiger
+bear	a bear
+whale	a whale
+dolphin	a dolphin
+turtle	a turtle
+snake	a snake
+night	a scene at night

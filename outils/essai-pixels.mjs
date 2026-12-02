@@ -110,6 +110,7 @@ const [e, s, n, x, m] = [opt('-i'), opt('-o'), opt('-n', 'realesr-animevideov3')
 const modele = path.join(m, n === 'realesrgan-x4plus' ? n + '.param' : n + '-x' + x + '.param');
 if (path.isAbsolute(m) || !fs.existsSync(modele)) { console.error('find_blob_index_by_name failed'); process.exit(0); }
 const lent = Number(process.env.FAUX_PAR_PIXEL || 0);
+if (process.env.FAUX_PID_PIXEL) fs.writeFileSync(process.env.FAUX_PID_PIXEL, String(process.pid));
 const un = (de, vers) => {
   if (lent) { const [l, h] = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', de]).toString().trim().split(',').map(Number); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.round(lent * l * h * 1000)); }
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', de, '-vf', 'scale=iw*' + x + ':ih*' + x + ':flags=neighbor', vers]);
@@ -117,7 +118,7 @@ const un = (de, vers) => {
 if (fs.statSync(e).isDirectory()) { fs.mkdirSync(s, {recursive: true}); for (const f of fs.readdirSync(e).filter((y) => /\\.(png|jpe?g|webp)$/.test(y)).sort()) un(path.join(e, f), path.join(s, f.replace(/\\.\\w+$/, '.png'))); }
 else un(e, s);
 `;
-const MUET = '#!/bin/sh\n# un moteur qui ne fait rien (comme dans un bac à sable sans carte graphique)\nexit 0\n';
+const MUET = '#!/usr/bin/env node\nprocess.exit(0);\n';
 const fichiersRife = (programme = FAUX_RIFE) => ({'rife-ncnn-vulkan': Buffer.from(programme), 'rife-v4.6/flownet.bin': Buffer.from('poids'), 'rife-v4.6/flownet.param': Buffer.from('7767517\n'), LICENSE: Buffer.from('MIT (faux)\n')});
 const fichiersEsrgan = (programme = FAUX_ESRGAN) => ({'realesrgan-ncnn-vulkan': Buffer.from(programme),
   ...Object.fromEntries([2, 3, 4].flatMap((k) => [[`models/realesr-animevideov3-x${k}.bin`, Buffer.from('p')], [`models/realesr-animevideov3-x${k}.param`, Buffer.from(`x${k}`)]])),
@@ -138,6 +139,22 @@ process.env.DERUSH_SUPPORT = path.join(T, 'support');
 process.env.DERUSH_MOTEURS_PIXELS_MANIFESTE = path.join(T, 'manifeste.json');
 process.env.DERUSH_MOTEURS_PIXELS_SYSTEME = 'mac';
 const lib = (m) => import(pathToFileURL(path.join(D, 'lib', m)).href);
+const {WINDOWS} = await lib('plateforme.mjs');
+if (WINDOWS) {
+  // Windows ne lit pas la première ligne des deux faux programmes. Dans cet essai seulement, les lancer avec Node.
+  const lanceur = path.join(T, 'lancer-les-deux-faux.cjs');
+  const programmes = ['rife', 'realesrgan'].map((id) => path.join(T, 'support', 'moteurs', id, manifeste[id].mac.programme));
+  fs.writeFileSync(lanceur, `const enfants = require('node:child_process');
+const programmes = ${JSON.stringify(programmes)};
+const lancer = enfants.spawn;
+enfants.spawn = (cmd, args, options) => programmes.includes(cmd) ? lancer(process.execPath, [cmd, ...args], options) : lancer(cmd, args, options);
+require('node:module').syncBuiltinESMExports();
+// Un arrêt demandé en console sur ce système arrive par Ctrl+C. Le pilote de l'essai le transmet par son canal.
+if (process.send) process.once('message', (m) => { if (m === 'interrompre') process.emit('SIGINT'); });
+`);
+  process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, `--require="${lanceur.replaceAll('\\', '/')}"`].filter(Boolean).join(' ');
+  await import(pathToFileURL(lanceur).href);
+}
 const Z = await lib('zip-distant.mjs');
 const M = await lib('moteurs-pixels.mjs');
 const IV = await lib('images-video.mjs');
@@ -204,7 +221,7 @@ try {
   const dossierRife = M.dossierMoteurPixels('rife');
   essai('installé depuis le serveur, par morceaux (le gros fichier inutile n’est pas pris), puis essayé : prêt', e.ok === true && e.essai?.ok === true && servis.octets < manifeste.rife.mac.octets - 250000, {ok: e.ok, essai: e.essai, servis: servis.octets, octets: manifeste.rife.mac.octets});
   essai('… seulement les fichiers de la table, plus le LISEZ-MOI de Dérush, et le programme est exécutable',
-    fs.readdirSync(dossierRife).sort().join() === '.derush-moteur.json,LICENSE,LISEZ-MOI.txt,rife-ncnn-vulkan,rife-v4.6' && (fs.statSync(path.join(dossierRife, 'rife-ncnn-vulkan')).mode & 0o111) !== 0, fs.readdirSync(dossierRife));
+    fs.readdirSync(dossierRife).sort().join() === '.derush-moteur.json,LICENSE,LISEZ-MOI.txt,rife-ncnn-vulkan,rife-v4.6' && (WINDOWS || (fs.statSync(path.join(dossierRife, 'rife-ncnn-vulkan')).mode & 0o111) !== 0), fs.readdirSync(dossierRife));
   essai('… l’avancement va de 0 à 1', avancees.length > 1 && avancees.at(-1) === 1 && avancees.every((p, i) => i === 0 || p >= avancees[i - 1]), avancees);
   const [i1, i2] = [M.installerMoteurPixels('realesrgan'), M.installerMoteurPixels('realesrgan')];
   essai('deux clics sur « Installer » : une seule installation', i1 === i2);
@@ -250,9 +267,9 @@ try {
   let r = await sousProcessus(`const M = await import(${JSON.stringify(pathToFileURL(path.join(D, 'lib', 'moteurs-pixels.mjs')).href)}); console.log(JSON.stringify(await M.installerMoteurPixels('realesrgan')));`, {DERUSH_SUPPORT: sup2, DERUSH_MOTEURS_PIXELS_MANIFESTE: path.join(T, 'manifeste-muet.json')});
   const muet = JSON.parse(r.stdout.trim().split('\n').pop() || '{}');
   essai('un moteur qui ne démarre pas sur cet ordinateur : installé, mais pas prêt, et l’état dit pourquoi', muet.installe === true && muet.ok === false && /ne démarre pas/.test(muet.pourquoi ?? ''), muet);
-  r = await sousProcessus(`const M = await import(${JSON.stringify(pathToFileURL(path.join(D, 'lib', 'moteurs-pixels.mjs')).href)}); console.log(JSON.stringify(M.etatMoteurPixels('rife')));`, {DERUSH_MOTEURS_PIXELS_SYSTEME: 'windows'});
+  r = await sousProcessus(`const M = await import(${JSON.stringify(pathToFileURL(path.join(D, 'lib', 'moteurs-pixels.mjs')).href)}); console.log(JSON.stringify(M.etatMoteurPixels('rife')));`, {DERUSH_MOTEURS_PIXELS_SYSTEME: 'linux'});
   const ailleurs = JSON.parse(r.stdout.trim() || '{}');
-  essai('un système sans version essayée : pas installable, et dit simplement', ailleurs.installable === false && ailleurs.ok === false && /seule la version pour Mac/.test(ailleurs.pourquoi ?? ''), ailleurs);
+  essai('un système sans version essayée : pas installable, et dit simplement', ailleurs.installable === false && ailleurs.ok === false && /seules les versions pour Mac et Windows/.test(ailleurs.pourquoi ?? ''), ailleurs);
   const cp = M.consignePixels();
   essai('la consigne de l’IA dit que RIFE invente les images, et comment se servir des deux commandes (comparer avant d’agrandir)', /derush-ralenti/.test(cp) && /RIFE invente/.test(cp) && /derush-agrandir/.test(cp) && /--estimer/.test(cp) && /agrandissement simple/.test(cp), cp);
 
@@ -379,16 +396,23 @@ try {
 
 
   titre('Une commande interrompue');
-  const lente = spawn(process.execPath, [path.join(D, 'outils', 'derush-agrandir.mjs'), vid, '-o', path.join(atelier, 'rendu', 'interrompue.mp4'), '--cote', '128', '--modele', 'dessin'], {env: {...process.env, FAUX_PAR_PIXEL: String(2 / (96 * 64))}});
-  const finie = new Promise((r2) => lente.on('close', r2));
   const tmpAvant = new Set(fs.readdirSync(os.tmpdir()).filter((n) => /^derush-agrandir-/.test(n)));
+  const temoin = path.join(T, 'moteur-en-cours.pid');
+  const lente = spawn(process.execPath, [path.join(D, 'outils', 'derush-agrandir.mjs'), vid, '-o', path.join(atelier, 'rendu', 'interrompue.mp4'), '--cote', '128', '--modele', 'dessin'],
+    {stdio: WINDOWS ? ['ignore', 'pipe', 'pipe', 'ipc'] : ['ignore', 'pipe', 'pipe'], env: {...process.env, FAUX_PAR_PIXEL: String(2 / (96 * 64)), FAUX_PID_PIXEL: temoin}});
+  const finie = new Promise((r2) => lente.on('close', r2));
   let vu = null;
   for (let k = 0; k < 100 && !vu; k++) { await attendre(100); vu = fs.readdirSync(os.tmpdir()).find((n) => /^derush-agrandir-/.test(n) && !tmpAvant.has(n)) ?? null; }
   await attendre(1500);
-  lente.kill('SIGTERM');
+  for (let k = 0; k < 80 && !fs.existsSync(temoin); k++) await attendre(100);
+  if (WINDOWS && lente.connected) lente.send('interrompre');
+  else lente.kill('SIGTERM');
   await finie;
   await attendre(300);
-  const orphelins = spawnSync('pgrep', ['-f', 'realesrgan-ncnn-vulkan'], {encoding: 'utf8'}).stdout.trim();
+  let orphelins = true;
+  if (fs.existsSync(temoin)) {
+    try { process.kill(Number(fs.readFileSync(temoin, 'utf8')), 0); } catch (e) { if (e.code === 'ESRCH') orphelins = false; }
+  }
   essai('arrêtée en plein travail : le moteur s’arrête avec elle, ses images de travail et la sortie à moitié écrite sont effacées',
     !!vu && !fs.existsSync(path.join(os.tmpdir(), vu)) && !orphelins && !fs.readdirSync(path.join(atelier, 'rendu')).some((n) => /interrompue/.test(n)), {vu, orphelins, rendu: fs.readdirSync(path.join(atelier, 'rendu'))});
 
@@ -412,7 +436,7 @@ try {
   essai('sans le bon jeton : refusée', q.code === 403, q.code);
   const cli = (env, ...a) => new Promise((ok2) => { const p = spawn(process.execPath, [path.join(D, 'outils', 'derush-ralenti.mjs'), ...a], {cwd: atelier, env: {...process.env, ...env}}); let o = ''; let e2 = ''; p.stdout.on('data', (d) => { o += d; }); p.stderr.on('data', (d) => { e2 += d; }); p.on('close', (c) => ok2({c, o, e: e2})); });
   let x = await cli({DERUSH_RELAIS: relais.url, DERUSH_RELAIS_JETON: relais.jeton}, 'clip.mp4', '-o', 'rendu/par-relais.mp4', '--fois', '2');
-  essai('derush-ralenti dans un bac à sable (adresse locale) : fait hors du bac à sable, la vidéo est là', x.c === 0 && /Ralenti : rendu\/par-relais\.mp4/.test(x.o) && video(path.join(atelier, 'rendu', 'par-relais.mp4')).images === 40, x);
+  essai('derush-ralenti dans un bac à sable (adresse locale) : fait hors du bac à sable, la vidéo est là', x.c === 0 && x.o.includes(`Ralenti : ${path.join('rendu', 'par-relais.mp4')}`) && video(path.join(atelier, 'rendu', 'par-relais.mp4')).images === 40, x);
   relais.fermer();
   const relaisB = await ouvrirRelais(atelier, {boite: true});
   x = await cli({DERUSH_RELAIS_BOITE: relaisB.boite, DERUSH_RELAIS_JETON: relaisB.jeton}, 'etat');

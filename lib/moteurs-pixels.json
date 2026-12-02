@@ -1,5 +1,5 @@
 {
-  "releve": "2026-11-24",
+  "releve": "2026-12-01",
   "rife": {
     "nom": "RIFE",
     "version": "rife-ncnn-vulkan 20221029, modèle 4.6",
@@ -18,6 +18,21 @@
         "rife-v4.6/flownet.param": [16532, "724569596bcd1e7b9fa50455c604777ebed99746d2ef40aa86e31b5725f1053c"],
         "LICENSE": [1072, "a73beab18143600af0b10c6050a953ec233775ce31c2bf3373a794db535329fd"]
       }
+    },
+    "windows": {
+      "archive": "https://github.com/nihui/rife-ncnn-vulkan/releases/download/20221029/rife-ncnn-vulkan-20221029-windows.zip",
+      "octets": 431540241,
+      "sha256": "d8e4d772d26cd8006ef0ad0bc82eb191b53c68677d1ae2f42506d74cbbbea606",
+      "a_telecharger": 12300000,
+      "racine": "rife-ncnn-vulkan-20221029-windows/",
+      "programme": "rife-ncnn-vulkan.exe",
+      "fichiers": {
+        "rife-ncnn-vulkan.exe": [6974464, "4b970319db2814c82b15fceed8193151560a676a9eb63f20d4877be77b98f44f"],
+        "vcomp140.dll": [181680, "54fe6b087528b33c2969143d811eb62f1bd49071d37de9db0745fc079764d698"],
+        "rife-v4.6/flownet.bin": [10614320, "f334ed2260149ce0188a6dcf049844e8b0cdd912e01cbcfb63553157d2508958"],
+        "rife-v4.6/flownet.param": [16749, "28df14d57a225725ee5386f52eba422488450d37c9f40800ed4f62e8ba846692"],
+        "LICENSE": [1093, "de18cbedb0c3b0d1eeb9ccac3988cdf69c21fa89039cd97dd8846cb68f661f81"]
+      }
     }
   },
   "realesrgan": {
@@ -34,6 +49,26 @@
       "programme": "realesrgan-ncnn-vulkan",
       "fichiers": {
         "realesrgan-ncnn-vulkan": [26787080, "c1c35d92079085de96b9d547fd7e4464bc8a2e9ccf28d7b8c712d72ade91b7cc"],
+        "models/realesr-animevideov3-x2.bin": [1247368, "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d"],
+        "models/realesr-animevideov3-x2.param": [3173, "b88ff4f00ebf019a7fdac17fdd45a7fd3665d37509efc5baf2e4da2e24420a04"],
+        "models/realesr-animevideov3-x3.bin": [1247368, "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d"],
+        "models/realesr-animevideov3-x3.param": [3173, "d1a5755008791d09b57e3425fc9dd0bd26b00fdf79c606210bc0e693f8230881"],
+        "models/realesr-animevideov3-x4.bin": [1247368, "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d"],
+        "models/realesr-animevideov3-x4.param": [3077, "850a248e7c14c27e5bd8cf7265113a9441036a7db63963bb8aa5169d788a435e"],
+        "models/realesrgan-x4plus.bin": [33424520, "713ee713b0353afaa27976f0563a64a5043bd70b9bd8936c2e26e25ebcdbcddf"],
+        "models/realesrgan-x4plus.param": [116029, "35330ececcea33b6c397a72548e788d5d53becee4734c50b7fada36e89f10a86"]
+      }
+    },
+    "windows": {
+      "archive": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip",
+      "octets": 45474481,
+      "sha256": "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d",
+      "a_telecharger": 36800000,
+      "racine": "",
+      "programme": "realesrgan-ncnn-vulkan.exe",
+      "fichiers": {
+        "realesrgan-ncnn-vulkan.exe": [6161408, "07e49f7cbb4ede01ae4dd4c399d3a7e5846e3d2085c3128eff881e55cb7b1a0c"],
+        "vcomp140.dll": [182704, "8f72ef2e483465444b2059fc6744d6cb22cd8d8a27f6fa56befd2a42dcd0f78b"],
         "models/realesr-animevideov3-x2.bin": [1247368, "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d"],
         "models/realesr-animevideov3-x2.param": [3173, "b88ff4f00ebf019a7fdac17fdd45a7fd3665d37509efc5baf2e4da2e24420a04"],
         "models/realesr-animevideov3-x3.bin": [1247368, "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d"],
