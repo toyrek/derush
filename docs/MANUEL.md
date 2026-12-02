@@ -32,7 +32,7 @@ Ton montage est un **squelette**, pas une contrainte : tu marques ce qui est ess
   - **Consignes** : le brief, des cases à créer et des notes.
 - **Au milieu**, le lecteur. Il montre ton montage **au format exact de la vidéo finale**. Quand Claude travaille ou a livré, trois boutons : « Mon montage », « En direct » (son rendu, image par image) et « Vidéo de Claude ». S'il a livré plusieurs vidéos, les numéros 1, 2, 3… passent de l'une à l'autre.
 - **À droite**, la conversation avec Claude : tes messages et tes pièces jointes, ses réponses, ses vidéos. Quand tu sélectionnes un plan ou un effet, ses réglages prennent la place ; la croix ou `Échap` ramène Claude.
-- **En bas**, la timeline et ses outils : couper, ciseaux, supprimer, case IA, note IA, effets, zoom. Sous le montage, la **piste de Claude** : son rendu s'y pose en direct, puis sa vidéo s'y affiche en images. Un clic la lit à cet endroit.
+- **En bas**, la timeline **Suivi** montre les plans de l’IA en direct. Choisis **Montage précis** pour couper, déplacer un effet ou ajouter une note. Tu retrouves le même instant et le même zoom dans les deux vues. La piste de l’IA montre aussi les images de son rendu. Un clic lit la vidéo à cet endroit.
 - **En haut à droite**, le bouton « Demander à Claude ».
 
 ## Tous les formats, même très lourds

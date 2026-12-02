@@ -698,7 +698,8 @@ function afficherVide() {
   const v = $('#vide');
   if (ui.mode === 'montage' && !seq.segs.length && ui.vue === 'montage') {
     const mode = modeProjet();
-    const cle = `${P.medias.length ? 'medias' : 'rien'}-${mode}`;
+    const apercus = P.medias.slice(0, 3);
+    const cle = JSON.stringify([mode, P.medias.length, apercus.map((m) => [m.id, m.nom, m.type, m.duree, m.vignettes && cleVignettes(m.vignettes)])]);
     if (v.dataset.cle !== cle) {
       v.dataset.cle = cle;
       const sansMatiere = {
@@ -716,16 +717,23 @@ function afficherVide() {
           <div class="guide-actions"><button class="btn principal" data-a="importer">${ic('plus')}Importer</button></div></div>`,
       }[mode];
       v.innerHTML = !P.medias.length && sansMatiere ? sansMatiere : P.medias.length
-        ? `<div><p class="guide-titre">Deux façons <em>d’avancer</em></p><p class="guide-sous">Tes médias sont là. À toi de voir jusqu’où tu veux aller.</p>
-          <div class="guide">${geste('coupe', '', 'Je choisis', 'Glisse un média dans la timeline en bas, ou clique sur son <b>+</b>. Puis coupe et supprime ce qui est en trop.')}
-          ${geste('claude', '', 'Ton IA choisit', 'Ne coupe rien. Écris ce que tu veux : elle garde les meilleurs passages et monte la vidéo.', `<button class="btn claude" data-a="claude">${ic('etincelle', 'plein')}<span>Demander à l’IA</span></button>`)}</div>
-          <p class="guide-sous" style="margin:16px 0 0;font-size:12px">Pour un podcast : onglet <b>Texte</b>, glisse sur des phrases, puis « Ajouter au montage ».</p></div>`
+        ? `<div class="rushes-apercu"><h2>${P.medias.length === 1 ? 'Ton premier média' : 'Tes rushes'}</h2>
+          <div class="rushes-bande">${apercus.map((m) => {
+            const image = m.type === 'image' ? `<img src="${urlMedia(encodeURIComponent(m.id), 'lecture')}" alt="">`
+              : m.vignettes ? `<i style="${styleVignette(m, m.duree / 2, 80)}"></i>` : ic(m.type === 'audio' ? 'onde' : 'film');
+            return `<button class="rush-apercu" data-voir-rush="${esc(m.id)}" title="${esc('Ouvrir ' + m.nom)}"><span class="rush-image">${image}<span class="rush-lecture" aria-hidden="true">${ic('lire', 'plein')}</span></span><span class="rush-nom">${esc(m.nom)}</span></button>`;
+          }).join('')}</div>
+          <p>${P.medias.length > apercus.length ? `${P.medias.length} médias dans le projet. ` : ''}Clique sur un rush pour le revoir.<br>Pour commencer le montage, décris ton idée à ton IA.</p></div>`
         : `<div><p class="guide-titre">Trois gestes, <em>une vidéo</em></p><p class="guide-sous">Tu donnes la matière. Ton IA fait le montage.</p>${guideGestes()}
           <div class="guide-actions"><button class="btn principal" data-a="importer">${ic('plus')}Importer</button></div></div>`;
     }
     v.classList.remove('cache');
   } else v.classList.add('cache');
 }
+$('#vide').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-voir-rush]');
+  if (b) chargerRush(b.dataset.voirRush);
+});
 
 // ——— Sauvegarde et annulation ———
 let minuterie = null;
@@ -2978,6 +2986,7 @@ function rendreIndications() {
   const piste = $('#piste-indic');
   const {res, n} = couloirs(P.indications, (i) => i.debut, (i) => i.fin);
   piste.style.height = `${28 + n * 26}px`;
+  $('#ecran-montage').style.setProperty('--h-notes', P.indications.length ? piste.style.height : '0px');
   piste.innerHTML = `<span class="piste-nom">${ic('baguette')}Effets et notes</span>${P.indications.map((i) => {
     const sel = ui.sel?.type === 'indic' && ui.sel.id === i.id;
     const pos = `left:${i.debut * ui.pps}px;width:${Math.max(6, (i.fin - i.debut) * ui.pps)}px;top:${22 + res.get(i.id) * 26}px`;
@@ -2995,6 +3004,7 @@ function rendreDessus() {
   // les clips commencent sous l'étiquette de la piste : un clip posé tout au début garde son nom lisible
   const haut = n ? 18 : 6;
   piste.style.height = `${(n ? 22 : 12) + n * 28}px`;
+  $('#ecran-montage').style.setProperty('--h-dessus', P.superpositions.length ? piste.style.height : '0px');
   piste.innerHTML = `<span class="piste-nom">${ic('calques')}Par-dessus</span>${P.superpositions.map((s) => {
     const m = media(s.media);
     const sel = ui.sel?.type === 'dessus' && ui.sel.id === s.id;
@@ -4908,6 +4918,8 @@ const ACTIONS = {
   annuler: () => annuler(1),
   refaire: () => annuler(-1),
   tout: toutVoir,
+  'tl-suivi': () => changerVueTimeline('suivi'),
+  'tl-precis': () => changerVueTimeline('precis'),
   'zoom-': () => zoomer(Number($('#zoom').value) - 10),
   'zoom+': () => zoomer(Number($('#zoom').value) + 10),
   importer: feuilleImporter,
@@ -6313,7 +6325,7 @@ function ligneEquipe(e) {
  * « Ton équipe Hollywood » : le réalisateur (Gemini), le monteur (l'IA de « Qui monte ? ») et le graphiste (ChatGPT),
  * chacun avec son modèle, son quota et son état. Quand une IA n'a plus de quota, la feuille dit qui prend sa place.
  */
-async function feuilleEquipe() {
+async function feuilleEquipe(relaisEdite = null) {
   let d;
   try { d = await api('GET', '/api/connexions'); } catch (err) { return note(err.message, true); }
   const e = d.equipe ?? {};
@@ -6328,6 +6340,7 @@ async function feuilleEquipe() {
   const carte = (lg, titre, qui, desc, statut, quota, reglage, plus = '') => `<div class="eq-carte">${logo(lg, 40)}<div class="eq-corps"><b>${esc(titre)} <span>· ${esc(qui)}</span></b><small>${esc(desc)}</small>${statut}${quota}${reglage}${plus}</div></div>`;
   const autoMonteur = mEff === 'codex' ? `le modèle par défaut de Codex${mi.codex?.[0] ? ` (${mi.codex[0].nom})` : ''}` : mEff === 'gemini' ? 'le plus fort de ton compte, selon le niveau' : 'Opus 5.5, ou Sonnet 5.5 au niveau Rapide';
   const g = e.graphiste ?? {};
+  const autorisees = e.switch?.autorisees ?? [];
   const f = feuille(`<h3>Ton équipe Hollywood</h3><p class="sous-titre">Trois IA travaillent ensemble, chacune son métier et son modèle. Si l’une n’a plus de quota, les deux autres continuent sans toi.</p>
     <div class="eq-cartes">
       ${carte('gemini', 'Le réalisateur', 'Gemini', 'Il regarde et écoute tes rushes, propose le découpage, décompose une vidéo à imiter et note la vidéo sur 10 avant qu’elle parte.',
@@ -6340,15 +6353,25 @@ async function feuilleEquipe() {
         g.connecte ? blocQuota(d.quotas?.codex, 'codex') : '', g.connecte ? choixModele('graphiste', mi.codex, g.modele, `celui de Codex${mi.codex?.[0] ? ` (${mi.codex[0].nom})` : ''}`) : '',
         g.connecte ? `<label class="eq-bascule"><span>ChatGPT dessine</span><span class="interrupteur" title="ChatGPT dessine pour ton monteur"><input type="checkbox" data-eq-graphiste${g.voulu ? ' checked' : ''}><i></i></span></label>` : '')}
     </div>
+    <details class="eq-switch"${relaisEdite ? ' open' : ''}><summary>Mode Switch · ${autorisees.length ? 'activé' : 'désactivé'}</summary>
+      <p>À ${esc(e.switch?.seuil ?? 10)} % de quota restant ou moins, la prochaine demande de montage passe à une IA cochée ici. Le travail en cours va au bout.</p>
+      <fieldset><legend>IA autorisées à reprendre le montage</legend>${['claude', 'codex', 'gemini'].map((m) =>
+        `<label><input type="checkbox" data-eq-switch="${m}"${autorisees.includes(m) ? ' checked' : ''}${!d[m]?.ok && !autorisees.includes(m) ? ' disabled' : ''}> ${esc(nomIA(m))}${d[m]?.ok ? '' : ' (à connecter)'}</label>`).join('')}</fieldset>
+      <small>Chaque IA utilise le compte choisi dans Connexions. Une IA dont le quota est inconnu passe après celles qui ont une marge confirmée.</small></details>
     <p class="eq-phrase">${ic('etincelle', 'plein')}<span>${esc(e.phrase ?? '')}</span></p>
     <div class="pied"><button class="btn" data-connexions>${ic('prise')}Connexions</button><span class="espace"></span><button class="btn principal" data-fermer>OK</button></div>`);
   f.classList.add('equipe');
+  if (relaisEdite) [...f.querySelectorAll('[data-eq-switch]')].find((x) => x.dataset.eqSwitch === relaisEdite)?.focus({preventScroll: true});
   f.addEventListener('change', async (ev) => {
     const s = ev.target.closest('[data-eq-modele]');
     const t = ev.target.closest('[data-eq-graphiste]');
-    if (!s && !t) return;
+    const relais = ev.target.closest('[data-eq-switch]');
+    if (!s && !t && !relais) return;
     try {
-      if (s) {
+      if (relais) {
+        relais.disabled = true;
+        await api('POST', '/api/connexions/hollywood/equipe', {role: 'switch', moteur: relais.dataset.eqSwitch, actif: relais.checked});
+      } else if (s) {
         const role = s.dataset.eqModele;
         const nom = s.selectedOptions[0]?.textContent ?? '';
         if (role === 'monteur') await api('POST', '/api/connexions/ia/choisir', {modele: s.value || null, moteur_modele: mEff});
@@ -6359,8 +6382,11 @@ async function feuilleEquipe() {
         note(t.checked ? 'ChatGPT dessinera ce qui manque à tes montages.' : 'ChatGPT ne dessine plus : ton monteur dessinera en code.');
       }
       if (ui.claude) await chargerClaude();
-      feuilleEquipe();
-    } catch (err) { note(err.message, true); }
+      if (f.isConnected && feuilleOuverte()) feuilleEquipe(relais?.dataset.eqSwitch);
+    } catch (err) {
+      if (relais) { relais.checked = !relais.checked; relais.disabled = false; }
+      note(err.message, true);
+    }
   });
   f.addEventListener('click', (ev) => {
     if (ev.target.closest('[data-fermer]')) return fermerFeuille();
@@ -6620,6 +6646,7 @@ function bulleTravail(c) {
   return `<div class="cl-b claude travail" id="cl-travail"><div class="cl-travail-tete">${ill('bobine')}<div><b id="cl-etape"></b><small><span id="cl-temps"></span> · ${esc(nomIA(e.moteur))}${c.qualites?.[e.qualite]?.nom ? ` · ${esc(c.qualites[e.qualite].nom)}` : ''}${e.publier ? ' · publication' : ''}</small></div></div>
     <ol class="cl-etapes" id="cl-etapes">${ETAPES_TRAVAIL.map(([k, n]) => `<li data-etape="${k}"><i></i><span>${n}</span></li>`).join('')}</ol>
     <div class="cl-barre"><i id="cl-jauge"></i></div>
+    <p class="cl-geste cache" id="cl-geste" role="status"></p>
     <p class="cl-attente" id="cl-attente"></p>
     <div class="cl-provisoire cache" id="cl-provisoire"></div>
     <button class="cl-mini cache" id="cl-mini" data-cl="voir-direct" title="Voir en grand dans le lecteur"><img alt=""><span></span></button>
@@ -6686,6 +6713,13 @@ function majTravail(c) {
   const rang = ETAPES_TRAVAIL.findIndex(([k]) => k === ici);
   $$('#cl-etapes li').forEach((li, k) => { li.classList.toggle('faite', k < rang); li.classList.toggle('ici', k === rang); });
   const attente = $('#cl-attente');
+  const geste = $('#cl-geste');
+  const dernier = e.activite.at(-1)?.texte?.trim() ?? '';
+  const action = !e.arret && e.etape === 'ia' && !enRendu && dernier !== $('#cl-etape').textContent ? dernier : '';
+  if (geste.textContent !== action) {
+    geste.textContent = action;
+    geste.classList.toggle('cache', !action);
+  }
   if (attente) {
     const habituel = e.habituel_s ? `d’habitude ${dureeLisible(e.habituel_s)} à ce niveau sur ton ordinateur` : DUREES_NIVEAU[e.qualite] ?? '';
     attente.innerHTML = `${habituel ? `${esc(habituel.charAt(0).toUpperCase() + habituel.slice(1))}. ` : ''}${e.ecoute ? `Tu peux lui écrire : il le lira au prochain geste.` : `Tu peux écrire la suite : elle partira à la fin.`}`;
@@ -6814,7 +6848,7 @@ function rendreClaude() {
     ? `<div class="ia-accueil">${ill('motion')}<h2>Décris ton animation</h2><p>Pas besoin de vidéo : le sujet, les mots à afficher, la durée, le style. Joins ton logo ou ta charte si tu en as.</p>${pret ? blocIdees(false) : ''}</div>`
     : !P.medias.length && !c.pieces.length
     ? `<div class="ia-accueil">${ill(DESSINS_MODE[modeP] === 'claude' ? 'rushes' : DESSINS_MODE[modeP])}<h2>D’abord, ta matière</h2><p>${matiere}</p><div class="ia-accueil-act"><button class="btn principal" data-a="importer">${ic('plus')}Importer</button><button class="btn" data-a="drive" title="Retrouver tes rushes dans ton Google Drive, par jour">${logo('drive', 16)}Depuis mon Drive</button></div></div>`
-    : `<div class="ia-accueil">${ill('claude')}<h2>Qu’est-ce qu’on monte&nbsp;?</h2><p>Écris ce que tu veux. Joins une vidéo à imiter (« comme celle-ci »), ta charte ou ton logo si tu en as.</p>${pret ? blocIdees(false) : ''}</div>`;
+    : `<div class="ia-accueil ia-brief"><h2>Qu’est-ce qu’on monte&nbsp;?</h2><p>Donne le sujet, la durée ou une vidéo de référence.</p>${pret ? blocIdees(false) : ''}</div>`;
   const fil = suite || c.en_cours ? `<div class="cl-fil">${c.echanges.map((x) => bulleClaude(x, c)).join('')}${c.en_cours ? bulleTravail(c) : ''}</div>` : '';
   const dansOuverte = SQ.dansOuverte();
   const reprendre = suite && c.decoupe_ia && !c.en_cours
@@ -6847,7 +6881,7 @@ function rendreClaude() {
   const compose = `<div class="cl-compose${attente.length ? ' avec-pj' : ''}" id="cl-compose">
     ${ui.reglagesIA.length ? `<div class="cl-reglages"><small>${ic('reglages')}${ui.reglagesIA.length} réglage${ui.reglagesIA.length > 1 ? 's' : ''} sur la table de montage, envoyé${ui.reglagesIA.length > 1 ? 's' : ''} avec ton message</small>${ui.reglagesIA.map((r, i) => `<span class="bloc-regle" title="${esc(r.texte)}"><b>${esc(r.nom)}</b> ${esc(r.texte)}<button data-reglage-i="${i}" title="Retirer ce réglage">${ic('fermer')}</button></span>`).join('')}</div>` : ''}
     ${attente.length ? `<div class="cl-pjs">${attente.map(pucePiece).join('')}</div>` : ''}
-    <textarea id="cl-texte" rows="2" spellcheck="true" placeholder="${esc(texteVide)}"${pret ? '' : ' disabled'}></textarea>
+    <textarea id="cl-texte" rows="2" aria-label="Message à l’IA de montage" spellcheck="true" placeholder="${esc(texteVide)}"${pret ? '' : ' disabled'}></textarea>
     <div class="cl-envoi"><button class="cl-joindre" data-cl="joindre" title="Joindre des fichiers : références, vidéos, charte graphique, logo, polices, zip… Tu peux aussi les glisser ou les coller ici.">${ic('trombone')}</button>${c.drive?.synchronise ? `<button class="cl-joindre" data-cl="joindre-drive" title="Joindre depuis ton Google Drive">${logo('drive', 16)}</button>` : ''}<button class="cl-joindre cl-style" data-cl="styles" title="Choisir un style : 199 styles en deux collections, et 99 de plus à télécharger. Styles vidéo (face caméra, explications, promos, effets…) pour habiller tes rushes ; Tableaux en mouvement (peinture, dessin, encre, motion design) et Films en 99 styles (un film entier dans une manière précise), tout en code. Ton IA lit la fiche du style et la suit.">${ic('palette')}</button>
     <span class="espace"></span>${c.en_cours ? `${c.en_cours.ecoute ? `<div class="segmente cl-quand" title="Quand ton message part : tout de suite (l’IA le lit au prochain geste, sans s’arrêter), ou quand elle a fini ce travail (une nouvelle demande)"><button data-cl="quand-envoyer" data-apres="0"${ui.apresTravail ? '' : ' class="actif"'}>Maintenant</button><button data-cl="quand-envoyer" data-apres="1"${ui.apresTravail ? ' class="actif"' : ''}>Après ce travail</button></div>` : ''}<button data-cl="arreter" class="stop" title="Arrêter ${qui}">${ic('stop', 'plein')}</button><button data-cl="envoyer" id="cl-envoyer" title="${c.en_cours.ecoute ? (ui.apresTravail ? 'Envoyer quand il aura fini ce travail (⌘↵)' : 'Lui écrire pendant son travail (⌘↵)') : 'Envoyer à la fin de son travail (⌘↵)'}">${ic('envoi')}</button>` : `<button data-cl="envoyer" id="cl-envoyer" title="Envoyer à ${qui} (⌘↵)">${ic('envoi')}</button>`}</div>
     <div class="cl-depot-ici">${ic('trombone')}<span>Lâche ici : ${qui} le recevra avec ton message</span></div></div>`;
@@ -6951,7 +6985,10 @@ async function envoyerDemande() {
     } else if (choix === 'relais') note(`${nomIA()} n’a plus de quota : ${nomIA(relaisEquipe)} monte à sa place (Mode Hollywood).`);
     else if (choix !== 'api' && choix !== 'envoyer') return;
     creditApi = choix === 'api';
-  } else if (relaisEquipe) note(`${nomIA()} n’a plus de quota : ${nomIA(relaisEquipe)} monte à sa place (Mode Hollywood).`);
+  } else if (relaisEquipe) {
+    const restant = c.equipe.monteur.restant;
+    note(restant != null ? `Mode Switch · ${nomIA(relaisEquipe)} monte. Il reste ${restant} % du forfait de ${nomIA(mi)}.` : `${nomIA()} n’a plus de quota : ${nomIA(relaisEquipe)} monte à sa place (Mode Hollywood).`);
+  }
   const peutSuivre = c.echanges.length > 0 && !!c.session;
   const depart = !peutSuivre || c.espace_change ? 'nouveau' : (ui.depart ?? (c.montage_change ? 'nouveau' : 'suite'));
   const b = $('#cl-envoyer');
@@ -8801,10 +8838,18 @@ function borneDispo(k, v, d) {
 function appliquerDispo() {
   const ed = $('#ecran-montage');
   const d = ui.dispo ?? {};
+  const suivi = prefs.lire('timeline.vue', d.t ? 'precis' : 'suivi') === 'suivi';
+  ed.classList.toggle('tl-suivi', suivi);
+  for (const b of $$('.vues-tl button', ed)) b.setAttribute('aria-pressed', String(b.dataset.a === (suivi ? 'tl-suivi' : 'tl-precis')));
   for (const [k, v] of [['g', '--l-g'], ['d', '--l-d'], ['t', '--h-tl']]) {
     if (d[k]) ed.style.setProperty(v, `${borneDispo(k, d[k], d)}px`);
     else ed.style.removeProperty(v);
   }
+}
+function changerVueTimeline(vue) {
+  prefs.ecrire('timeline.vue', vue);
+  appliquerDispo();
+  reafficherDispo();
 }
 let minuterieDispo = null;
 const reafficherDispo = () => { if (ui.ecran === 'montage') { dessinerBande(); dessinerOndeGrande(); rendreTimeline(); majCadre(); majScene(); } };
@@ -8992,6 +9037,10 @@ async function apresEnregistrement({genre, media: id, debut, poser}) {
 /** Enregistrer sa voix (micro) ou se filmer (webcam), sans quitter Dérush (public/enregistrer.js). */
 const ENR = creerEnregistreur({
   api, note, esc, ic,
+  rush: (id) => {
+    const m = media(id);
+    return m && ['video', 'image'].includes(m.type) ? {type: m.type, nom: m.nom, url: urlMedia(encodeURIComponent(m.id), 'lecture')} : null;
+  },
   poster: async (url, morceau) => {
     const r = await fetch(url, {method: 'POST', headers: {'x-derush-jeton': JETON, 'x-derush-fenetre': FENETRE, 'content-type': 'application/octet-stream'}, body: morceau});
     const j = await r.json().catch(() => ({}));
@@ -9021,10 +9070,12 @@ const VO = creerVoixOff({
     return ic(m?.type === 'audio' ? 'onde' : 'film');
   },
   urlMedia: (id, quoi) => urlMedia(encodeURIComponent(id), quoi),
-  cleProjet: () => ui.cleProjet ?? null, actif: () => !!P && ui.ecran === 'montage',
+  cleProjet: () => P && ui.cleProjet ? `${ui.cleProjet}/${P.sequence ?? 'principale'}` : null,
+  video: () => P?.sequence, actif: () => !!P && ui.ecran === 'montage',
   // la demande en cours (ce qu'on écrit, sinon le dernier message) : « un vlog du vendredi » aide l'avis et les questions
   demande: () => ui.brouillon?.trim() || [...(ui.claude?.echanges ?? [])].reverse().find((x) => x.role === 'humain' && x.texte)?.texte || '',
   nomIA: () => nomIA(), moteurIA: () => moteurIA(), iaPrete: () => iaPrete(),
+  sauver: () => sauver(true),
   demanderIA: (texte) => demanderIA(texte), connexions: () => feuilleConnexions(),
   relireMedias: () => rafraichirMedias().catch(() => {}),
   surChangement: () => { if (ui.ecran === 'montage' && P) { rendreClaude(); rendreRushes(); } },

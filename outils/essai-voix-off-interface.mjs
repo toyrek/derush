@@ -124,7 +124,7 @@ process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => { consigne += d; });
 process.stdin.on('end', () => {
   const lire = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
-  fs.appendFileSync(process.env.FAUX_JOURNAL, JSON.stringify({cwd: process.cwd(), consigne, rushes: lire('rushes.md'), planches: fs.existsSync('planches') ? fs.readdirSync('planches') : []}) + '\\n');
+  fs.appendFileSync(process.env.FAUX_JOURNAL, JSON.stringify({cwd: process.cwd(), consigne, regles: lire('CONSIGNES.md'), plans: lire('plans.json'), rushes: lire('rushes.md'), planches: fs.existsSync('planches') ? fs.readdirSync('planches') : []}) + '\\n');
   out({type: 'system', subtype: 'init', session_id: 'faux', mcp_servers: []});
   out({type: 'assistant', message: {content: [{type: 'tool_use', name: 'Read', input: {file_path: 'rushes.md'}}]}});
   setTimeout(() => {
@@ -184,7 +184,7 @@ export async function resolve(specifier, context, next) {
       projetVivant(d) { return ctx.P?.racine === path.resolve(d) ? ctx.P : null; },
       fermer() { ctx.P = null; }};
     const P = ctx.ouvrir(path.join(BIBLIO, 'Vlog Japon'), 'Vlog Japon');
-    P.d.brief = {...(P.d.brief ?? {}), type: 'trend', objectif: 'Un vlog de ma journée du vendredi à Kyoto'};
+    P.d.brief = {...(P.d.brief ?? {}), type: 'trend', objectif: 'Un vlog TikTok de ma journée du vendredi à Kyoto'};
     P.sauver();
     await ajouterMedias(P, chemins, ctx.file);
     await Promise.race([ctx.file.vide(), dormir(90000)]);
@@ -284,9 +284,9 @@ export async function resolve(specifier, context, next) {
       return true;
     })()`);
     const allume = await jusqua("window.derush.voixOff.etat()?.micro?.allume && document.querySelector('#p-medias .enregistrer-grand.vo-allume')", 20000);
-    essai('le bouton du micro s’allume (halo), et dit pourquoi dans sa bulle (le texte du serveur)', allume
-      && (await texteDe('#p-medias .vo-bulle .vo-bulle-txt')) === (await js('window.derush.voixOff.etat().micro.pourquoi')) && /parlent très peu/.test(await texteDe('#p-medias .vo-bulle')),
-    await texteDe('#p-medias .vo-bulle'));
+    essai('le conseil apparaît une seule fois dans la conversation et le micro allumé rappelle sa raison au survol', allume
+      && (await texteDe('#claude .vo-carte > p')) === (await js('window.derush.voixOff.etat().micro.pourquoi'))
+      && await js("!document.querySelector('#p-medias .vo-bulle') && /parlent très peu/.test(document.querySelector('.enregistrer-grand').title)"));
     essai('… le bouton le dit aussi en petit, et l’onglet « Médias » n’a pas de point (on est dessus)',
       (await texteDe('#p-medias .enregistrer-grand small')) === 'une voix off est conseillée' && !(await js("getComputedStyle(document.querySelector('[data-panneau=medias]'), '::after').content.includes('\"')")));
     essai('la carte « Une voix off ? » est dans la colonne de l’IA : la raison, « Pose-moi des questions », les choix possibles seulement',
@@ -296,6 +296,29 @@ export async function resolve(specifier, context, next) {
     essai('rien n’est parti chez une IA : l’avis se calcule sur l’ordinateur', lancements().length === 0);
     await dormir(1200); // l'éditeur finit d'arriver
     await capture('01-micro-allume');
+    const hauteur = () => js("document.querySelector('#chronologie').offsetHeight");
+    const choixVue = (vue) => `[data-a=tl-${vue}]`;
+    const suivi = await hauteur();
+    essai('Suivi garde une timeline visible et masque ses pistes vides', suivi > 100 && suivi < 190 && await js("document.querySelector('[data-a=tl-suivi]').getAttribute('aria-pressed') === 'true' && !document.querySelector('#piste-dessus').offsetHeight"));
+    await clic('.rush-apercu:nth-child(2)');
+    essai('la deuxième vignette ouvre le bon rush dans le lecteur', await js("window.derush.ui().mode === 'rush' && window.derush.ui().src.id === window.derush.projet().medias[1].id"));
+    await clic('[data-a=fermer-apercu]');
+    const avantVue = await js("[window.derush.temps(), document.querySelector('#zoom').value]");
+    await clic(choixVue('precis'));
+    essai('Montage précis retrouve toutes les pistes, les ciseaux, le zoom et la tête de lecture', (await hauteur()) > suivi + 70
+      && await js("document.querySelector('#piste-dessus').offsetHeight > 0 && document.querySelector('[data-a=couper]').offsetWidth > 0 && localStorage.getItem('derush.timeline.vue') === 'precis'")
+      && JSON.stringify(avantVue) === JSON.stringify(await js("[window.derush.temps(), document.querySelector('#zoom').value]")));
+    await capture('01c-montage-precis');
+    await js("document.querySelector('[data-a=tl-suivi]').focus()");
+    await touche('Enter', 'Enter', 13);
+    essai('au clavier, Suivi revient au même instant et le choix est retenu', await hauteur() === suivi && await js("localStorage.getItem('derush.timeline.vue') === 'suivi' && document.activeElement.matches('[data-a=tl-suivi]')"));
+    await cdp('Emulation.setDeviceMetricsOverride', {width: 1280, height: 720, deviceScaleFactor: 1, mobile: false});
+    await cdp('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
+    essai('sur un portable, le chat, le zoom, les deux vues et le lecteur sont accessibles en Suivi', await js(`['#cl-texte', '.outils-tl [data-a=tout]', '[data-a=tl-precis]', '.rush-apercu'].every((s) => {const e=document.querySelector(s), b=e.getBoundingClientRect();return b.height>0 && b.bottom<=innerHeight && b.right<=innerWidth && e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));})`));
+    essai('la préférence de mouvement réduit est respectée', await js("parseFloat(getComputedStyle(document.querySelector('.rush-image')).transitionDuration) === 0"));
+    await capture('01d-portable');
+    await cdp('Emulation.clearDeviceMetricsOverride');
+    await cdp('Emulation.setEmulatedMedia', {features: []});
     await clic('#claude .vo-carte [data-cl="vo-replier"]');
     essai('la carte se replie en une ligne qui dit l’essentiel (« conseillée »), et se rouvre',
       await jusqua("document.querySelector('#claude .vo-carte.replie')") && /conseillée/.test(await texteDe('#claude .vo-carte.replie .vo-carte-tete small'))
@@ -307,8 +330,7 @@ export async function resolve(specifier, context, next) {
     await dormir(300);
     essai('sur un autre panneau, l’onglet « Médias » porte un point rouge', await js("getComputedStyle(document.querySelector('[data-panneau=medias]'), '::after').content !== 'none'"));
     await js("document.querySelector('[data-panneau=medias]').click(); true");
-    await clic('#p-medias .vo-bulle [data-vo-bulle="masquer"]');
-    essai('la bulle se ferme d’un clic ; le micro, lui, reste allumé', await jusqua("!document.querySelector('#p-medias .vo-bulle') && document.querySelector('#p-medias .enregistrer-grand.vo-allume')"));
+    essai('revenir aux médias garde le signal du micro et la place pour les rushes', await jusqua("!document.querySelector('#p-medias .vo-bulle') && document.querySelector('#p-medias .enregistrer-grand.vo-allume')"));
 
     titre('« Ma voix » dans le choix d’enregistrement');
     await clic('#p-medias .enregistrer-grand');
@@ -413,35 +435,45 @@ export async function resolve(specifier, context, next) {
     essai('« Changer », puis « Je l’enregistre » : le choix suit, la carte propose de demander le texte à l’IA',
       await jusqua("document.querySelector('#claude .vo-carte [data-quoi=texte]')") && etatServeur().choix === 'moi');
 
-    titre('Le texte écrit par l’IA de montage, et ses questions');
+    titre('Le texte écrit en parallèle et les questions du monteur');
+    process.env.FAUX_REPONSE = JSON.stringify({titre: 'Vendredi à Kyoto', moments: [
+      {media: M1.id, source_s: 2, debut: 0, fin: 3, plans: 'le temple au lever du jour', texte: 'Vendredi, six heures. Kyoto dort encore.'},
+      {media: M2.id, source_s: 1, debut: 3, fin: 6, plans: 'le marché', texte: 'À midi, le marché de Nishiki déborde : des takoyakis brûlants, des brochettes, des gens partout, et nous qui goûtons absolument tout ce qui passe.'},
+      {media: M3.id, source_s: 0, debut: 6, fin: 12, plans: 'le dîner', texte: 'Et le soir, on trinque avec les amis.'},
+    ]});
+    await clic('#claude .vo-carte [data-cl="vo-rediger"]');
+    essai('« Écrire mon texte » ouvre une rédaction séparée dans le projet', await jusqua("document.querySelector('#claude .vo-carte[data-etape=redaction]')"));
+    V.redigerPourPrompteur(ctx.P, {moteur: 'claude'});
+    const pret = await jusqua("document.querySelector('#claude .vo-carte [data-cl=vo-enregistrer]') && document.querySelector('#p-medias [data-vo-bulle=enregistrer]')", 15000);
+    essai('le texte arrive sans demande de montage et sans lancer deux rédactions', pret && lancements().length === 2 && V.texteALire(ctx.P)?.source === 'prompteur' && (await appels('/claude\\/demander/')).length === 0);
+    const redaction = lancements()[1];
+    essai('son dossier contient le montage encore vide, les planches, les réponses et la compétence TikTok', redaction?.plans?.trim() === '[]' && redaction.planches.length === 2 && redaction.rushes.includes(ECRIT) && redaction.regles.includes('tiktok-script'), redaction?.regles);
     const atelier = path.join(T, 'atelier');
     fs.mkdirSync(path.join(atelier, 'voix-off'), {recursive: true});
-    fs.writeFileSync(path.join(atelier, 'voix-off', 'texte.json'), JSON.stringify({titre: 'Vendredi à Kyoto', moments: [
-      {debut: 0, fin: 3, plans: 'le temple au lever du jour', texte: 'Vendredi, six heures. Kyoto dort encore.'},
-      {debut: 3, fin: 6, plans: 'le marché', texte: 'À midi, le marché de Nishiki déborde : des takoyakis brûlants, des brochettes, des gens partout, et nous qui goûtons absolument tout ce qui passe.'},
-      {debut: 6, fin: 12, plans: 'le dîner', texte: 'Et le soir, on trinque avec les amis.'},
+    fs.writeFileSync(path.join(atelier, 'voix-off', 'texte.json'), JSON.stringify({titre: 'Autre texte du montage', moments: [
+      {debut: 0, fin: 6, texte: 'Une autre ouverture.'},
     ]}));
     fs.writeFileSync(path.join(atelier, 'voix-off', 'questions.json'), JSON.stringify({fil: 'Du temple au dîner.', questions: [
       {texte: 'Comment s’appelait le restaurant du dîner ?', medias: [M3.id], debut: 0, fin: 4, pourquoi: 'Pour le nommer dans la voix off.'},
       {texte: 'Qu’est-ce qui t’a surpris au temple ?', medias: [M1.id], debut: 2, fin: 6, pourquoi: 'Une anecdote pour l’ouverture.'},
     ]}));
     const recu = V.recueillirVoixOff(atelier, ctx.P, 0);
-    essai('Dérush range le texte et les questions de l’IA de montage (comme à la fin de son travail)', recu.texte === true && recu.questions === 2, recu);
+    essai('le monteur livre ensuite ses questions, le texte du prompteur reste celui que la personne a reçu', recu.texte === false && recu.questions === 2 && V.texteALire(ctx.P)?.titre === 'Vendredi à Kyoto', recu);
     await js("document.querySelectorAll('#notes .note').forEach((n) => n.remove()); true");
     await js('window.derush.voixOff.charger()');
-    const pret = await jusqua("document.querySelector('#claude .vo-carte [data-cl=vo-enregistrer]') && /texte est prêt/.test(document.querySelector('#p-medias .vo-bulle')?.textContent)", 10000);
     essai('la carte : « Ton texte est prêt », « Enregistrer en le lisant » ; la bulle du micro aussi', pret, await texteDe('#claude .vo-carte'));
-    essai('… et une seule note le dit : le texte écrit, les questions de l’IA, le micro allumé',
-      /a écrit le texte de ta voix off et te pose 2 questions/.test(await texteDe('#notes')) && (await js("document.querySelectorAll('#notes .note').length")) === 1, await texteDe('#notes'));
-    essai('la bulle du micro revient : la raison a changé depuis qu’elle a été fermée', /texte est prêt/.test(await texteDe('#p-medias .vo-bulle')));
+    essai('une note annonce les deux nouvelles questions',
+      /te pose 2 questions/.test(await texteDe('#notes')) && (await js("document.querySelectorAll('#notes .note').length")) === 1, await texteDe('#notes'));
+    essai('quand le texte est prêt, les médias donnent un raccourci direct au prompteur', /Lire mon texte au prompteur/.test(await texteDe('#p-medias .vo-bulle')));
     await capture('10-texte-pret');
 
     titre('Le texte à lire pendant l’enregistrement');
-    await clic('#claude .vo-carte [data-cl="vo-enregistrer"]');
+    await clic('#p-medias .vo-bulle [data-vo-bulle="enregistrer"]');
     const panneau = await jusqua("document.querySelector('#enr.avec-texte .enr-moment')", 10000);
     essai('le panneau de la voix off montre le texte, moment par moment, le premier éclairé',
       panneau && (await js("document.querySelectorAll('#enr .enr-moment').length")) === 3 && (await js("document.querySelector('#enr .enr-moment.ici')?.dataset.k")) === '0' && /Vendredi à Kyoto/.test(await texteDe('#enr .enr-texte-tete')));
     essai('… un moment trop long pour ses images est signalé', /Un peu long/.test(await texteDe('#enr .enr-moment[data-k="1"] .enr-long')) && /1 moment un peu long/.test(await texteDe('#enr .enr-texte-tete')));
+    essai('le rush du premier passage est affiché en sourdine, au repère de la phrase', await jusqua("document.querySelector('#enr .enr-rush video')?.muted && Math.abs(document.querySelector('#enr .enr-rush video').currentTime - 2) < 0.15 && document.querySelector('#enr .enr-rush figcaption').textContent.includes('IMG_0101')"));
     await capture('11-texte-a-lire');
     await clic('#enr [data-enr="retoucher"]');
     await jusqua("document.querySelector('#enr [data-texte-k=\"1\"]')");
@@ -449,14 +481,18 @@ export async function resolve(specifier, context, next) {
     await js(`(() => { const t = document.querySelector('#enr [data-texte-k="1"]'); t.value = 'À midi, le marché de Nishiki.'; t.dispatchEvent(new Event('input', {bubbles: true})); return true; })()`);
     await clic('#enr [data-enr="texte-garder"]');
     essai('« Garder » : le texte retouché est rangé (l’IA lira cette version), et il n’est plus trop long',
-      await jusqua("!document.querySelector('#enr [data-texte-k]') && !document.querySelector('#enr .enr-long')", 8000) && V.texteALire(ctx.P)?.moments[1]?.texte === 'À midi, le marché de Nishiki.' && V.texteALire(ctx.P)?.source === 'humain');
+      await jusqua("!document.querySelector('#enr [data-texte-k]') && !document.querySelector('#enr .enr-long')", 8000) && V.texteALire(ctx.P)?.moments[1]?.texte === 'À midi, le marché de Nishiki.' && V.texteALire(ctx.P)?.moments[1]?.source_s === 1 && V.texteALire(ctx.P)?.source === 'humain');
     essai('« Enregistrer » attend que le micro soit ouvert, puis s’offre', await jusqua("!document.querySelector('#enr [data-enr=go]').disabled", 10000));
     await clic('#enr [data-enr="go"]');
     const defile = await jusqua("document.querySelector('#enr.en-cours') && document.querySelector('#enr .enr-moment.ici')?.dataset.k === '1'", 9000);
     essai('pendant la prise (sans montage à lire), le texte avance avec le temps : le deuxième moment s’éclaire après 3 s', defile, await js("document.querySelector('#enr .enr-moment.ici')?.dataset.k"));
+    essai('le prompteur lit le deuxième rush en sourdine pendant la prise', await jusqua("document.querySelector('#enr .enr-rush figcaption')?.textContent.includes('IMG_0102') && document.querySelector('#enr .enr-rush video')?.muted && !document.querySelector('#enr .enr-rush video').paused"));
     await capture('12-prise-avec-texte');
-    await clic('#enr [data-enr="fermer"]');
-    essai('« Fermer » pendant la prise la jette : le panneau part, le micro se libère', await jusqua("!document.querySelector('#enr') && !window.derush.enregistre()", 8000));
+    essai('la prise peut être utilisée tout de suite comme voix off', !!(await js("document.querySelector('#enr-poser')?.checked")));
+    await clic('#enr [data-enr="stop"]');
+    essai('« Arrêter » garde la prise dans les médias et la pose à zéro sur la vidéo encore vide', await jusqua("!document.querySelector('#enr') && !window.derush.enregistre() && window.derush.projet().superpositions.some(s => s.voix_off && s.debut === 0 && window.derush.projet().medias.some(m => m.id === s.media))", 25000));
+    await clic('#chronologie [data-a="annuler"]');
+    essai('retirer la voix de la timeline conserve le fichier enregistré dans les médias', await jusqua("!window.derush.projet().superpositions.some(s => s.voix_off) && window.derush.projet().medias.length === 5", 8000));
 
     titre('« Répondre » sous les questions de l’IA de montage');
     fs.mkdirSync(path.join(ctx.P.racine, 'claude'), {recursive: true});
@@ -507,10 +543,32 @@ export async function resolve(specifier, context, next) {
     await js('window.derush.voixOff.charger()');
     essai('… et l’état du serveur revient à la lecture suivante', await jusqua("document.querySelector('#claude .vo-carte[data-etape=proposer]')", 8000));
 
+    titre('Le relais dans Ton équipe Hollywood');
+    // Rendre le bouton Hollywood visible avec le faux Claude. Les autorisations se lisent et se changent sur le vrai serveur d'essai.
+    await js(`(() => {
+      const origine = window.fetch.bind(window);
+      window.fetch = async (url, opts = {}) => {
+        if (url !== '/api/claude' && url !== '/api/connexions') return origine(url, opts);
+        const r = await origine('/api/claude', opts);
+        const d = await r.json();
+        return new Response(JSON.stringify({...d, hollywood: {ok: true, actif: true}}), {status: r.status, headers: {'content-type': 'application/json'}});
+      };
+      return window.derush.relireIA();
+    })()`);
+    await jusqua("document.querySelector('#claude [data-cl=equipe]')");
+    await clic('#claude [data-cl="equipe"]');
+    await clic('.eq-switch summary');
+    essai('les destinations du Switch sont décochées initialement, une IA déconnectée est indisponible', await jusqua("document.querySelector('.eq-switch[open] [data-eq-switch=claude]:enabled:not(:checked)') && document.querySelector('.eq-switch [data-eq-switch=codex]:disabled')"));
+    await clic('.eq-switch [data-eq-switch="claude"]');
+    essai('autoriser une IA enregistre le choix, garde la feuille ouverte et rend le clavier à cette option', await jusqua("document.querySelector('.eq-switch[open] [data-eq-switch=claude]:enabled:checked') && document.querySelector('.eq-switch summary').textContent.endsWith('· activé') && document.activeElement?.dataset.eqSwitch === 'claude'"));
+    await clic('.eq-switch [data-eq-switch="claude"]');
+    essai('retirer la dernière autorisation désactive le Switch dans la feuille', await jusqua("document.querySelector('.eq-switch[open] [data-eq-switch=claude]:enabled:not(:checked)') && document.querySelector('.eq-switch summary').textContent.endsWith('· désactivé')"));
+    await touche('Escape', 'Escape', 27);
+
     titre('Au bout du compte');
     essai('aucune erreur dans la page', erreursPage.length === 0, erreursPage.slice(0, 5));
-    essai('aucune vraie IA : seul le faux Claude a été lancé, une fois, pour les questions ; aucune demande de montage envoyée',
-      lancements().length === 1 && (await appels('/claude\\/(demander|ajouter)/')).length === 0);
+    essai('deux appels indépendants au faux Claude, pour les questions et le prompteur, aucune demande de montage envoyée',
+      lancements().length === 2 && lancements()[0].cwd !== lancements()[1].cwd && (await appels('/claude\\/(demander|ajouter)/')).length === 0);
     try { await cdp('Browser.close'); } catch { /* déjà fermé */ }
     sock.close();
     await Promise.race([ctx.file.vide(), dormir(20000)]);
@@ -519,10 +577,16 @@ export async function resolve(specifier, context, next) {
     essai('les essais de l’interface sont allés au bout', false, e.stack);
   }
 }
-try { chrome?.kill(); } catch { /* déjà fermé */ }
+if (chrome && chrome.exitCode === null && chrome.signalCode === null) {
+  await Promise.race([new Promise((res) => chrome.once('exit', res)), dormir(2500)]);
+  if (chrome.exitCode === null && chrome.signalCode === null) { try { chrome.kill(); } catch { /* déjà fermé */ } }
+}
 serveur?.close();
 await dormir(300);
-if (bons === total) fs.rmSync(T, {recursive: true, force: true});
+if (bons === total) {
+  try { fs.rmSync(T, {recursive: true, force: true, maxRetries: 6, retryDelay: 200}); }
+  catch (e) { console.log(`Le dossier temporaire de l’essai reste ouvert : ${T} (${e.code ?? e.message})`); }
+}
 else console.log(`\nLe dossier d’essai est gardé pour comprendre : ${T}`);
 console.log(`\n${bons} essais réussis sur ${total}`);
 process.exit(bons === total ? 0 : 1); // les états des moteurs en cours de calcul retiendraient le processus

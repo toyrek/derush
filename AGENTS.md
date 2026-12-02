@@ -16,6 +16,8 @@ Suis **[INSTALLER.md](INSTALLER.md)** pas à pas. Ne modifie pas le code pour «
 
 ## Les règles de ce dépôt
 
+- Le **mode Switch** de « Ton équipe » permet de cocher les IA de relais en Hollywood. Une demande de montage passe à une IA autorisée à 10 % restants ou moins sur une fenêtre générale de moins de dix minutes. Une prise de relais garde le compte choisi dans Connexions. Une consigne reçue pendant le travail peut attendre le prochain tour.
+- Le bouton **Écrire mon texte** lance un assistant rapide à part du monteur. Il reçoit les planches et les paroles déjà prêtes, le brief et les repères du montage. Le texte du prompteur se range par vidéo. Sur une timeline encore vide, la personne peut lire sur les rushes et utiliser sa prise comme voix off dès l’enregistrement.
 - Tout est en **français simple** : l'interface, les messages, les commentaires, les noms de fonctions.
 - **Aucune dépendance** pour le serveur et l'interface (Node 20.12+, modules standard). Les moteurs (Remotion, Whisper…)
   s'installent chez l'utilisateur, dans le dossier de Dérush, jamais dans ce dépôt.

@@ -57,6 +57,10 @@
 
 /* ——— le texte à lire pendant l'enregistrement de la voix off : un prompteur qui défile avec la lecture ——— */
 .enr.avec-texte { width: min(660px, calc(100vw - 32px)); }
+.enr-lecture.avec-rush { display: grid; grid-template-columns: minmax(0, 1fr) minmax(96px, 26%); gap: 8px; align-items: center; }
+.enr-rush { margin: 0; min-width: 0; }
+.enr-rush video, .enr-rush img { display: block; width: 100%; max-height: 16vh; object-fit: contain; background: #101012; border-radius: 7px; }
+.enr-rush figcaption { margin-top: 4px; color: var(--dim); font-size: 11px; overflow-wrap: anywhere; }
 .enr-texte { margin: 10px 0 2px; border-radius: 12px; background: rgba(0, 0, 0, .28); border: 1px solid var(--ligne); overflow: hidden; }
 .enr-texte-tete { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 10px; border-bottom: 1px solid var(--ligne); font-size: 12.5px; }
 .enr-texte-tete > .ic { width: 15px; height: 15px; color: var(--braise-1); }
@@ -84,11 +88,8 @@
 .enregistrer-grand.vo-allume { border-color: rgba(255, 105, 97, .55); background: linear-gradient(135deg, rgba(255, 69, 58, .14), rgba(255, 179, 64, .05)); }
 .enregistrer-grand.vo-allume .ic { border-radius: 50%; background: rgba(255, 69, 58, .16); animation: vo-halo 2.4s ease-out infinite; }
 .enregistrer-grand.vo-allume small { color: #ffa59d; }
-.vo-bulle { position: relative; flex: none; margin: 9px 2px 0; padding: 9px 30px 10px 11px; border-radius: 12px; background: #2a1c1e; border: 1px solid #5c2e2b; color: #f3dcda; font-size: 11.5px; line-height: 1.45; animation: entre-haut .3s var(--doux) both; }
-.vo-bulle::before { content: ''; position: absolute; top: -6px; left: 22px; width: 10px; height: 10px; background: #2a1c1e; border-left: 1px solid #5c2e2b; border-top: 1px solid #5c2e2b; transform: rotate(45deg); }
-.vo-bulle-txt { display: flex; gap: 7px; align-items: flex-start; }
-.vo-bulle-txt .ic { width: 13px; height: 13px; flex: none; margin-top: 2px; color: #ff9f94; }
-.vo-bulle > .btn { margin: 8px 0 0 20px; }
+.vo-bulle { position: relative; display: flex; align-items: center; padding: 4px 30px 4px 4px; border-radius: 9px; background: #2a1c1e; border: 1px solid #5c2e2b; animation: entre-haut .22s var(--doux) both; }
+.vo-bulle > .btn { background: transparent; color: #ffd0c9; }
 .vo-bulle > .btn .ic { width: 13px; height: 13px; }
 .vo-bulle-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 6px; background: none; color: var(--dim); }
 .vo-bulle-x:hover { background: rgba(255, 255, 255, .08); color: var(--texte); }

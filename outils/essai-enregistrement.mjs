@@ -6,14 +6,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {Readable} from 'node:stream';
-import {fileURLToPath} from 'node:url';
-const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'derush-essai-enregistrement-'));
 process.env.DERUSH_SUPPORT ??= path.join(T, 'support');
-const {Projet} = await import(`${D}/lib/projet.mjs`);
-const {lancer, arreterEnfants, FFMPEG, FFPROBE} = await import(`${D}/lib/outils.mjs`);
-const E = await import(`${D}/lib/enregistrement.mjs`);
-const {MODES} = await import(`${D}/lib/commun.mjs`);
+const {Projet} = await import('../lib/projet.mjs');
+const {lancer, arreterEnfants, FFMPEG, FFPROBE} = await import('../lib/outils.mjs');
+const E = await import('../lib/enregistrement.mjs');
+const {MODES} = await import('../lib/commun.mjs');
 
 let bons = 0;
 let total = 0;

@@ -148,7 +148,11 @@ try { await S.mixer({duree: 5, pistes: []}, path.join(tmp, 'x.wav')); } catch (e
 essai('un plan sans piste est refusé clairement', /aucune piste/.test(refus ?? ''));
 
 console.log('Les mesures');
-const b1 = await S.bilanSon(mix);
+// Un signal avec graves et aigus connus marche aussi sur les PC sans voix système « say ».
+const reference = path.join(tmp, 'reference.wav');
+ff(['-f', 'lavfi', '-i', 'aevalsrc=0.15*sin(2*PI*400*t)+0.04*sin(2*PI*4000*t):s=48000:d=4',
+  '-af', 'loudnorm=I=-14:TP=-1.5:LRA=7', '-ar', '48000', reference]);
+const b1 = await S.bilanSon(reference);
 essai('un mixage à −14 LUFS est bon', b1.ok === true, JSON.stringify(b1.conseils));
 const bas = path.join(tmp, 'bas.wav');
 ff(['-i', clair, '-af', 'volume=-12dB', bas]);

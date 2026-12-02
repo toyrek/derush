@@ -247,6 +247,33 @@ e = E.composerEquipe({etats: prets, moteur: 'codex', gemini: {voies: ['commande'
 essai('… seulement pour Claude : Codex à bout est remplacé, sans parler de crédit API', e.monteur.remplace_par === 'claude' && !e.monteur.credit_api && !e.monteur.api_possible && !/crédit API/.test(e.phrase), e.phrase);
 e = E.composerEquipe({etats: prets, moteur: 'claude', gemini: {voies: ['commande']}, reglages: reg, q: q({claude: atteint()})});
 essai('… sans crédit API prêt (aucune clé dans ce Dérush d’essai), la phrase n’en parle pas', !e.monteur.api_possible && !/crédit API/.test(e.phrase), e.phrase);
+
+const mesure = (pourcent, id = 'five_hour', vu = dans(0), recharge = dans(1)) => ({connu: true, vu_le: vu, statut: 'presque', fenetres: [{id, pourcent, recharge}]});
+const equipeSwitch = (quotas, autorisees = ['codex'], autres = {}) => E.composerEquipe({
+  etats: prets, moteur: 'claude', reglages: {hollywood_switch: autorisees}, q: q(quotas), api: true, ...autres});
+const bas = {claude: mesure(90)};
+e = equipeSwitch(bas);
+essai('Switch à 10 % restants exactement, vers le seul monteur autorisé, sans crédit API', e.monteur_effectif === 'codex' && e.monteur.restant === 10 && !e.monteur.api_possible && /Il reste 10 %/.test(e.phrase), e);
+essai('Switch est désactivé au départ, une connexion seule ne suffit pas', equipeSwitch(bas, []).monteur_effectif === 'claude');
+essai('au-dessus du seuil ou sur une fenêtre propre à un modèle, le monteur continue', [mesure(89), mesure(99, 'seven_day_opus')].every((claude) => equipeSwitch({claude}).monteur_effectif === 'claude'));
+essai('mesure inconnue, trop ancienne ou déjà rechargée : aucune bascule anticipée', [{connu: false}, mesure(98, 'five_hour', dans(-1)), mesure(99, 'five_hour', dans(0), dans(-1))].every((claude) => equipeSwitch({claude}).monteur_effectif === 'claude'));
+const ancienne = mesure(98, 'seven_day');
+ancienne.fenetres[0].vu_le = dans(-1);
+essai('un nouvel événement sur une autre fenêtre ne rafraîchit pas une ancienne mesure de la semaine', equipeSwitch({claude: ancienne}).monteur_effectif === 'claude');
+essai('le Switch prend une marge mesurée avant une IA au quota inconnu', equipeSwitch({...bas, codex: mesure(50, 'secondary')}, ['gemini', 'codex']).monteur_effectif === 'codex');
+essai('une autre IA autorisée prend le relais quand le premier choix est bas', equipeSwitch({...bas, codex: mesure(96, 'primary')}, ['codex', 'gemini']).monteur_effectif === 'gemini');
+essai('toute l’équipe autorisée est basse ou déconnectée : le monteur continue avec son quota', equipeSwitch({...bas, codex: mesure(96, 'secondary')}).monteur_effectif === 'claude'
+  && equipeSwitch(bas, ['codex'], {etats: {...prets, codex: {ok: false}}}).monteur_effectif === 'claude');
+essai('un Codex presque à bout, puis un relais déjà engagé', equipeSwitch({codex: mesure(93, 'primary')}, ['claude'], {moteur: 'codex'}).monteur_effectif === 'claude'
+  && equipeSwitch(bas, ['codex'], {relayer: false}).monteur_effectif === 'claude');
+essai('même à épuisement, le relais respecte les IA cochées', equipeSwitch({claude: atteint()}, ['gemini']).monteur_effectif === 'gemini');
+essai('une autorisation doit venir d’un choix valide pour une IA connectée', !!refuse(() => E.changerEquipe({role: 'switch', moteur: 'codex', actif: true}))
+  && !!refuse(() => E.changerEquipe({role: 'switch', moteur: 'codex', actif: 'oui'}, prets))
+  && !!refuse(() => E.changerEquipe({role: 'switch', moteur: 'intrus', actif: true}, prets)));
+E.changerEquipe({role: 'switch', moteur: 'codex', actif: true}, prets);
+E.changerEquipe({role: 'switch', moteur: 'gemini', actif: true}, prets);
+E.changerEquipe({role: 'switch', moteur: 'codex', actif: false});
+essai('chaque autorisation se garde et se retire séparément, même après déconnexion', E.iaDuSwitch().join() === 'gemini');
 essai('l’ordre du relais : Claude, Codex, puis Gemini', E.remplacant('codex', prets, q()) === 'claude' && E.remplacant('claude', prets, q()) === 'codex' && E.remplacant('claude', {...prets, codex: {ok: false}}, q()) === 'gemini');
 
 console.log('Les modèles de l’équipe');

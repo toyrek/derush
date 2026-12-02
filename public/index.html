@@ -303,6 +303,10 @@
     <!-- les vidéos du projet (public/sequences.js) : un onglet par vidéo, seulement quand il y en a plusieurs -->
     <div id="sequences" class="seq-barre cache"></div>
     <div class="outils-tl">
+      <div class="vues-tl" role="group" aria-label="Vue de la timeline">
+        <button data-a="tl-suivi" aria-pressed="false" title="Suivre les plans et les gestes de l’IA"><svg class="ic"><use href="#i-oeil"/></svg>Suivi</button>
+        <button data-a="tl-precis" aria-pressed="false" title="Afficher toutes les pistes et les outils de coupe"><svg class="ic"><use href="#i-ciseaux"/></svg>Montage précis</button>
+      </div>
       <button class="icone-btn" data-a="annuler" title="Annuler (⌘Z)"><svg class="ic"><use href="#i-annuler"/></svg></button>
       <button class="icone-btn" data-a="refaire" title="Rétablir (⇧⌘Z)"><svg class="ic"><use href="#i-retablir"/></svg></button>
       <span class="sep"></span>

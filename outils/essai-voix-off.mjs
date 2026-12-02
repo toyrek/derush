@@ -78,9 +78,9 @@ export async function resolve(specifier, context, next) {
 `);
 register(pathToFileURL(path.join(B, 'crochets.mjs')).href);
 
-const V = await import(`${D}/lib/voix-off.mjs`);
-const {Projet} = await import(`${D}/lib/projet.mjs`);
-const {reglageIA} = await import(`${D}/lib/ia.mjs`);
+const V = await import('../lib/voix-off.mjs');
+const {Projet} = await import('../lib/projet.mjs');
+const {reglageIA} = await import('../lib/ia.mjs');
 
 let bons = 0;
 let total = 0;
@@ -385,6 +385,44 @@ await essai('POST questions : l’IA part (une fois), le suivi est rendu, les qu
 g = await appeler(A, 'DELETE', '/api/voix-off');
 await essai('DELETE : la voix off du projet est oubliée (les médias restent)', () => (g.code === 200 && V.etatVoixOff(A, {elevenlabs: false}).questions.length === 0 && A.d.medias.length === 2) || g);
 await essai('en tout, le faux Claude n’a été lancé qu’aux quatre clics de l’essai', () => journal().length === 4 || journal().length);
+
+const {ajouterSequence, activerSequence} = await import('../lib/sequences.mjs');
+const film = projet('Deux voix off');
+media(film, {id: 'M1', nom: 'gare.mp4', mots: parler(0, 7)});
+const premiere = film.d.sequence;
+const mauvaiseVideo = await appeler(film, 'POST', '/api/voix-off/prompteur', {moteur: 'claude', sequence: 'V999'});
+await essai('un clic parti avant un changement de vidéo ne lance rien dans la nouvelle vidéo', () => mauvaiseVideo.code === 409 && !V.etatVoixOff(film).redaction);
+const phrase = {media: 'M1', source_s: 2, debut: 0, fin: 4, texte: 'On descend à la prochaine gare.'};
+const suiviTexte = () => V.etatVoixOff(film, {elevenlabs: false}).redaction;
+const rediger = (moments) => {
+  process.env.FAUX_REPONSE = JSON.stringify({moments});
+  return V.redigerPourPrompteur(film, {moteur: 'claude'});
+};
+for (const [quoi, passages] of [
+  ['un rush inconnu', [{...phrase, media: 'M99'}]],
+  ['un repère hors du rush', [{...phrase, source_s: 31}]],
+  ['deux phrases qui se chevauchent', [phrase, {...phrase, debut: 2, fin: 6}]],
+  ['une phrase sans fin annoncée', [{...phrase, fin: null}]],
+]) {
+  rediger(passages);
+  await attendre(() => suiviTexte()?.etat !== 'en_cours');
+  await essai(`le prompteur refuse ${quoi} et permet de réessayer`, () => suiviTexte()?.etat === 'erreur' && !V.texteALire(film));
+}
+rediger([phrase]);
+V.choisirVoixOff(film, 'aucune');
+await attendre(() => suiviTexte()?.etat !== 'en_cours');
+await essai('changer de choix pendant la rédaction écarte le texte arrivé en retard', () => suiviTexte()?.etat === 'erreur' && !V.texteALire(film));
+V.choisirVoixOff(film, 'moi');
+rediger([phrase]);
+const deuxieme = ajouterSequence(film, {nom: 'Autre histoire'}).id;
+await attendre(() => !!V.lireVoixOff(film).prompteurs?.[premiere]);
+await essai('ouvrir une autre vidéo pendant la rédaction garde chaque texte avec sa vidéo', () => !V.texteALire(film) && V.lireVoixOff(film).prompteurs?.[premiere]?.moments[0].media === 'M1');
+rediger([phrase]);
+V.ecrireTexte(film, {moments: [{...phrase, texte: 'Le texte que je veux lire.'}]});
+await attendre(() => suiviTexte()?.etat !== 'en_cours');
+await essai('une retouche humaine pendant la rédaction a priorité', () => suiviTexte()?.etat === 'erreur' && V.texteALire(film)?.moments[0].texte === 'Le texte que je veux lire.');
+activerSequence(film, premiere);
+await essai('retrouver la première vidéo retrouve aussi ses mots et son repère source', () => premiere !== deuxieme && V.texteALire(film)?.moments[0].source_s === 2 && V.texteALire(film)?.source === 'prompteur');
 
 // la fin : seul le dossier que cet essai a créé est effacé (gardé si un essai a échoué, pour regarder)
 const tousBons = bons === total;

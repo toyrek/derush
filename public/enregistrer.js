@@ -99,6 +99,7 @@ export function momentCourant(moments, t) {
  */
 export function etapeCarte(E) {
   if (!E || typeof E !== 'object' || E.choix === 'aucune') return 'cachee';
+  if (E.redaction?.etat === 'en_cours') return 'redaction';
   if (E.suivi?.etat === 'en_cours') return 'preparation';
   const questions = Array.isArray(E.questions) ? E.questions.length : 0;
   if (E.avis?.deja) return E.choix === 'moi' || questions ? 'posee' : 'cachee';
@@ -114,6 +115,7 @@ export function resumeCarte(E) {
   const et = etapeCarte(E);
   if (et === 'proposer') return 'conseillée';
   if (et === 'preparation') return 'questions en préparation';
+  if (et === 'redaction') return 'texte en préparation';
   if (et === 'questions') return `${E.repondues ?? 0}/${E.questions.length} ${E.questions.length > 1 ? 'réponses' : 'réponse'}`;
   if (et === 'posee') return 'dans ton montage';
   if (et === 'choisi') return {moi: E.texte ? 'ton texte est prêt' : 'tu l’enregistres', reponses: 'tes réponses', ia: 'voix ElevenLabs'}[E.choix] ?? '';
@@ -264,6 +266,7 @@ export function creerEnregistreur(o) {
     let texte = null;
     try { texte = (await o.voixOff?.texte?.()) ?? null; } catch { texte = null; }
     if (!texte?.moments?.length) texte = null;
+    const avecRush = !montage && texte?.moments.some((m) => m.media && o.rush?.(m.media));
     const p = document.createElement('div');
     p.id = 'enr';
     p.className = `enr${texte ? ' avec-texte' : ''}`;
@@ -271,11 +274,11 @@ export function creerEnregistreur(o) {
       ? (montage ? 'Place la tête de lecture là où ta voix doit commencer, puis enregistre en lisant ton texte : il défile avec ton montage.' : 'Enregistre ta voix en lisant ton texte : il avance pendant que tu parles.')
       : (montage ? 'Place la tête de lecture là où ta voix doit commencer, puis enregistre.' : 'Enregistre ta voix : elle ira dans tes médias.');
     p.innerHTML = `<div class="enr-tete"><span class="enr-voyant"></span><b>Voix off</b><span class="enr-temps" id="enr-temps">00:00</span><span class="espace"></span><button class="icone-btn" data-enr="fermer" title="Fermer">${ic('fermer')}</button></div>
-      ${texte ? '<div class="enr-texte" id="enr-texte"></div>' : ''}
+      ${texte ? `<div class="enr-lecture${avecRush ? ' avec-rush' : ''}"><div class="enr-texte" id="enr-texte"></div>${avecRush ? '<figure class="enr-rush" aria-label="Rush du passage à lire"></figure>' : ''}</div>` : ''}
       <div class="enr-corps"><div class="enr-niveau" id="enr-niveau" title="Le niveau de ta voix"><i></i></div>
         <select id="enr-micro" title="Choisir le micro"></select>
         ${montage ? `<label class="enr-option"><input type="checkbox" id="enr-lire" checked><span>Lire mon montage pendant que je parle</span></label>
-        <label class="enr-option"><input type="checkbox" id="enr-couper" checked><span>Couper son son (sans casque, le micro l’entendrait)</span></label>` : ''}
+        <label class="enr-option"><input type="checkbox" id="enr-couper" checked><span>Couper son son (sans casque, le micro l’entendrait)</span></label>` : texte ? '<label class="enr-option"><input type="checkbox" id="enr-poser" checked><span>Utiliser cette prise comme voix off du montage</span></label>' : ''}
         <p class="enr-aide" id="enr-aide">${aide}</p></div>
       <div class="enr-pied"><button class="btn rouge" data-enr="go" disabled>${ic('micro')}<span>Enregistrer</span></button></div>`;
     document.body.append(p);
@@ -292,6 +295,30 @@ export function creerEnregistreur(o) {
     const lireCoche = () => !!(montage && $('#enr-lire')?.checked);
     /** Où l'on en est dans la vidéo : la tête de lecture du montage, ou le temps de la prise quand rien ne défile. */
     const tempsTexte = () => (prise && !lireCoche() ? debut + (Date.now() - depart) / 1000 : montage ? lecture.t() : 0);
+    /** Quand le montage est encore vide, montre le rush de la phrase. Le micro enregistre la voix seule. */
+    function montrerRush(m) {
+      const cadre = $('.enr-rush');
+      if (!cadre) return;
+      cadre.querySelector('video')?.pause();
+      cadre.replaceChildren();
+      const rush = m?.media && o.rush?.(m.media);
+      if (!rush) return;
+      const vue = document.createElement(rush.type === 'image' ? 'img' : 'video');
+      const legende = document.createElement('figcaption');
+      legende.textContent = `${rush.nom} · ${minSec(m.source_s)}`;
+      if (rush.type === 'image') vue.alt = rush.nom;
+      else {
+        vue.muted = true;
+        vue.playsInline = true;
+        vue.addEventListener('loadedmetadata', () => {
+          if (!vue.isConnected) return;
+          vue.currentTime = Math.min(m.source_s + Math.max(0, tempsTexte() - m.debut), vue.duration || Infinity);
+          if (prise && tempsTexte() < m.fin) vue.play().catch(() => {});
+        }, {once: true});
+      }
+      cadre.append(vue, legende);
+      vue.src = rush.url;
+    }
     /** Le texte à lire, moment par moment : les temps, ce qu'on voit, les mots ; un moment trop long pour ses images est signalé. */
     function rendreTexte() {
       const box = $('#enr-texte');
@@ -315,17 +342,19 @@ export function creerEnregistreur(o) {
       const k = momentCourant(texte.moments, t);
       if (k !== kVu) {
         kVu = k;
+        if (avecRush) montrerRush(texte.moments[k]);
         box.querySelectorAll('.enr-moment').forEach((el, i) => { el.classList.toggle('ici', i === k); el.classList.toggle('lu', i < k); });
         const el = box.querySelector(`.enr-moment[data-k="${Math.max(0, k)}"]`);
         if (el && !edition) box.scrollTo({top: Math.max(0, el.offsetTop - box.clientHeight * 0.18), behavior: 'smooth'});
       }
       const m = texte.moments[k];
+      if (avecRush && m && t >= m.fin) $('.enr-rush video')?.pause();
       const el = k >= 0 ? box.querySelector(`.enr-moment[data-k="${k}"]`) : null;
       if (m && el) el.style.setProperty('--p', Math.min(1, Math.max(0, (t - m.debut) / Math.max(0.1, m.fin - m.debut))).toFixed(3));
     }
     const suiviTexte = texte ? setInterval(suivreTexte, 120) : null;
     let ferme = false;
-    const fermer = () => { ferme = true; clearInterval(horloge); clearInterval(suiviTexte); stopNiveau(); arreterFlux(flux); lecture.sourdine(false); p.remove(); actif = null; };
+    const fermer = () => { ferme = true; clearInterval(horloge); clearInterval(suiviTexte); stopNiveau(); arreterFlux(flux); $('.enr-rush video')?.pause(); lecture.sourdine(false); p.remove(); actif = null; };
     /** « Enregistrer » attend que le micro soit ouvert, et que le texte ne soit pas en train d'être retouché. */
     const majGo = () => { const g = $('[data-enr="go"]'); if (g) g.disabled = !flux || edition; };
     rendreTexte();
@@ -344,9 +373,10 @@ export function creerEnregistreur(o) {
       $('#enr-aide').textContent = 'Dérush met ta voix au propre…';
       try {
         const r = await prise.arreter();
+        const poser = montage || !!$('#enr-poser')?.checked;
         prise = null;
         fermer();
-        await surFini({genre: 'voix', media: r.media, debut, poser: montage});
+        await surFini({genre: 'voix', media: r.media, debut, poser});
       } catch (err) { prise = null; fermer(); signaler(err); }
     }
     const brancher = async (micro = null) => {
@@ -376,7 +406,7 @@ export function creerEnregistreur(o) {
         const valeurs = [...p.querySelectorAll('[data-texte-k]')].map((ta) => ta.value);
         b.disabled = true;
         try {
-          const nouveau = await o.voixOff?.ecrire?.({titre: texte.titre, moments: texte.moments.map((m, k) => ({debut: m.debut, fin: m.fin, plans: m.plans, texte: valeurs[k] ?? m.texte}))});
+          const nouveau = await o.voixOff?.ecrire?.({...texte, moments: texte.moments.map((m, k) => ({...m, texte: valeurs[k] ?? m.texte}))});
           if (nouveau?.moments?.length) texte = nouveau;
         } catch (err) { b.disabled = false; return note(err.message, true); }
         edition = false;
@@ -391,6 +421,7 @@ export function creerEnregistreur(o) {
           debut = montage ? lecture.t() : 0;
           prise = await demarrer('voix', flux, () => arreterVoix());
           depart = Date.now();
+          if (avecRush) { kVu = -2; suivreTexte(); }
           p.classList.add('en-cours');
           bouton.innerHTML = `${ic('stop', 'plein')}<span>Arrêter</span>`;
           bouton.dataset.enr = 'stop';
@@ -655,7 +686,7 @@ export function creerVoixOff(o) {
     projet = cle;
     clearTimeout(minuterie);
     // l'IA prépare les questions, ou Whisper écrit une réponse dite : on suit
-    if (E.suivi?.etat === 'en_cours') minuterie = setTimeout(charger, 1200);
+    if (E.suivi?.etat === 'en_cours' || E.redaction?.etat === 'en_cours') minuterie = setTimeout(charger, 1200);
     else if (E.questions.some((q) => q.reponse?.media?.en_cours)) minuterie = setTimeout(charger, 2500);
     if (avant) annoncer(avant);
     majMicro();
@@ -665,6 +696,7 @@ export function creerVoixOff(o) {
   /** Ce qui vient d'arriver, dit en une note : les questions prêtes, celles de l'IA de montage, le texte à lire. */
   function annoncer(avant) {
     const qui = o.nomIA();
+    if (avant.redaction?.etat === 'en_cours' && E.redaction?.etat === 'erreur' && !/^Arrêté/.test(E.redaction.erreur ?? '')) note(E.redaction.erreur, true);
     if (avant.suivi?.etat === 'en_cours' && E.suivi?.etat !== 'en_cours') {
       if (E.suivi?.etat === 'fini' && !feuilleIci()) note('Tes questions de voix off sont prêtes : réponds-y par écrit ou au micro.', false, true);
       else if (E.suivi?.etat === 'erreur' && !/^Arrêté/.test(E.suivi.erreur ?? '')) note(E.suivi.erreur || 'Les questions n’ont pas pu être préparées.', true);
@@ -684,7 +716,7 @@ export function creerVoixOff(o) {
     return poser(r?.voix_off);
   }
   const signatureMedias = (medias) => JSON.stringify((medias ?? []).map((m) => [m.id, m.etat, m.transcription?.cree_le ?? null, m.etapes?.texte ?? null, m.etapes?.analyse ?? null]));
-  const signatureDessus = (s) => JSON.stringify((s ?? []).filter((x) => x?.voix_off).map((x) => x.media));
+  const signatureDessus = (P) => JSON.stringify([P?.sequence, (P?.superpositions ?? []).filter((x) => x?.voix_off).map((x) => x.media)]);
   /** Un autre projet s'ouvre (ou aucun) : on repart de rien. */
   function oublier(P = null) {
     clearTimeout(minuterie);
@@ -704,7 +736,7 @@ export function creerVoixOff(o) {
     signeFeuille = '';
     demandeEnvoyee = '';
     signeMedias = P ? signatureMedias(P.medias) : null;
-    signeDessus = P ? signatureDessus(P.superpositions) : null;
+    signeDessus = P ? signatureDessus(P) : null;
     majMicro();
   }
   /** Les médias ont changé (un import, un texte écrit par Whisper, une analyse) : l'avis aussi, peut-être. */
@@ -718,7 +750,7 @@ export function creerVoixOff(o) {
   }
   /** Le montage est enregistré : une voix off posée (ou retirée) change l'avis. */
   function surSauvegarde(P) {
-    const s = signatureDessus(P?.superpositions);
+    const s = signatureDessus(P);
     if (s === signeDessus) return;
     signeDessus = s;
     if (E) charger();
@@ -743,25 +775,19 @@ export function creerVoixOff(o) {
     // l'onglet « Médias » le dit aussi, quand on est sur un autre panneau
     document.querySelector('#onglets-gauche [data-panneau="medias"]')?.classList.toggle('vo-point', ok);
     let bulle = b.parentElement?.querySelector(':scope > .vo-bulle');
-    if (!ok || masquee === pourquoi) { bulle?.remove(); return; }
-    const sans = E.questions.filter((q) => !q.reponse).length;
-    const action = E.choix === 'moi' && E.texte ? ['enregistrer', 'micro', 'Enregistrer en lisant mon texte']
-      : E.suivi?.etat === 'en_cours' ? ['ouvrir', 'horloge', 'Questions en préparation…']
-        : sans ? ['ouvrir', 'dialogue', `Réponds à mes questions (${sans})`]
-          : !E.questions.length && !E.choix ? ['ouvrir', 'dialogue', 'Pose-moi des questions'] : null;
-    const html = `<div class="vo-bulle-txt">${ic('etincelle', 'plein')}<span>${esc(pourquoi)}</span></div>${action ? `<button class="btn petit" data-vo-bulle="${action[0]}">${ic(action[1])}${esc(action[2])}</button>` : ''}<button class="vo-bulle-x" data-vo-bulle="masquer" title="Masquer cette bulle (le micro reste allumé)">${ic('fermer')}</button>`;
+    // Le conseil est dans la conversation. Le raccourci des médias apparaît quand la prise peut commencer.
+    if (!moi || !E.texte || masquee === pourquoi) { bulle?.remove(); return; }
     if (!bulle) {
       bulle = document.createElement('div');
       bulle.className = 'vo-bulle';
-      b.after(bulle);
+      bulle.innerHTML = `<button class="btn petit" data-vo-bulle="enregistrer">${ic('micro')}Lire mon texte au prompteur</button><button class="vo-bulle-x" data-vo-bulle="masquer" aria-label="Masquer le raccourci du prompteur">${ic('fermer')}</button>`;
+      [...b.parentElement.querySelectorAll(':scope > .importer-grand')].at(-1).after(bulle);
       bulle.addEventListener('click', (e) => {
         const a = e.target.closest('[data-vo-bulle]')?.dataset.voBulle;
         if (a === 'masquer') { masquee = String(E?.micro?.pourquoi ?? ''); return majMicro(); }
         if (a === 'enregistrer') return o.enr.voix();
-        if (a === 'ouvrir') return ouvrir();
       });
     }
-    if (bulle.dataset.html !== html) { bulle.innerHTML = html; bulle.dataset.html = html; }
   }
 
   // ——— la carte de la colonne de l'IA ———
@@ -794,7 +820,7 @@ export function creerVoixOff(o) {
     const qui = esc(o.nomIA());
     const replie = estReplie() && !prise;
     const titre = ['proposer', 'preparation', 'cachee'].includes(et) ? 'Une voix off ?' : 'Ta voix off';
-    const tete = `<div class="vo-carte-tete"><span class="vo-rond${E.micro?.allume ? ' allume' : ''}">${ic('micro')}</span><b>${titre}</b>${replie ? `<small>${esc(resumeCarte(E))}</small>` : ''}<span class="espace"></span><button class="icone-btn" data-cl="vo-replier" title="${replie ? 'Déplier' : 'Replier (la carte reste là)'}">${ic('img-plus', replie ? 'vo-haut' : 'vo-bas')}</button></div>`;
+    const tete = `<div class="vo-carte-tete"><span class="vo-rond${E.micro?.allume ? ' allume' : ''}">${ic('micro')}</span><b>${titre}</b>${replie ? `<small>${esc(resumeCarte(E))}</small>` : ''}<span class="espace"></span><button class="icone-btn" data-cl="vo-replier" aria-expanded="${!replie}" aria-label="${replie ? 'Déplier la voix off' : 'Replier la voix off'}" title="${replie ? 'Déplier' : 'Replier'}">${ic('img-plus', replie ? 'vo-haut' : 'vo-bas')}</button></div>`;
     if (replie) return `<div class="vo-carte replie" data-etape="${et}">${tete}</div>`;
     let corps = prise && !feuilleIci() ? `<div class="vo-prise-ligne"><span class="vo-voyant"></span><span>Ta réponse s’enregistre…</span><span class="espace"></span><button class="btn rouge petit" data-cl="vo-stop">${ic('stop', 'plein')}Arrêter</button></div>` : '';
     const puces = () => { const h = choixHtml(false); return h ? `<small class="vo-qui">Qui fait la voix off ?</small><div class="vo-puces">${h}</div>` : ''; };
@@ -804,6 +830,9 @@ export function creerVoixOff(o) {
     if (et === 'proposer') {
       corps += `<p>${esc(E.micro?.pourquoi ?? E.avis?.pourquoi ?? '')}</p>
         <div class="vo-act"><button class="btn principal petit" data-cl="vo-ouvrir">${ic('dialogue')}Pose-moi des questions</button></div>${puces()}`;
+    } else if (et === 'redaction') {
+      corps += `<p class="vo-ligne" role="status"><span class="vo-tourne"></span><span>${esc(E.redaction.nom_ia)} écrit ton texte en parallèle.</span></p>
+        <div class="vo-act"><button class="btn petit" data-cl="vo-arreter-texte">Arrêter la rédaction</button></div>`;
     } else if (et === 'preparation') {
       corps += `<p class="vo-ligne"><span class="vo-tourne"></span><span>${esc(E.suivi?.etapes?.at(-1)?.texte ?? `${o.nomIA()} prépare tes questions…`)}</span></p>
         <div class="vo-act"><button class="btn petit" data-cl="vo-ouvrir">Suivre</button><button class="btn petit" data-cl="vo-arreter">Arrêter</button></div>`;
@@ -816,8 +845,8 @@ export function creerVoixOff(o) {
         corps += `<p>Ton texte est prêt : ${pluriel(E.texte.moments, 'moment')}, ${dureeParlee(E.texte.lecture_s)} à lire. Il défile pendant que tu parles.</p>
           <div class="vo-act"><button class="btn rouge petit" data-cl="vo-enregistrer">${ic('micro')}Enregistrer en le lisant</button>${changer}</div>`;
       } else if (E.choix === 'moi') {
-        corps += `<p>Tu l’enregistres toi-même. ${qui} peut écrire le texte à lire, moment par moment, avec tes réponses : il s’affichera pendant que tu parles.</p>
-          <div class="vo-act"><button class="btn principal petit" data-cl="vo-demander" data-quoi="texte">${ic('etincelle', 'plein')}Demander le texte</button><button class="btn petit" data-cl="vo-enregistrer">${ic('micro')}Sans texte</button>${changer}</div>`;
+        corps += `<p>${qui} peut préparer le prompteur à partir des rushes et des plans déjà posés, pendant que le montage avance.</p>
+          <div class="vo-act"><button class="btn principal petit" data-cl="vo-rediger" data-quoi="texte">${ic('texte')}Écrire mon texte</button><button class="btn petit" data-cl="vo-enregistrer">${ic('micro')}Sans texte</button>${changer}</div>`;
       } else if (E.choix === 'reponses') {
         corps += `<p>Tes réponses dites au micro feront la voix off : ${qui} les posera sur les images dont elles parlent, avec tes mots.</p>
           <div class="vo-act"><button class="btn principal petit" data-cl="vo-demander" data-quoi="reponses">${ic('etincelle', 'plein')}Demander le montage</button><button class="btn petit" data-cl="vo-ouvrir">Mes réponses</button>${changer}</div>`;
@@ -850,6 +879,8 @@ export function creerVoixOff(o) {
       if (act === 'vo-choix') return await choisir(el?.dataset.choix);
       if (act === 'vo-changer') return await suivre(await api('POST', '/api/voix-off/choix', {choix: null}));
       if (act === 'vo-arreter') return await arreterQuestions();
+      if (act === 'vo-rediger') return await rediger(el);
+      if (act === 'vo-arreter-texte') { await api('POST', '/api/voix-off/prompteur/arreter'); return charger(); }
       if (act === 'vo-demander') { const t = DEMANDES_VOIX_OFF[el?.dataset.quoi]; if (t) o.demanderIA(t); return; }
       if (act === 'vo-enregistrer') return o.enr.voix();
       if (act === 'vo-stop') return await finirPrise(true);
@@ -972,6 +1003,7 @@ export function creerVoixOff(o) {
         <small>${ic('cadenas')}Ni tes vidéos, ni internet, ni tes comptes. Rien n’est modifié ni publié.</small></div>
       ${erreur}
       <div class="pied">${E.questions.length ? '<button class="btn" data-vo="retour">Revenir à mes questions</button>' : '<button class="btn" data-fermer>Plus tard</button>'}<span class="espace"></span>
+        ${pret && v.rushes && !E.texte && (!E.choix || E.choix === 'moi') ? `<button class="btn" data-vo="rediger"${E.redaction?.etat === 'en_cours' ? ' disabled' : ''}>${ic('texte')}Écrire mon texte</button>` : ''}
         ${pret ? `<button class="btn principal" data-vo="preparer"${v.rushes && !refus ? '' : ' disabled'}>${ic('etincelle', 'plein')}Préparer mes questions</button>` : `<button class="btn bleu" data-vo="connexions">${ic('prise')}Brancher mon IA</button>`}</div>`;
   }
   /** Pendant que l'IA prépare : ce qu'elle fait, étape par étape. */
@@ -1034,6 +1066,7 @@ export function creerVoixOff(o) {
     if (!a || b.disabled) return;
     try {
       if (a === 'preparer') return await preparer(b);
+      if (a === 'rediger') return await rediger(b);
       if (a === 'arreter') return await arreterQuestions();
       if (a === 'retour') { vue = 'auto'; return rendreFeuille(true); }
       if (a === 'nouvelles') { vue = 'envoi'; return rendreFeuille(true); }
@@ -1048,7 +1081,23 @@ export function creerVoixOff(o) {
       if (a === 'oublier') return await toutOublier();
     } catch (err) { note(err.message, true); }
   }
-  /** « Préparer mes questions » : le seul clic qui lance une IA ici (légère, sans web ni terminal, dans un dossier à part). */
+  async function rediger(b) {
+    const cle = o.cleProjet();
+    const sequence = o.video?.();
+    const dansFeuille = feuilleIci();
+    const demande = (dansFeuille ? ouverte.querySelector('[data-vo-demande]')?.value : null) ?? o.demande?.() ?? '';
+    b.disabled = true;
+    try {
+      await Promise.all([...envois.keys()].map(envoyerTexte));
+      await o.sauver?.();
+      if (o.cleProjet() !== cle || !o.actif()) return;
+      const r = await api('POST', '/api/voix-off/prompteur', {moteur: o.moteurIA?.() ?? null, demande, sequence});
+      if (o.cleProjet() !== cle) return;
+      if (dansFeuille && feuilleIci()) fermerFeuille();
+      poser(r.voix_off, cle);
+    } finally { b.disabled = false; }
+  }
+  /** Prépare les questions dans leur propre dossier, avec le niveau rapide de l'IA. */
   async function preparer(b) {
     const demande = String(ouverte?.querySelector('[data-vo-demande]')?.value ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);
     b.disabled = true;

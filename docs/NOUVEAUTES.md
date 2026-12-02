@@ -1,5 +1,12 @@
 # Dérush — ce qui est nouveau, version après version
 
+**12.3 — Tes rushes au premier plan.** Tu peux enregistrer ta voix pendant que ton IA monte.
+
+- Les premières images de tes rushes ouvrent directement le lecteur. Dans **Suivi**, tu vois les plans se poser en direct. **Montage précis** déplie les pistes et les outils de coupe au même instant de la vidéo. Dérush retient ta vue.
+- La conversation montre l’action en cours. Le conseil de voix off y apparaît une seule fois. Quand le texte est prêt, tu retrouves le prompteur à côté des médias.
+- Une IA peut écrire ta voix off en parallèle à partir des rushes et des plans déjà posés. Pour un TikTok, elle s’appuie sur la compétence de script court. Tu peux retoucher le texte, le lire sur les images et poser ta prise dans le montage.
+- En mode Hollywood, tu peux activer **Mode Switch** et choisir les autres IA connectées autorisées à prendre le relais. À 10 % de quota restant ou moins, Dérush peut confier la demande suivante à l’une d’elles. Le changement de compte et le crédit API de Claude gardent leur choix au clic.
+
 **12.2 — Monte à distance : ton agent IA lance le montage, Dérush le fait.** Tu es loin de ton ordinateur et tes rushes sont sur ton Drive : ton agent IA fait monter la vidéo par Dérush, puis te l'envoie.
 - **Neuf outils de plus dans la porte des IA.** Ton agent (OpenBot, Claude Code, ChatGPT…) liste, ouvre et crée tes projets, parcourt ton Google Drive et en importe des rushes. Il confie le montage à l'IA de Dérush (Claude, ChatGPT ou Gemini, au niveau voulu, Mode Hollywood compris), suit son travail avec une image, peut l'arrêter, et dépose la vidéo finie dans ton Drive (Mon Drive › Dérush › le titre du projet).
 - **Dérush s'ouvre tout seul.** S'il est fermé, le premier outil que ton agent appelle l'ouvre, comme tu le ferais. Dérush ne garde rien de l'environnement de ton agent (sa session, ses clés).

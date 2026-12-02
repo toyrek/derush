@@ -52,7 +52,7 @@ const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 const a = process.argv;
 noter({quoi: 'lance', cwd: path.basename(process.cwd()), reprise: a.includes('--resume') ? a[a.indexOf('--resume') + 1] : null, treg: 'TREG_TOKEN' in process.env, graphiste: process.env.DERUSH_GRAPHISTE ?? null, dossier: process.env.CLAUDE_CONFIG_DIR ?? null, api: 'ANTHROPIC_API_KEY' in process.env});
 out({type: 'system', subtype: 'init', session_id: 'faux-' + process.pid, mcp_servers: []});
-if (process.env.FAUX_MODE === 'casse') setTimeout(() => { fs.chmodSync(process.env.FAUX_DOSSIER_ETAT, 0o555); process.exit(1); }, 300);
+if (process.env.FAUX_MODE === 'casse') setTimeout(() => { fs.mkdirSync(process.env.FAUX_ECRITURE_ETAT); process.exit(1); }, 300);
 let tampon = '';
 process.stdin.on('data', (d) => {
   tampon += d;
@@ -63,6 +63,17 @@ process.stdin.on('data', (d) => {
     if (j.type !== 'user') continue;
     out({type: 'user', message: j.message});
     noter({quoi: 'lit', texte: String(j.message?.content ?? '')});
+    if (process.env.FAUX_MODE === 'prompteur') {
+      const attente = setInterval(() => {
+        if (!fs.existsSync(process.env.FAUX_FIN_MONTAGE)) return;
+        clearInterval(attente);
+        out({type: 'result', result: 'Montage fini.', is_error: false});
+      }, 50);
+      continue;
+    }
+    if (process.env.FAUX_MODE === 'switch-en-route') {
+      out({type: 'rate_limit_event', rate_limit_info: {status: 'allowed_warning', rateLimitType: 'five_hour', utilization: 0.94, resetsAt: Math.round(Date.now() / 1000 + 3600)}});
+    }
     if (process.env.FAUX_MODE === 'voix-off') {
       fs.mkdirSync('voix-off', {recursive: true});
       fs.writeFileSync('voix-off/questions.json', JSON.stringify({fil: 'Une journée à Kyoto, du matin au soir.', questions: [{texte: 'Où étais-tu à ce moment-là ?', medias: ['M1'], debut: 2, fin: 6, pourquoi: 'le lieu'}, {texte: 'Qu’as-tu ressenti en arrivant ?', medias: ['M1'], debut: 8, fin: 12, pourquoi: 'l’émotion'}]}));
@@ -73,7 +84,13 @@ process.stdin.on('data', (d) => {
     setTimeout(() => { out({type: 'assistant', message: {content: [{type: 'text', text: 'Réponse du faux Claude.'}]}}); out({type: 'result', result: 'Réponse du faux Claude.', is_error: false}); }, 300);
   }
 });
-process.stdin.on('end', () => setTimeout(() => process.exit(0), 50));
+process.stdin.on('end', () => {
+  if (process.env.FAUX_MODE === 'prompteur' && fs.existsSync('plans.json')) {
+    fs.writeFileSync('reponse.json', JSON.stringify({moments: [{media: 'M1', source_s: 2, debut: 0, fin: 4, texte: 'On descend à la prochaine gare.'}]}));
+    out({type: 'result', result: 'Texte fini.', is_error: false});
+  }
+  setTimeout(() => process.exit(0), 50);
+});
 `);
 // un faux Codex (le monteur qui prend la suite en Mode Hollywood) : il lit la demande, répond, et note ce qu'il a reçu
 const FAUX_CODEX = path.join(B, 'faux-codex.mjs');
@@ -145,12 +162,12 @@ export async function resolve(specifier, context, next) {
 `);
 register(pathToFileURL(path.join(B, 'crochets.mjs')).href);
 
-const C = await import(`${D}/lib/claude.mjs`);
-const {Projet} = await import(`${D}/lib/projet.mjs`);
-const {changerReglages} = await import(`${D}/lib/reglages.mjs`);
-const {creerClient} = await import(`${D}/lib/espaces.mjs`);
-const {ouvrirRelais, lienInterdit} = await import(`${D}/lib/relais.mjs`);
-const {dossierMoteurRendu} = await import(`${D}/lib/rendu.mjs`);
+const C = await import('../lib/claude.mjs');
+const {Projet} = await import('../lib/projet.mjs');
+const {changerReglages} = await import('../lib/reglages.mjs');
+const {creerClient} = await import('../lib/espaces.mjs');
+const {ouvrirRelais, lienInterdit} = await import('../lib/relais.mjs');
+const {dossierMoteurRendu} = await import('../lib/rendu.mjs');
 // ni le Drive de l'ordinateur, ni Treg
 changerReglages({drive_claude: false, treg_ia: false});
 
@@ -323,24 +340,42 @@ await essai('Treg donné : la clé est là (l’essai voit bien la différence)'
 nouvelEssai();
 process.env.FAUX_MODE = 'casse'; // le disque du projet ne s'écrit plus (plein, débranché) au moment où l'IA échoue
 P = projet('projet-casse');
-process.env.FAUX_DOSSIER_ETAT = path.join(P.racine, 'claude');
+// Un dossier à la place du fichier temporaire bloque l'écriture atomique, y compris sur Windows.
+process.env.FAUX_ECRITURE_ETAT = path.join(P.racine, 'claude', `etat.json.${process.pid}.tmp`);
 await C.demander(P, {message: 'Monte'});
 const fini = await attendre(() => !C.claudeTravaille());
 await pause(300);
 const vu = C.etatDemande(P);
-fs.chmodSync(path.join(P.racine, 'claude'), 0o755);
+fs.rmdirSync(process.env.FAUX_ECRITURE_ETAT);
 await essai('le projet ne s’écrit plus quand l’IA échoue : Dérush continue, et la fin du travail reste visible', () => (fini && /n’a pas pu écrire dans le dossier du projet/.test(vu.echanges.at(-1)?.texte ?? '') && vu.echanges.at(-1)?.erreur === true) || vu.echanges.at(-1));
 C.oublierDemande(P);
 await essai('« Effacer la conversation » efface aussi cette fin gardée en mémoire', () => C.etatDemande(P).echanges.length === 0 || C.etatDemande(P).echanges);
 
 // ——— la voix off (lib/voix-off.mjs) et les rushes du Drive, dans ce que reçoit l'IA de montage ———
 console.log('— La voix off et le Drive dans les consignes de l’IA de montage —');
-const VO = await import(`${D}/lib/voix-off.mjs`);
+const VO = await import('../lib/voix-off.mjs');
 const lireConsignes = (P) => { try { return fs.readFileSync(path.join(P.racine, lireEtat(P).atelier, '.derush', 'consignes.md'), 'utf8'); } catch { return ''; } };
 const dansAtelier = (P, rel) => fs.existsSync(path.join(P.racine, lireEtat(P).atelier, rel));
 /** Un projet de vlog : un rush muet de 20 s (une voix off est alors conseillée), et une conversation déjà commencée
  * avec Claude (un message repris porte le rappel des connexions). */
 const vlog = (nom) => { const P = projet(nom, {etat: {espace: 'moi', moteur: 'claude', sessions: {claude: `session-${nom}`}}}); P.d.medias[0].duree = 20; P.sauver(); return P; };
+
+nouvelEssai();
+process.env.FAUX_MODE = 'prompteur';
+process.env.FAUX_FIN_MONTAGE = path.join(T, 'laisser-finir-le-montage');
+P = vlog('prompteur-en-parallele');
+fs.writeFileSync(path.join(P.dossierMedia('M1'), 'ia.json'), JSON.stringify({resume: 'Le train entre en gare.'}));
+await C.demander(P, {message: 'Monte les images de ma journée'});
+await attendre(() => journal().some((x) => x.quoi === 'lit'));
+try {
+  VO.redigerPourPrompteur(P, {moteur: 'claude', demande: 'Un récit de ma journée.'});
+  await attendre(() => VO.etatVoixOff(P).redaction?.etat !== 'en_cours');
+  await essai('le prompteur livre son texte pendant que le monteur du même projet travaille encore', () => C.claudeTravaille() && VO.texteALire(P)?.source === 'prompteur' && new Set(lancements().map((x) => x.cwd)).size === 2);
+} finally {
+  fs.writeFileSync(process.env.FAUX_FIN_MONTAGE, 'fin');
+  await attendre(() => !C.claudeTravaille());
+  delete process.env.FAUX_FIN_MONTAGE;
+}
 
 nouvelEssai();
 process.env.FAUX_MODE = 'voix-off'; // le faux Claude écrit ses questions et le texte à lire dans voix-off/
@@ -385,7 +420,7 @@ await essai('Drive donné : l’IA ne copie pas les rushes du Drive par lots, el
 
 // ——— le Mode Hollywood à trois IA (lib/equipe.mjs) : le graphiste, et le relais quand un quota est à bout ———
 console.log('— Le Mode Hollywood : l’équipe, le graphiste, le relais à court de quota (un faux Codex) —');
-const Q = await import(`${D}/lib/quotas.mjs`);
+const Q = await import('../lib/quotas.mjs');
 const fichierQuotas = path.join(SUPPORT, 'quotas.json');
 const finEquipe = () => { delete process.env.FAUX_HOLLYWOOD; delete process.env.FAUX_CODEX_OK; fs.rmSync(fichierQuotas, {force: true}); };
 const codexLances = () => journal().filter((x) => x.quoi === 'codex');
@@ -409,6 +444,39 @@ await attendre(() => !C.claudeTravaille());
 ech = lireEtat(P).echanges;
 await essai('Claude à bout de quota au départ : Codex monte à sa place, sans rien demander (et sans le crédit API)', () => (!lancements().length && codexLances().length === 1 && ech.at(-1)?.moteur === 'codex' && ech.at(-1)?.equipe?.relais === 'claude' && ech.at(-1)?.texte === 'Réponse du faux Codex.') || {claude: lancements().length, codex: codexLances().length, dernier: ech.at(-1)});
 await essai('… et ce Codex passe par derush-image (son propre outil d’images coupé), par le relais', () => (codexLances()[0]?.images === 'coupees' && /derush-image/.test(lireConsignes(P))) || codexLances()[0]);
+finEquipe();
+
+nouvelEssai();
+Object.assign(process.env, {FAUX_HOLLYWOOD: '1', FAUX_CODEX_OK: '1'});
+changerReglages({hollywood_switch: ['codex']});
+Q.noterQuotaClaude({status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.91, resetsAt: Math.round(Date.now() / 1000 + 7200)});
+P = projet('switch-au-depart');
+await C.demander(P, {message: 'Monte mes rushes avec le titre annoncé'});
+await attendre(() => !C.claudeTravaille());
+ech = lireEtat(P).echanges;
+await essai('Switch : une seule IA monte, dans le dossier du projet, et le motif reste dans la conversation', () => !lancements().length && codexLances().length === 1
+  && ech.at(-1)?.equipe?.relais === 'claude' && ech.at(-1)?.equipe?.quota_restant === 9 && ech.at(-1)?.moteur === 'codex' && !ech.at(-1)?.credit_api);
+finEquipe();
+
+nouvelEssai();
+Object.assign(process.env, {FAUX_HOLLYWOOD: '1', FAUX_CODEX_OK: '1', FAUX_MODE: 'switch-en-route'});
+P = projet('switch-entre-deux-demandes');
+await C.demander(P, {message: 'Commence par le montage horizontal'});
+await attendre(() => C.etatDemande(P).en_cours?.activite.some((a) => a.texte.includes('le mode Switch prépare')), 5000);
+const enFileSwitch = C.ajouterMessage(P, 'Fais ensuite une version verticale');
+await attendre(() => !C.claudeTravaille());
+await essai('quota bas annoncé pendant le montage : Claude finit, puis Codex reçoit une seule fois le message en attente', () => enFileSwitch.apres && lancements().length === 1 && codexLances().length === 1
+  && codexLances()[0].texte.includes('Fais ensuite une version verticale') && lireEtat(P).echanges.at(-1)?.equipe?.quota_restant === 6);
+finEquipe();
+
+nouvelEssai();
+process.env.FAUX_CODEX_OK = '1';
+Q.noterQuotaClaude({status: 'allowed_warning', rateLimitType: 'five_hour', utilization: 0.99, resetsAt: Math.round(Date.now() / 1000 + 3600)});
+P = projet('switch-classique');
+await C.demander(P, {message: 'Continue mon montage classique'});
+await attendre(() => !C.claudeTravaille());
+await essai('le Switch configuré reste propre au mode Hollywood', () => lancements().length === 1 && !codexLances().length && !lireEtat(P).echanges.at(-1)?.equipe);
+changerReglages({hollywood_switch: []});
 finEquipe();
 
 // le crédit API choisi à l'envoi (« Claude, avec mon crédit API ») : Claude monte malgré son forfait, et Codex ne le remplace pas
@@ -449,7 +517,7 @@ finEquipe();
 
 // ——— plusieurs comptes (lib/comptes.mjs) : l'IA lancée avec le dossier du compte choisi, sa conversation à lui ———
 console.log('— Plusieurs comptes : le compte choisi, sa conversation, son quota (un faux Claude, un faux Codex) —');
-const Co = await import(`${D}/lib/comptes.mjs`);
+const Co = await import('../lib/comptes.mjs');
 nouvelEssai();
 P = projet('compte-claude', {etat: {sessions: {claude: 'session-du-principal'}}});
 const pro = Co.ajouterCompte('claude', 'Pro');
@@ -507,7 +575,7 @@ await attendre(() => !C.claudeTravaille());
 consignes = lireConsignes(P);
 await essai('« Style : … » dans la demande : la consigne donne la recette à lire, et elle est bien là dans le dossier de travail', () => (/Style choisi par la personne : « Autocollants qui rebondissent » \(sa recette : \.claude\/skills\/styles-video\/recettes\/sticker-bounce\.md\)/.test(consignes)
   && dansAtelier(P, '.claude/skills/styles-video/recettes/sticker-bounce.md')) || consignes.slice(-1200));
-const {ajouterPieces} = await import(`${D}/lib/pieces.mjs`);
+const {ajouterPieces} = await import('../lib/pieces.mjs');
 nouvelEssai();
 P = projet('motion-md');
 const fMotion = path.join(T, 'Dia launch motion.md');
@@ -533,7 +601,7 @@ await essai('… en Mode Hollywood, il part chez le réalisateur (REFERENCE.md),
 // ——— le suivi sur téléphone (lib/telephone.mjs) : ce que le téléphone voit et fait, avec le faux Claude ———
 console.log('\n— Le téléphone : écrire à l’IA, la suivre, l’arrêter —');
 {
-  const {sourceDerush} = await import(`${D}/lib/telephone.mjs`);
+  const {sourceDerush} = await import('../lib/telephone.mjs');
   nouvelEssai();
   const PT = projet('telephone', {etat: {moteur: 'claude', echanges: [{role: 'humain', texte: 'Fais un vlog.', quand: '2026-11-20T10:00:00.000Z'}, {role: 'claude', moteur: 'claude', texte: 'C’est prêt.', quand: '2026-11-20T10:20:00.000Z', version: 1}]}});
   const ctxTel = {P: PT, file: null, projetVivant: (d) => (path.resolve(d) === PT.racine ? PT : null)};
