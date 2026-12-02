@@ -69,6 +69,16 @@
       "licence": "Apache-2.0 (PaddlePaddle)",
       "source": "https://github.com/PaddlePaddle/PaddleSeg/tree/release/2.8/contrib/PP-HumanSeg"
     },
+    "profondeur": {
+      "role": "La profondeur d'une photo (photo en relief)",
+      "nom": "Depth Anything V2 Small (fp16)",
+      "fichier": "depth_anything_v2_small_fp16.onnx",
+      "url": "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model_fp16.onnx",
+      "octets": 49642442,
+      "sha256": "2df6223f206b5164e21f664ace61dabeb9bb6a49b8b5a3e00510b4807d0f5b04",
+      "licence": "Apache-2.0 (Depth Anything V2 Small, TikTok et HKU) ; converti en ONNX par onnx-community (Apache-2.0)",
+      "source": "https://huggingface.co/depth-anything/Depth-Anything-V2-Small"
+    },
     "texte_reperer": {
       "role": "Où est le texte à l'écran",
       "nom": "PP-OCRv5 détection (mobile)",

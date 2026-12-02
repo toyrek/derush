@@ -390,10 +390,13 @@ def detourage_fin():
 
 def masque_personne(chemin_image):
     """Le masque de la ou des personnes (0 à 1), à la taille de l'image (bornée à 1920 px). None si l'image ne se lit pas."""
-    import cv2
     bgr = lire_image(chemin_image)
-    if bgr is None:
-        return None
+    return None if bgr is None else masque_personne_bgr(bgr)
+
+
+def masque_personne_bgr(bgr):
+    """Le masque de la ou des personnes (0 à 1) d'une image déjà lue (BGR), à sa taille."""
+    import cv2
     h, w = bgr.shape[:2]
     rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
     if detourage_fin():
