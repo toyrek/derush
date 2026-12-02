@@ -3,11 +3,12 @@
 ses lèvres et le son. Sert au recadrage d'un plan où plusieurs personnes sont filmées ensemble (un podcast, une
 interview à deux) : la caméra passe à celui qui parle. Sur la carte NVIDIA s'il y en a une, sinon sur le processeur.
 
-Usage : qui_parle.py <vidéo> <sortie.json> [--de S] [--a S]
+Usage : qui_parle.py <vidéo> <sortie.json> [--de S] [--a S] [--plages a-b,c-d]
 Sortie : {"ok", "pas": 0.2, "images": [{"t": secondes, "visages": [[x, y, l, h, score], …]}], "duree_s"}
   x, y, l, h : la boîte du visage en fractions de l'image (origine en haut à gauche) ; score : positif quand il parle
   (moyenne sur cinq images voisines). Les visages : YuNet (le même que le recadrage), suivis d'une image à l'autre.
-Par fenêtres de 10 s (la mémoire reste petite, même pour une heure de podcast). La progression sur la sortie d'erreur.
+Par fenêtres de 10 s (la mémoire reste petite, même pour une heure de podcast), seulement dans les --plages données (les
+passages où plusieurs personnes sont à l'image, que le recadrage connaît). La progression sur la sortie d'erreur.
 Les modèles : DERUSH_QUI_PARLE_MODELES (un dossier qui contient pretrain_AVA_CVPR.model et
 face_detection_yunet_2023mar.onnx), sinon le dossier « modele » à côté de ce Python.
 """
@@ -25,7 +26,8 @@ sys.path.insert(0, ICI)
 FFMPEG = os.environ.get("DERUSH_FFMPEG", "ffmpeg")
 FFPROBE = os.environ.get("DERUSH_FFPROBE", "ffprobe")
 FPS = 25
-COTE = 960  # le plus grand côté des images analysées (à 480, un visage de plan large fait 40 px : ses lèvres ne se voient plus)
+COTE = 960  # le plus grand côté des images regardées par Light-ASD (à 480, un visage de plan large fait 40 px : ses lèvres ne se voient plus)
+COTE_DETECTION = 480  # celui des images où YuNet cherche les visages (à 960, il prenait 32 ms par image ; un visage y fait encore 20 px)
 FENETRE = 10.0
 DETECTION = 5  # un visage cherché toutes les 5 images (5 par seconde), suivi entre deux
 ECHELLE = 0.40  # la marge autour du visage, celle de Light-ASD
@@ -51,12 +53,14 @@ def infos(video):
     return int(s["width"]), int(s["height"]), float(d.get("format", {}).get("duration") or 0)
 
 
-def images(video, debut, duree, L, H):
-    """Les images d'un passage, à 25 par seconde, en BGR, au plus COTE de côté."""
+def images(video, debut, duree, L, H, fps=FPS, gris=False):
+    """Les images d'un passage à `fps` par seconde, L × H, en gris (pour Light-ASD : trois fois moins à transporter) ou
+    en BGR (pour YuNet)."""
+    c = 1 if gris else 3
     b = subprocess.run([FFMPEG, "-v", "error", "-nostdin", "-ss", f"{debut:.3f}", "-t", f"{duree:.3f}", "-i", video, "-map", "0:v:0",
-                        "-vf", f"fps={FPS},scale={L}:{H}", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"], capture_output=True, check=True).stdout
-    n = len(b) // (L * H * 3)
-    return np.frombuffer(b[:n * L * H * 3], np.uint8).reshape(n, H, L, 3)
+                        "-vf", f"fps={fps},scale={L}:{H}", "-f", "rawvideo", "-pix_fmt", "gray" if gris else "bgr24", "-"], capture_output=True, check=True).stdout
+    n = len(b) // (L * H * c)
+    return np.frombuffer(b[:n * L * H * c], np.uint8).reshape((n, H, L) if gris else (n, H, L, 3))
 
 
 def son(video, debut, duree):
@@ -106,19 +110,24 @@ def pistes(detections, n):
 
 
 def visage_112(image, boite):
-    """Le visage comme Light-ASD le regarde : un carré autour de lui (marge ECHELLE), 224 px, en gris, le centre 112 px."""
+    """Le visage comme Light-ASD le regarde : un carré autour de lui (marge ECHELLE), 224 px, en gris, le centre 112 px.
+    Comme dans Light-ASD, ce qui déborde de l'image est gris (110) ; seul le carré est copié (pas toute l'image)."""
     import cv2
     x0, y0, x1, y1 = boite
     bs = max(x1 - x0, y1 - y0) / 2
     mx, my = (x0 + x1) / 2, (y0 + y1) / 2
     bsi = int(bs * (1 + 2 * ECHELLE))
-    cadre = cv2.copyMakeBorder(image, bsi, bsi, bsi, bsi, cv2.BORDER_CONSTANT, value=(110, 110, 110))
-    my, mx = my + bsi, mx + bsi
-    v = cadre[int(my - bs):int(my + bs * (1 + 2 * ECHELLE)), int(mx - bs * (1 + ECHELLE)):int(mx + bs * (1 + ECHELLE))]
-    if v.size == 0:
+    # les bornes de Light-ASD (calculées dans l'image bordée de bsi), ramenées à l'image
+    r0, r1 = int(my + bsi - bs) - bsi, int(my + bsi + bs * (1 + 2 * ECHELLE)) - bsi
+    c0, c1 = int(mx + bsi - bs * (1 + ECHELLE)) - bsi, int(mx + bsi + bs * (1 + ECHELLE)) - bsi
+    if r1 <= r0 or c1 <= c0:
         return np.full((112, 112), 110, np.uint8)
-    g = cv2.cvtColor(cv2.resize(v, (224, 224)), cv2.COLOR_BGR2GRAY)
-    return g[56:168, 56:168]
+    h, w = image.shape[:2]
+    v = np.full((r1 - r0, c1 - c0), 110, np.uint8)
+    ya, yb, xa, xb = max(0, r0), min(h, r1), max(0, c0), min(w, c1)
+    if ya < yb and xa < xb:
+        v[ya - r0:yb - r0, xa - c0:xb - c0] = image[ya:yb, xa:xb]
+    return cv2.resize(v, (224, 224))[56:168, 56:168]
 
 
 def main():
@@ -127,6 +136,7 @@ def main():
     p.add_argument("sortie")
     p.add_argument("--de", type=float, default=0.0)
     p.add_argument("--a", type=float, default=None)
+    p.add_argument("--plages", default=None)
     A = p.parse_args()
     t0 = time.perf_counter()
     import cv2
@@ -139,20 +149,44 @@ def main():
     asd = LightASD().charger(os.path.join(modeles, "pretrain_AVA_CVPR.model"), appareil).to(appareil).eval()
     W, H, duree = infos(A.video)
     fin = min(duree, A.a) if A.a is not None else duree
-    r = COTE / max(W, H)
+    r = min(1.0, COTE / max(W, H))
     L, Hh = max(2, int(W * r) // 2 * 2), max(2, int(H * r) // 2 * 2)
-    yunet = cv2.FaceDetectorYN.create("onnx", np.fromfile(os.path.join(modeles, "face_detection_yunet_2023mar.onnx"), np.uint8), np.zeros(0, np.uint8), (L, Hh), 0.6, 0.3, 50)
+    rd = min(1.0, COTE_DETECTION / max(W, H))
+    Ld, Hd = max(2, int(W * rd) // 2 * 2), max(2, int(H * rd) // 2 * 2)
+    sx, sy = L / Ld, Hh / Hd
+    yunet = cv2.FaceDetectorYN.create("onnx", np.fromfile(os.path.join(modeles, "face_detection_yunet_2023mar.onnx"), np.uint8), np.zeros(0, np.uint8), (Ld, Hd), 0.6, 0.3, 50)
+    # les passages à regarder : ceux donnés (plusieurs personnes à l'image), sinon toute la vidéo
+    plages = []
+    for morceau in (A.plages or "").split(","):
+        try:
+            a, b = (float(x) for x in morceau.split("-"))
+        except ValueError:
+            continue
+        a, b = max(A.de, a), min(fin, b)
+        if b - a >= 1.0:
+            plages.append((a, b))
+    plages = plages or [(A.de, fin)]
+    total = sum(b - a for a, b in plages)
+    fait = 0.0
     sortie = []
-    debut = A.de
-    while debut < fin - 0.5:
-        d = min(FENETRE, fin - debut)
-        imgs = images(A.video, debut, d, L, Hh)
+    fenetres = []
+    for pa, pb in plages:
+        debut = pa
+        while debut < pb - 0.5:
+            fenetres.append((debut, min(FENETRE, pb - debut)))
+            debut += FENETRE
+    for debut, d in fenetres:
+        imgs = images(A.video, debut, d, L, Hh, gris=True)
+        petites = images(A.video, debut, d, Ld, Hd, fps=FPS / DETECTION)
         audio = son(A.video, debut, d)
         n = len(imgs)
         detections = {}
-        for i in range(0, n, DETECTION):
-            _, f = yunet.detect(imgs[i])
-            detections[i] = [[float(x[0]), float(x[1]), float(x[0] + x[2]), float(x[1] + x[3])] for x in (f if f is not None else []) if x[3] >= 0.025 * Hh]
+        for j, im in enumerate(petites):
+            i = j * DETECTION
+            if i >= n:
+                break
+            _, f = yunet.detect(im)
+            detections[i] = [[float(x[0]) * sx, float(x[1]) * sy, float(x[0] + x[2]) * sx, float(x[1] + x[3]) * sy] for x in (f if f is not None else []) if x[3] >= 0.025 * Hd]
         par_image = {}
         for pi in pistes(detections, n):
             k0, boites = pi["debut"], pi["boites"]
@@ -190,8 +224,8 @@ def main():
                 par_image.setdefault(k, []).append([round(x0 / L, 4), round(y0 / Hh, 4), round((x1 - x0) / L, 4), round((y1 - y0) / Hh, 4), round(float(lisse[j]), 3)])
         for k in sorted(par_image):
             sortie.append({"t": round(debut + k / FPS, 2), "visages": sorted(par_image[k], key=lambda v: -v[4])})
-        debut += d
-        progres(min(1.0, (debut - A.de) / max(0.01, fin - A.de)))
+        fait += d
+        progres(min(1.0, fait / max(0.01, total)))
     with open(A.sortie, "w", encoding="utf-8") as f:
         json.dump({"ok": True, "pas": DETECTION / FPS, "images": sortie, "carte": bool(carte), "duree_s": round(time.perf_counter() - t0, 1)}, f)
     progres(1)

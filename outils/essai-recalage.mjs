@@ -59,6 +59,12 @@ essai('un « oui » de B de 0,4 s ne fait pas changer de caméra', Math.abs(pres
 essai('B parle cinq secondes : une coupe vers B, à l’instant où il commence', JSON.stringify(r.coupes) === '[5]' && Math.abs(pres(6).x - xB) < 0.01 && pres(6).type === 'parole', JSON.stringify({coupes: r.coupes, p6: pres(6)}));
 const seul = C.suivreParole(points, parole, images.map(() => ({visages: [visA]})));
 essai('une seule personne à l’image : le recadrage habituel, sans coupe', seul.coupes.length === 0 && seul.points.every((q) => q.type === 'visage'));
+essai('Light-ASD prudent : −0,1 contre −2, c’est le premier qui parle ; −1,4 contre −1,9 (une voix hors du champ), personne',
+  C.quiParle({visages: [[0.6, 0.3, 0.1, 0.1, -0.1], [0.2, 0.3, 0.1, 0.1, -2]]})?.[0] === 0.6 && C.quiParle({visages: [[0.6, 0.3, 0.1, 0.1, -1.4], [0.2, 0.3, 0.1, 0.1, -1.9]]}) === null);
+const deux = {visages: [visA, visB]};
+const un = {visages: [visA]};
+essai('les passages à plusieurs donnés à « qui parle » : deux passages proches n’en font qu’un, une seconde de plus de chaque côté',
+  JSON.stringify(C.plagesPlusieurs([...Array(10).fill(un), ...Array(20).fill(deux), ...Array(4).fill(un), ...Array(6).fill(deux), ...Array(30).fill(un)], 2, 35)) === '[[4,21]]');
 essai('« plusieurs personnes » : deux visages sur 15 % des images et 3 s au moins', C.plusieursPersonnes(images, 2) && !C.plusieursPersonnes(images.slice(0, 4), 2) && !C.plusieursPersonnes([...images.slice(0, 6), ...Array(60).fill({visages: [visA]})], 2));
 
 const py = M.PYTHON_ALIGNEMENT;
