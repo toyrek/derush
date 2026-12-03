@@ -1,5 +1,9 @@
 # Dérush — ce qui est nouveau, version après version
 
+**12.5.1 — Un seul téléchargement par mise à jour.** Dérush reconnaît une mise à jour déjà installée, même si l’ancienne fenêtre est encore ouverte.
+
+Dans **Connexions → Version**, clique sur **Redémarrer** pour ouvrir la version installée. Les nouveautés s’affichent une seule fois, même si tu fermes la fenêtre sans cliquer sur OK.
+
 **12.5 — Les miniatures de tes vidéos.** Ton IA compose des miniatures avec les vraies images de tes rushes.
 
 - Dans **Outils → Créer une miniature**, demande deux ou trois compositions ou apporte ta charte et tes exemples. Tu peux modifier les titres et garder un JPEG pour chaque vidéo. Sur demande, ChatGPT peut illustrer le décor, qui passe par un contrôle visuel.

@@ -16,9 +16,9 @@ const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'derush-essai-maj-'));
 const SUPPORT = path.join(T, 'support');
 process.env.DERUSH_SUPPORT = SUPPORT;
-const {trouverGit} = await import(`${D}/lib/plateforme.mjs`);
-const {comparerVersions, lireNouveautes} = await import(`${D}/lib/maj.mjs`);
-const {VERSION} = await import(`${D}/lib/commun.mjs`);
+const {trouverGit} = await import('../lib/plateforme.mjs');
+const {comparerVersions, lireNouveautes} = await import('../lib/maj.mjs');
+const {VERSION} = await import('../lib/commun.mjs');
 const GIT = process.env.DERUSH_GIT || trouverGit();
 if (!GIT) { console.error('Git est introuvable : ces essais en ont besoin.'); process.exit(1); }
 
@@ -55,7 +55,7 @@ try {
   essai('rien de plus récent : rien à dire', lireNouveautes(exemple, '10.5').length === 0);
 
   // ——— un faux dépôt : l'auteur, l'origine, le poste installé
-  const sauter = /(^|[\\/])(\.git|\.github|node_modules|__pycache__)([\\/]|$)/;
+  const sauter = /(^|[\\/])(\.git|\.github|\.codex-attachments|node_modules|__pycache__)([\\/]|$)/;
   const auteur = path.join(T, 'auteur');
   fs.cpSync(D, auteur, {recursive: true, filter: (src) => !sauter.test(path.relative(D, src))});
   await git(auteur, 'init', '-q', '-b', 'main');
@@ -111,13 +111,44 @@ try {
   r = await dans(poste, 'try { await m.mettreAJour(); return "installée"; } catch (e) { return e.message; }');
   essai('un fichier modifié à la main n’est jamais écrasé', /modifiés à la main/.test(r), r);
   await git(poste, 'checkout', '--', 'README.md');
-  r = await dans(poste, 'return m.mettreAJour();');
-  essai('la mise à jour s’installe', r.ok && r.change === true && r.version === '99.0', r);
+  r = await dans(poste, `
+    await m.verifierMaj();
+    const sansInstallation = await m.mettreAJour({relancerSeulement: true});
+    const installation = await m.mettreAJour();
+    const apres = m.resumeMaj();
+    const connexions = await m.verifierMaj({auto: true});
+    process.env.DERUSH_GIT = 'git-introuvable-pour-cet-essai';
+    const secondClic = await m.mettreAJour();
+    return {sansInstallation, installation, apres, connexions, secondClic, relue: m.resumeMaj(), ia: m.rappelMaj()};
+  `);
+  essai('une demande de redémarrage seule laisse la version disponible en attente', !r.sansInstallation.change && !r.sansInstallation.redemarrer && r.sansInstallation.version === VERSION, r.sansInstallation);
+  essai('la mise à jour s’installe', r.installation.ok && r.installation.change === true && r.installation.redemarrer && r.installation.version === '99.0', r.installation);
+  essai('la fenêtre encore ouverte ne propose plus la version déjà installée', !r.apres.disponible && !r.apres.a_montrer, r.apres);
+  essai('une nouvelle vérification dans cette fenêtre ne redemande pas le téléchargement', !r.relue.disponible && !r.relue.a_montrer && !r.ia, r);
+  essai('Connexions permet d’ouvrir la version installée, même quand Git devient indisponible', r.connexions.version_a_ouvrir === '99.0' && r.secondClic.redemarrer && !r.secondClic.change && r.secondClic.version === '99.0', r);
   r = await dans(poste, 'm.programmerMaj(); await m.verifierMaj(); return {e: m.etatMaj(), r: m.resumeMaj()};');
   essai('après l’installation : à jour, plus rien à annoncer', r.e.version === '99.0' && r.e.en_retard === 0 && !r.r.disponible, r);
   essai('à la première ouverture, Dérush dit ce qui vient d’arriver', r.r.arrivee?.version === '99.0' && r.r.arrivee.depuis === VERSION && r.r.arrivee.nouveautes?.[0]?.titre === 'Une version d’essai', r.r.arrivee);
-  r = await dans(poste, 'm.marquerVue(); return m.resumeMaj();');
-  essai('une fois vu, il ne le redit plus', r.arrivee === null && etatRange().lancee === '99.0', r);
+  r = await dans(poste, `
+    const {creerMaj} = await import('./public/maj.js');
+    let affichees = 0;
+    globalThis.document = {hidden: true, body: {append() { affichees++; }},
+      createElement: () => ({setAttribute() {}, addEventListener() {}, classList: {toggle() {}}})};
+    const fenetre = creerMaj({peutMontrer: () => true, discrete: () => false, esc: String, ic: () => '',
+      api: async (methode, route) => route === '/api/maj/vu' ? m.marquerVue() : m.resumeMaj()});
+    await fenetre.regarder();
+    const enAttente = m.resumeMaj().arrivee?.version;
+    document.hidden = false;
+    await fenetre.regarder();
+    await fenetre.regarder();
+    return {enAttente, affichees, visible: fenetre.visible(), arrivee: m.resumeMaj().arrivee};
+  `);
+  essai('une fenêtre cachée garde les nouveautés à montrer', r.enAttente === '99.0', r);
+  essai('dès que les nouveautés sont affichées, elles restent consultables et sont retenues sans clic sur OK', r.affichees === 1 && r.visible === 'arrivee' && !r.arrivee && etatRange().lancee === '99.0', r);
+  await dans(D, 'm.programmerMaj(); m.marquerVue();'); // une ancienne copie partage les réglages de cet ordinateur
+  r = await dans(poste, 'm.programmerMaj(); return {r: m.resumeMaj(), installation: await m.mettreAJour()};');
+  essai('après la réouverture d’une ancienne copie, les nouveautés déjà montrées ne reviennent pas', !r.r.arrivee && etatRange().lancee === '99.0', r.r);
+  essai('rouverte à jour, la nouvelle version ne demande ni installation ni redémarrage', !r.installation.change && !r.installation.redemarrer && !r.r.disponible, r);
 
   // un changement sans nouvelle version (la page du dépôt, une faute corrigée) ne dérange personne
   fs.appendFileSync(path.join(auteur, 'README.md'), '\nUne ligne de plus.\n');
@@ -157,7 +188,7 @@ try {
   const libre = await new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
   const envLancement = {...process.env, DERUSH_SUPPORT: SUPPORT, DERUSH_BIBLIOTHEQUE: path.join(T, 'bibliotheque'), DERUSH_SANS_NAVIGATEUR: '1', DERUSH_SANS_MAJ: '1'};
   delete envLancement.TREG_TOKEN;
-  const lancerDerush = () => spawn(process.execPath, [path.join(D, 'derush.mjs'), '--port', String(libre)], {cwd: T, env: envLancement, stdio: ['ignore', 'pipe', 'pipe']});
+  const lancerDerush = () => spawn(process.execPath, [path.join(D, 'derush.mjs'), '--port', String(libre)], {cwd: os.tmpdir(), env: envLancement, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']});
   const fini = (p) => new Promise((ok) => { if (p.exitCode !== null) ok(p.exitCode); else p.on('exit', (code) => ok(code)); });
   const premier = lancerDerush();
   try {
@@ -191,7 +222,7 @@ try {
 } catch (e) {
   essai('les essais sont allés au bout', false, e.message);
 } finally {
-  fs.rmSync(T, {recursive: true, force: true});
+  fs.rmSync(T, {recursive: true, force: true, maxRetries: 8, retryDelay: 100});
 }
 console.log(`\n${bons} essais réussis sur ${total}`);
 process.exit(bons === total ? 0 : 1);

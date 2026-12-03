@@ -10,6 +10,7 @@ export function creerMaj(o) {
   let carte = null; // la fenêtre affichée
   let genre = null; // 'disponible' | 'arrivee'
   let etat = null; // la dernière réponse du serveur
+  let avisVu = null; // confirmation de l'affichage des nouveautés
   let passee = false; // « Plus tard » : plus rien dans cette fenêtre jusqu'à la prochaine ouverture
   let attente = null;
   let vu = 0;
@@ -48,7 +49,7 @@ export function creerMaj(o) {
 
   function montrer() {
     clearTimeout(attente);
-    if (!etat) return;
+    if (!etat || genre === 'arrivee') return;
     const quoi = etat.arrivee ? 'arrivee' : etat.a_montrer && !passee ? 'disponible' : null;
     if (!quoi) {
       if (genre === 'disponible' && !carte?.querySelector('button:disabled')) fermer();
@@ -56,13 +57,16 @@ export function creerMaj(o) {
     }
     if (genre === quoi) return; // déjà là
     // un tutoriel, une feuille ouverte, une prise en cours : on attend que la place soit libre
-    if (!o.peutMontrer()) { attente = setTimeout(montrer, 4000); return; }
+    if (document.hidden || !o.peutMontrer()) { attente = setTimeout(montrer, 4000); return; }
     if (quoi === 'arrivee') {
       const a = etat.arrivee;
       const liste = points(a.nouveautes);
-      return poser(`<div class="maj-tete"><span class="maj-rond ok">${ic('coche')}</span><div><small>À jour</small><b>Dérush ${esc(a.version)} est installé</b></div></div>
+      poser(`<div class="maj-tete"><span class="maj-rond ok">${ic('coche')}</span><div><small>À jour</small><b>Dérush ${esc(a.version)} est installé</b></div></div>
         ${liste ? `<ul class="maj-liste">${liste}</ul>` : '<p class="maj-dit">Tes projets et tes réglages sont là, comme avant.</p>'}
         <div class="maj-actions"><button class="btn principal petit" data-maj="vu">OK</button><button class="btn petit" data-maj="tout">Tout ce qui change</button></div>`, 'arrivee');
+      // La personne peut quitter Dérush sans cliquer sur OK. Une lecture en arrière-plan ne passe pas ici.
+      avisVu = api('POST', '/api/maj/vu').catch(() => null);
+      return;
     }
     const liste = points(etat.nouveautes);
     poser(`<button class="maj-x" data-maj="plus-tard" aria-label="Plus tard" title="Plus tard">${ic('fermer')}</button>
@@ -90,7 +94,7 @@ export function creerMaj(o) {
     ajuster();
     try {
       const r = await api('POST', '/api/connexions/maj/installer');
-      if (!r.change) { fermer(); return note('Dérush est déjà à jour.'); }
+      if (!(r.redemarrer ?? r.change)) { fermer(); return note('Dérush est déjà à jour.'); }
       b.innerHTML = `${ic('coche')}Installée`;
       carte.querySelector('.maj-dit').textContent = 'Dérush redémarre…';
       o.surRedemarrage();
@@ -109,7 +113,11 @@ export function creerMaj(o) {
     const quoi = b.dataset.maj;
     if (quoi === 'deplier') { depliee = !depliee; ajuster(); }
     else if (quoi === 'plus-tard') { passee = true; fermer(); api('POST', '/api/maj/plus-tard').catch(() => {}); }
-    else if (quoi === 'vu') { etat = {...etat, arrivee: null}; fermer(); api('POST', '/api/maj/vu').then((r) => { etat = r; montrer(); }).catch(() => {}); }
+    else if (quoi === 'vu') {
+      etat = {...etat, arrivee: null};
+      fermer();
+      avisVu.then((r) => r ?? api('POST', '/api/maj/vu')).then(regarder).catch(montrer);
+    }
     else if (quoi === 'tout') o.lien(`${etat.depot}/blob/main/docs/NOUVEAUTES.md`);
     else if (quoi === 'comment') o.lien(`${etat.depot}#mettre-à-jour`);
     else if (quoi === 'installer') installer(b);

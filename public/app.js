@@ -111,7 +111,7 @@ function voileMaj() {
   ui.majRelance = true;
   const v = document.createElement('div');
   v.id = 'voile-arret';
-  v.innerHTML = '<div class="carte-arret" role="alert"><h2>Dérush se met à jour</h2><p>Il se rouvre tout seul dans un instant. Ton travail est enregistré.</p><i class="maj-tourne"></i></div>';
+  v.innerHTML = '<div class="carte-arret" role="alert"><h2>Dérush redémarre</h2><p>Il se rouvre tout seul dans un instant. Ton travail est enregistré.</p><i class="maj-tourne"></i></div>';
   document.body.append(v);
   for (const el of $$('video, audio')) el.pause();
   const debut = Date.now();
@@ -7534,6 +7534,28 @@ const etatCarte = (ok, attente = false) => (ok ? 'ok' : attente ? 'attente' : 'm
 const carteCx = ({etat, lg, titre, sous, actions = '', plus = '', bas = ''}) => `<div class="cx-carte ${etat}${bas ? ' a-bas' : ''}">${lg}<div class="cx-txt"><b>${titre}<i class="cx-point"></i></b><small>${sous}</small>${plus}</div><div class="cx-act">${actions}</div>${bas ? `<div class="cx-bas">${bas}</div>` : ''}</div>`;
 const enCours = (a) => a?.etat === 'en_cours';
 const erreurAction = (a) => (a?.etat === 'erreur' ? `<small class="attention">${esc(a.message)}</small>` : '');
+/** La version ouverte, celle déjà installée et celle proposée par le dépôt. */
+function carteVersion(d) {
+  const maj = d.maj ?? {};
+  let action = 'verifier';
+  let bouton = 'Vérifier';
+  let sous = 'Dérush te prévient quand une nouvelle version sort.';
+  if (maj.version_a_ouvrir && !maj.disponible) {
+    action = 'redemarrer';
+    bouton = 'Redémarrer';
+    sous = `Dérush ${maj.version_a_ouvrir} est installé. Redémarre pour l’utiliser.`;
+  } else if (maj.possible === false) {
+    sous = `${maj.version_distante && maj.version_distante !== d.version ? `La version ${maj.version_distante} est sortie. ` : ''}${maj.message}`;
+  } else if (maj.en_retard) {
+    action = 'installer';
+    bouton = 'Mettre à jour';
+    sous = `Nouvelle version${maj.version_distante ? ` ${maj.version_distante}` : ''} : ${maj.nouveautes?.[0]?.titre ?? (maj.notes?.slice(0, 2).join(' · ') || `${maj.en_retard} changement(s)`)}.`;
+  } else if (maj.le) {
+    sous = `Dérush est à jour. ${maj.prevenir === false ? 'Il ne te prévient plus des nouvelles versions.' : 'Il te prévient quand une nouvelle version sort.'}`;
+  }
+  const actions = `<button class="btn ${action === 'verifier' ? '' : 'principal '}petit" data-cx="maj/${action}">${bouton}</button><label class="interrupteur" title="Me prévenir quand une nouvelle version sort"><input type="checkbox" data-cx-bascule="maj/prevenir"${maj.prevenir === false ? '' : ' checked'}><i></i></label>`;
+  return carteCx({etat: etatCarte(maj.possible !== false && !maj.en_retard, enCours(maj.action)), lg: logo('maj', 42), titre: `Version ${esc(d.version)}`, sous: esc(sous), actions});
+}
 /** Une IA : installée et connectée ? Sinon, un bouton pour l'une ou l'autre étape. */
 function carteIA(d, m) {
   const x = d[m] ?? {};
@@ -7711,7 +7733,6 @@ async function feuilleConnexions() {
     const el = d.elevenlabs ?? {};
     const dr = d.drive ?? {};
     const bl = d.blender ?? {};
-    const maj = d.maj ?? {};
     const reseaux = `<div class="cx-reseaux">${['tiktok', 'youtube', 'instagram', 'linkedin'].map((k) => logo(k, 22)).join('')}</div>`;
     f.innerHTML = `<div class="cx-tete"><div><h3>Connexions</h3><p class="sous-titre">Tout ce dont Dérush a besoin, branché ici en un clic. Rien n’est partagé sans toi.</p></div><span class="marque-iabai"><span>Dérush</span><small>par</small><img src="/marque/iabai.png" alt="IABAI"></span></div>
     <section class="cx-section"><h4>${ic('etincelle', 'plein')}Ton IA, celle qui monte</h4><div class="cx-grille trois">${carteIA(d, 'claude')}${carteIA(d, 'codex')}${carteIA(d, 'gemini')}</div>
@@ -7739,7 +7760,7 @@ async function feuilleConnexions() {
       ${carteCx({etat: etatCarte(bl.ok, enCours(d.blender_action)), lg: logo('blender', 42), titre: 'Blender', sous: esc(bl.ok ? `${bl.nom} : l’IA s’en sert pour la 3D réaliste.` : 'Facultatif : sans lui, l’IA fait la 3D dans la page (Three.js).'), actions: bl.ok ? `<span class="etiq ok">${ic('coche')}Prêt</span>` : enCours(d.blender_action) ? `<span class="etiq">${anneau(0.5)}Installation…</span>` : '<button class="btn petit" data-cx="blender/installer">Installer</button>', plus: erreurAction(d.blender_action)})}</div></section>
     <section class="cx-section"><h4>${ic('outil')}Dérush</h4><div class="cx-grille deux">
       ${carteCx({etat: etatCarte(d.competences?.remotion, enCours(d.competences?.action)), lg: logo('competences', 42), titre: `${d.competences?.nombre ?? 0} compétences`, sous: esc(`Montage, FFmpeg, étalonnage, sous-titres, son, motion design, TikTok, Reels, Shorts, publication${d.competences?.remotion ? ', Remotion' : ''}${d.competences?.ajoutees ? `, et ${d.competences.ajoutees} ajoutée${d.competences.ajoutees > 1 ? 's' : ''} par toi` : ''} : l’IA les lit avant de travailler.`), actions: `${d.competences?.remotion ? '' : enCours(d.competences?.action) ? `<span class="etiq">${anneau(0.5)}Téléchargement…</span>` : '<button class="btn petit" data-cx="competences/remotion" title="Les compétences Remotion se téléchargent depuis leur dépôt officiel">Ajouter Remotion</button>'}<button class="btn ${d.competences?.remotion ? 'bleu ' : ''}petit" data-competences title="Une compétence trouvée sur GitHub ou dans l’annuaire skills.sh">${d.competences?.ajoutees ? 'Gérer' : 'Ajouter une compétence'}</button>`, plus: erreurAction(d.competences?.action)})}
-      ${carteCx({etat: etatCarte(maj.possible !== false && !maj.en_retard, enCours(maj.action)), lg: logo('maj', 42), titre: `Version ${esc(d.version)}`, sous: esc(maj.possible === false ? `${maj.version_distante && maj.version_distante !== d.version ? `La version ${maj.version_distante} est sortie. ` : ''}${maj.message}` : maj.en_retard ? `Nouvelle version${maj.version_distante ? ` ${maj.version_distante}` : ''} : ${maj.nouveautes?.[0]?.titre ?? (maj.notes?.slice(0, 2).join(' · ') || `${maj.en_retard} changement(s)`)}.` : maj.le ? `Dérush est à jour. ${maj.prevenir === false ? 'Il ne te prévient plus des nouvelles versions.' : 'Il te prévient quand une nouvelle version sort.'}` : 'Dérush te prévient quand une nouvelle version sort.'), actions: `${maj.en_retard ? '<button class="btn principal petit" data-cx="maj/installer">Mettre à jour</button>' : '<button class="btn petit" data-cx="maj/verifier">Vérifier</button>'}<label class="interrupteur" title="Me prévenir quand une nouvelle version sort"><input type="checkbox" data-cx-bascule="maj/prevenir"${maj.prevenir === false ? '' : ' checked'}><i></i></label>`})}</div></section>
+      ${carteVersion(d)}</div></section>
     <div class="pied"><span class="dim" style="font-size:12px">${esc(d.systeme ?? '')} · Dérush ${esc(d.version ?? '')} · bêta test</span><span class="espace"></span><button class="btn principal" data-fermer>OK</button></div>`;
   };
   // force : rien (l'état gardé par le serveur), ou les noms de ce qu'il faut revérifier (« claude », « blender,earshot ») ;
@@ -7988,10 +8009,12 @@ async function feuilleConnexions() {
     if (action === 'ia/choisir') { if (b.dataset.moteur) corps.moteur = b.dataset.moteur; if (b.dataset.qualite) corps.qualite = b.dataset.qualite; if (b.dataset.modele !== undefined) { corps.modele = b.dataset.modele || null; corps.moteur_modele = b.dataset.moteurModele ?? 'claude'; } if (b.dataset.vitesse !== undefined) corps.vitesse = b.dataset.vitesse || null; }
     b.disabled = true;
     try {
-      await api('POST', `/api/connexions/${action}`, corps);
+      const resultat = await api('POST', `/api/connexions/${action}`, corps);
       if (/^(claude|codex|gemini)\/connecter$/.test(action)) ui.cxSuivre = {quoi: action.split('/')[0], debut: Date.now(), vu: Date.now(), jusqua: Date.now() + 15 * 60000};
-      if (/\/(installer|connecter|brancher)$/.test(action)) { note(action === 'gemini/connecter' ? 'Une fenêtre de terminal s’ouvre : connecte-toi avec ton compte Google, puis reviens ici.' : /connecter|brancher/.test(action) ? 'Une page s’ouvre dans ton navigateur : connecte-toi, puis reviens ici.' : 'Installation lancée : ça prend une à deux minutes.'); }
-      if (action === 'maj/installer') { note('Mise à jour installée : Dérush redémarre…', false, true); voileMaj(); return; }
+      if (action === 'maj/installer' || action === 'maj/redemarrer') {
+        if (resultat.redemarrer ?? resultat.change) { voileMaj(); return; }
+        note('Dérush est déjà à jour.');
+      } else if (/\/(installer|connecter|brancher)$/.test(action)) { note(action === 'gemini/connecter' ? 'Une fenêtre de terminal s’ouvre : connecte-toi avec ton compte Google, puis reviens ici.' : /connecter|brancher/.test(action) ? 'Une page s’ouvre dans ton navigateur : connecte-toi, puis reviens ici.' : 'Installation lancée : ça prend une à deux minutes.'); }
       if (action === 'earshot/installer') note('Earshot s’installe : 2,5 Go, compte une dizaine de minutes. Tu peux continuer à travailler.');
       if (/^(rife|realesrgan)\/installer$/.test(action)) note('Téléchargement depuis la page officielle, puis un essai sur ta carte graphique : quelques secondes.');
     } catch (err) { note(err.message, true); }
