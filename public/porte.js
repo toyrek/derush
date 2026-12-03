@@ -3,6 +3,7 @@
 // main. Pendant qu'elle travaille, un curseur à son nom glisse sur la timeline et dit ce qu'elle fait.
 import {FORMATS, CADENCES, GENRES_BLOC, sequence, segmentA, surGrille, borner, arrondi, nouvelId, couleurPropre, couleurAuto, dureeLisible, REGLAGES_COULEUR, vitesseDe, sourceDe, fonduPropre, VITESSE_MIN, VITESSE_MAX, nomVitesse, transitionPropre, transitionsDuMontage, AMBIANCES} from '/commun.js';
 import {CATALOGUE, LOOKS, POLICES, STYLES_SOUS_TITRES, styleComplet, reglagesDe, resumeEffet} from '/moteur.js';
+import {jpegMiniature} from './miniatures.js';
 
 const t3 = (x) => arrondi(Number(x) || 0, 3);
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -142,6 +143,10 @@ export function creerPorte(c) {
   const sonNeuf = (actif) => ({actif, gain_db: 0, version: 'original', avant_s: 0, apres_s: 0});
 
   const GESTES = {
+    async dessiner_miniature({cible, lot, recette, sources}) {
+      const urls = Object.fromEntries(sources.map((image) => [image, '/miniature?' + new URLSearchParams({...cible, image, lot, j: c.jeton})]));
+      return {jpeg: await jpegMiniature(recette, urls)};
+    },
     // pas un outil : le serveur le demande avant de lire le montage enregistré (jouer() enregistre après chaque geste)
     enregistrer() { P(); return {texte: 'Enregistré.'}; },
     // 12.2 : le montage à distance. La fenêtre change de projet comme la personne le ferait (elle enregistre d'abord le

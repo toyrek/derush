@@ -9272,6 +9272,7 @@ const DR = creerDrive({
 // monte ici, geste par geste. Chaque geste passe par modifier() (un ⌘Z l'annule) et le projet est enregistré avant que
 // l'IA ait sa réponse : ce qu'elle lit ensuite (une image du montage, la vidéo finale) est à jour.
 const PORTE = creerPorte({
+  jeton: JETON,
   rafraichirMedias,
   P: () => (ui.ecran === 'montage' && P ? P : null),
   media,

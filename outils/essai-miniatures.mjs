@@ -58,6 +58,8 @@ try {
   const {ajouterSequence} = await import('../lib/sequences.mjs');
   const {etatMiniatures, proposerMiniatures, reglerImport, imageMiniature, choisirMiniature} = await import('../lib/miniatures.mjs');
   const {fichierChoisi} = await import('../lib/couverture.mjs');
+  const {creerPorte, outilsServeur} = await import('../lib/porte-ia.mjs');
+  const {navigateurToile} = await import('../lib/toile.mjs');
   const {souhaitMiniature} = await import('../public/miniatures.js');
   verifier('la conversation reconnaît une demande de miniature seule et garde les demandes de montage complètes',
     souhaitMiniature('Fais-moi la miniature de ma vidéo') === '' && souhaitMiniature('Miniature : Le marché !') === 'Le marché !'
@@ -137,6 +139,36 @@ try {
     journal('appels').length === nb + 1 && journal('appels').at(-1).brief.direction === 'Encre de thé'
     && journal('appels').at(-1).brief.images.F1.nom === 'logo.png' && automatique.choisie.lot === lot && journal('dessins').length === nbDessins);
   reglerImport(P, cible, options({actif: false}));
+  const ctx = {P}, porte = creerPorte(ctx, {serveur: outilsServeur(ctx)});
+  const outil = (nom, a) => porte.appelerOutil(nom, a, {nom: 'Un agent'});
+  const donnees = (r) => JSON.parse(r.content.at(-1).text.split('\n').at(-1));
+  const initial = donnees(await outil('etat_miniatures', {})), identite = {sequence: initial.sequence, contexte: initial.contexte};
+  verifier('MCP : l’agent reçoit la charte du client, le logo et les identifiants de la vidéo', initial.direction === 'Encre de thé' && initial.marque.logo && initial.sequence === cible.sequence && initial.choisie.lot === lot);
+  const ecrit = {photos: [{media: me.id, temps: .6}], propositions: ['Thé à Kyoto', 'Le marché'].map((nom) => ({nom, fond: '#183e32', calques: [
+    {type: 'image', source: 'F1', x: 45, y: 0, l: 55, h: 100}, {type: 'texte', texte: nom, x: 4, y: 12, l: 38, h: 76}]}))};
+  const nbAppels = journal('appels').length;
+  const direct = donnees(await outil('composer_miniatures', {...identite, ...ecrit, format: 'carre'}));
+  const toutes = await fini();
+  verifier('MCP : un agent écrit ses propres calques sans appeler une autre IA, à l’instant demandé', toutes.propositions.lot === direct.demande && toutes.propositions.assets.F1.t === .6
+    && toutes.propositions.format === 'carre' && journal('appels').length === nbAppels && toutes.choisie.lot === lot);
+  const prise = {...identite, lot: direct.demande, numero: 2, textes: ['Kyoto au réveil']};
+  if (navigateurToile()) {
+    const apercu = await outil('voir_miniature', prise);
+    verifier('MCP : la proposition sans fenêtre revient en vrai JPEG au client', !apercu.isError && apercu.content[0].mimeType === 'image/jpeg' && Buffer.from(apercu.content[0].data, 'base64').readUInt16BE() === 0xffd8);
+    const selection = await outil('choisir_miniature', prise), imageGardee = await outil('voir_miniature', identite);
+    verifier('MCP : le titre corrigé et le JPEG vu par l’agent correspondent au choix de l’atelier', !selection.isError && etat().choisie.textes[0] === prise.textes[0] && imageGardee.content[0].data === apercu.content[0].data);
+  }
+  verifier('MCP : un ancien lot ou le contexte d’une autre cible ne peut remplacer la couverture', (await outil('choisir_miniature', {...prise, lot})).isError
+    && (await outil('composer_miniatures', {...identite, contexte: 'déplacé', ...ecrit})).isError);
+  const invalideAgent = donnees(await outil('composer_miniatures', {...identite, ...ecrit, photos: [{media: 'M9999'}]}));
+  const refusMedia = await fini();
+  verifier('MCP : un rush absent rend une erreur et conserve les dernières propositions', !!invalideAgent.demande && /média visuel/.test(refusMedia.erreur) && refusMedia.propositions.lot === direct.demande);
+  const rep = donnees(await outil('proposer_miniatures', {...identite, ia: 'chatgpt', references: [P.d.medias.find((m) => m.nom === 'logo.png').id]}));
+  const confie = await fini();
+  verifier('MCP : une demande confiée au moteur choisi utilise sa référence de style', confie.propositions.lot === rep.demande && journal('appels').at(-1).moteur === 'codex' && journal('appels').at(-1).fichiers.includes('reference-1.jpg'));
+  await outil('regler_miniatures_apres_import', {...identite, actif: true, format: 'portrait'});
+  verifier('MCP : le réglage pour les prochains imports est celui de l’atelier', etat().automatique && etat().format_automatique === 'portrait');
+  await outil('regler_miniatures_apres_import', {...identite, actif: false});
   P.d.espace = 'neutre'; P.sauver();
   verifier('Personne ne récupère ni la miniature, ni les propositions, ni la charte du client', !etat().choisie && !etat().direction && !etat().propositions && !etat().memorisable);
   console.log('\n' + n + ' essais réussis sur ' + n);

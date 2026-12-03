@@ -25,6 +25,14 @@ function chargerImage(url) {
     image.src = url;
   });
 }
+/** L'agent reçoit le même dessin que l'aperçu de l'atelier. */
+export async function jpegMiniature({composition, dimensions}, adresses) {
+  const images = {};
+  await Promise.all([chargerPolices(), ...Object.entries(adresses).map(async ([id, url]) => { images[id] = await chargerImage(url); })]);
+  const toile = document.createElement('canvas');
+  dessinerMiniature(toile, composition, images, dimensions);
+  return toile.toDataURL('image/jpeg', .92);
+}
 function tracerPhoto(ctx, im, x, y, l, h, c) {
   const w = im.naturalWidth, v = im.naturalHeight;
   if (c.source === 'logo') {
@@ -39,7 +47,7 @@ function tracerPhoto(ctx, im, x, y, l, h, c) {
 }
 function tracerTexte(ctx, c, x, y, l, h, petitCote) {
   if (!c.texte.trim()) return;
-  const poids = c.graisse ?? POLICES[c.police]?.at(-1)?.[0] ?? 700;
+  const poids = c.graisse ?? (Object.hasOwn(POLICES, c.police) ? POLICES[c.police].at(-1)[0] : 700);
   let taille = Math.round(petitCote * c.taille / 100), lignes;
   for (; taille >= 1; taille--) {
     ctx.font = `${poids} ${taille}px "${c.police}", sans-serif`;

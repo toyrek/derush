@@ -283,6 +283,12 @@ Tu peux activer les propositions après chaque nouvel import pour la vidéo ouve
 
 Relis les propositions, ouvre **Modifier le texte** si besoin, puis clique sur **Choisir cette miniature**. **Voir le JPEG** montre le fichier. Si tu prépares la miniature avant la vidéo, elle accompagne les prochains exports complets de cette séquence. Sur une vidéo déjà créée, elle est enregistrée à côté du MP4 sous le nom `<vidéo>-couverture.jpg`.
 
+#### Depuis une IA reliée par MCP
+
+Tu peux dire à ton agent « Regarde les rushes du marché, compose deux miniatures avec ma charte et montre-les-moi ». L’agent lit `etat_miniatures` pour retrouver le contexte de la séquence ou du MP4. Il regarde tes rushes avec `regarder_media`, puis envoie ses photos et ses calques avec `composer_miniatures`. Il peut aussi demander les propositions à l’assistant de Dérush avec `proposer_miniatures`.
+
+Une fois la demande terminée, `voir_miniature` renvoie un JPEG dans la conversation. Tu peux demander « Garde la deuxième avec le titre Le marché de Kyoto ». L’agent transmet le lot, le numéro et les titres à `choisir_miniature`. Pour retrouver la couverture enregistrée, il rappelle `voir_miniature` sans numéro. `regler_miniatures_apres_import` permet d’activer ou de désactiver les suggestions pour les imports suivants.
+
 ## Créer la vidéo sans IA
 
 « Autres façons de finir » → « Créer la vidéo sans IA » fabrique le MP4 final sur ton Mac : le montage, les effets, les titres, les sous-titres et les bruitages.

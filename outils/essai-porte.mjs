@@ -888,6 +888,21 @@ console.log('Encoded 1/1');
     essai('lister_medias dit ce qu’on voit dans chaque média (en français)', json(lmv.find((m) => m.id === 'M2').montre) === json(['plage', 'nuit']), lmv.find((m) => m.id === 'M2'));
     const rm = await ia.outil('regarder_media', {media: 'M2', images: 4});
     essai('regarder_media : une planche JPEG de 4 images, et leurs temps dans le texte', !rm.isError && rm.content[0].type === 'image' && rm.content[0].mimeType === 'image/jpeg' && Buffer.from(rm.content[0].data, 'base64').subarray(0, 2).toString('hex') === 'ffd8' && /4 images/.test(rm.content[1].text), rm.content.at(-1));
+    const mini = donneesDe(await ia.outil('etat_miniatures'));
+    const cibleMini = {sequence: mini.sequence, contexte: mini.contexte};
+    const calques = [{type: 'image', source: 'F1', x: 0, y: 0, l: 100, h: 100}, {type: 'texte', texte: 'En cuisine', x: 1, y: 30, l: 60, h: 30}];
+    const demandeMini = donneesDe(await ia.outil('composer_miniatures', {...cibleMini, photos: [{media: 'M1', temps: .5}],
+      propositions: [{nom: 'La cuisine', calques}, {nom: 'Au restaurant', calques: calques.slice(0,1)}]}));
+    const limiteMini = Date.now() + 20000;
+    let suiteMini;
+    do { await dormir(120); suiteMini = donneesDe(await ia.outil('etat_miniatures', cibleMini)); } while (suiteMini.en_cours && Date.now() < limiteMini);
+    essai('le vrai pont MCP retrouve les deux miniatures écrites par l’agent', suiteMini.lot === demandeMini.demande && suiteMini.propositions.length === 2, suiteMini.erreur);
+    const variante = {...cibleMini, lot: suiteMini.lot, numero: 1, textes: ['Kyoto à table']};
+    const apercu = await ia.outil('voir_miniature', variante), selection = await ia.outil('choisir_miniature', variante);
+    const gardee = await ia.outil('voir_miniature', cibleMini);
+    essai('MCP : la fenêtre dessine le JPEG, le pont le transmet et le choix garde exactement cet aperçu',
+      !apercu.isError && !selection.isError && apercu.content[0].mimeType === 'image/jpeg' && gardee.content[0].data === apercu.content[0].data
+      && donneesDe(selection).textes[0] === 'Kyoto à table', apercu.isError ? apercu.content[0].text : selection.content.at(-1).text);
     const vi = await ia.outil('voir_image', {temps: 1.2});
     essai('voir_image : l’image du montage à 1,2 s (le plan, et le logo en incrustation)', !vi.isError && vi.content[0].type === 'image' && /incrustation/.test(vi.content[1].text), vi.content.at(-1));
     const nt = await ia.outil('noter_media', {media: 'M2', notes: '0-5 s mire de couleurs, fixe, aucun mouvement.'});

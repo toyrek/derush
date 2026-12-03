@@ -1,5 +1,10 @@
 # Dérush — ce qui est nouveau, version après version
 
+**12.5 — Les miniatures de tes vidéos.** Ton IA compose des miniatures avec les vraies images de tes rushes.
+
+- Dans **Outils → Créer une miniature**, demande deux ou trois compositions ou apporte ta charte et tes exemples. Tu peux modifier les titres et garder un JPEG pour chaque vidéo. Sur demande, ChatGPT peut illustrer le décor, qui passe par un contrôle visuel.
+- Un agent relié à Dérush par MCP peut composer lui-même les calques, demander des propositions, te montrer le JPEG dans la conversation et enregistrer ton choix. Les propositions après import s’activent pour la séquence de ton choix.
+
 **12.4 — Plus de place pour la conversation.** Tu peux relire une consigne pendant que ton IA monte.
 
 - Les nouveaux gestes de l’IA te laissent à l’endroit où tu lis. **Dernière activité** ramène au direct. La timeline reste visible dans la vue **Suivi**.
