@@ -13,6 +13,7 @@ import {
   niveauFondu,
 } from '/moteur.js';
 import {creerPublication} from '/publication.js';
+import {creerAtelierMiniatures, souhaitMiniature} from '/miniatures.js';
 import {creerTutoriel} from '/tuto.js';
 import {creerCreateur} from '/createur.js';
 import {creerEnregistreur, creerVoixOff, questionsALaFin, reponsePreparee} from '/enregistrer.js';
@@ -4964,6 +4965,7 @@ $('#b-zones').addEventListener('click', () => { ui.zones = !ui.zones; majZones()
 $('#b-reglages').addEventListener('click', feuilleReglages);
 $('#b-connexions').addEventListener('click', () => feuilleConnexions());
 $('#b-retours').addEventListener('click', feuilleRetours);
+$('#b-miniature').addEventListener('click', () => miniatures());
 $('#b-aide').addEventListener('click', feuilleAide);
 const outilsEditeur = $('#outils-editeur');
 function fermerOutilsEditeur(rendreFocus = false) {
@@ -5827,7 +5829,7 @@ function afficherRendu(t, {retour = null} = {}) {
       ${(r.avertissements ?? []).map((a) => `<div class="verif petit attention">${ic('attention')}<div class="espace">${esc(a)}</div></div>`).join('')}
       ${r.copies?.length ? `<div class="verif petit info">${ic('dupliquer')}<div class="espace">Une copie par réseau : ${esc(r.copies.map((c) => NOMS_COPIES[c.reseau] ?? c.reseau).join(', '))}<small>Dans « vidéos / par réseau ».</small></div></div>` : ''}</div></div>
     <div class="apres-rendu"><div><b>Et maintenant ?</b><small>Avant de la publier, fais-la analyser : ton IA te dit ce qui retient les gens et ce qui les fait partir. Puis partage-la avec les bonnes légendes et les bons hashtags.</small></div>
-      <button class="btn" data-analyser>${ic('eclair')}Analyser</button><button class="btn claude" data-partager>${ic('publier')}<span>Partager</span></button></div>
+      <button class="btn" data-miniature>${ic('image')}Miniature</button><button class="btn" data-analyser>${ic('eclair')}Analyser</button><button class="btn claude" data-partager>${ic('publier')}<span>Partager</span></button></div>
     <div class="pied">${retour ? `<button class="btn" data-retour>${ic('retour')}Toutes les vidéos</button>` : ''}<button class="btn" data-finder>${ic('finder')}Afficher dans le dossier</button><span class="espace"></span><button class="btn" data-ia>${ic('etincelle', 'plein')}Aller plus loin avec l’IA</button><button class="btn principal" data-fermer>OK</button></div>`, true);
   const vid = f.querySelector('video');
   if (retour) f.querySelector('[data-retour]').onclick = () => { vid.pause(); retour(); };
@@ -5836,6 +5838,7 @@ function afficherRendu(t, {retour = null} = {}) {
   f.querySelector('[data-finder]').onclick = () => api('POST', '/api/ouvrir', {chemin: r.video}).catch((e) => note(e.message, true));
   f.querySelector('[data-ia]').onclick = () => { fermerFeuille(); montrerClaude(true); };
   f.querySelector('[data-analyser]').onclick = () => { vid.pause(); fermerFeuille(); PUB.ouvrir(r.nom, 'analyse'); };
+  f.querySelector('[data-miniature]').onclick = () => { vid.pause(); miniatures(r.nom); };
   f.querySelector('[data-partager]').onclick = () => { vid.pause(); fermerFeuille(); PUB.ouvrir(r.nom, 'partage'); };
 }
 
@@ -6464,7 +6467,7 @@ function carteVideo(v, k) {
     <button data-cl="finder" data-nom="${esc(x.nom)}" role="menuitem">${ic('dossier')}<span>Afficher dans le dossier</span></button></div>` : '';
   return `<div class="cl-video-bloc"><div class="cl-video${active ? ' active' : ''}${seule ? ' seule' : ''}" data-version="${v.n}" data-video="${k}" title="${esc(detail)}">${vignetteVideo(x, seule ? 64 : 76)}<div class="txt"><b>${esc(titre)}</b><small>${esc(infos)}</small><small class="${soucis ? 'attention' : 'ok'}">${soucis ? `${soucis} point${soucis > 1 ? 's' : ''} à voir` : 'Contrôles OK'}</small></div>
     <div class="act"><button class="icone-btn" data-cl="menu-video" data-nom="${esc(x.nom)}" title="Plus">${ic('points')}</button>${menu}</div></div>
-    <div class="cl-avant-pub"><button class="btn petit" data-cl="analyser" data-nom="${esc(x.nom)}" title="Avant de publier : ton IA note l’accroche, le rythme, le son… et te dit quoi améliorer">${ic('eclair')}<span>Analyser</span></button><button class="btn petit publier" data-cl="partager" data-nom="${esc(x.nom)}" title="Légendes, hashtags, bon moment et publication sur TikTok, Instagram, YouTube, LinkedIn">${ic('publier')}<span>Partager</span></button></div>
+    <div class="cl-avant-pub"><button class="btn petit" data-cl="miniature" data-nom="${esc(x.nom)}" title="Composer la miniature de cette vidéo">${ic('image')}<span>Miniature</span></button><button class="btn petit" data-cl="analyser" data-nom="${esc(x.nom)}" title="Avant de publier : ton IA note l’accroche, le rythme, le son… et te dit quoi améliorer">${ic('eclair')}<span>Analyser</span></button><button class="btn petit publier" data-cl="partager" data-nom="${esc(x.nom)}" title="Légendes, hashtags, bon moment et publication sur TikTok, Instagram, YouTube, LinkedIn">${ic('publier')}<span>Partager</span></button></div>
     ${SQ.boutonVideoIA(v, x, k)}
     ${v.hollywood ? avisGeminiHtml(x, v, k) : ''}
     ${avisHtml(x)}
@@ -6815,6 +6818,7 @@ const menuIA = (c, suite) => `<div class="ia-menu" role="menu">
   ${elementMenu('connexions', 'prise', 'Connexions')}
   ${elementMenu('profil', 'profil', 'Mon profil de créateur')}
   ${elementMenu('brief', 'texte', 'Brief et format')}
+  ${elementMenu('miniature', 'image', 'Créer une miniature')}
   ${elementMenu('studio', 'onde', 'Créer avec ElevenLabs')}
   ${elementMenu('vo-ouvrir', 'micro', 'Voix off : questions et choix')}
   ${elementMenu('creer', 'rendu', 'Créer la vidéo sans IA')}
@@ -7022,6 +7026,17 @@ async function envoyerDemande() {
   if (!iaPrete()) return feuilleConnexions();
   const reglages = texteReglages();
   if (!texte && !pj.length && !reglages) return $('#cl-texte')?.focus();
+  const miniature = !pj.length && !reglages ? souhaitMiniature(texte) : null;
+  if (miniature !== null) {
+    const video = ui.vue === 'claude' ? c.versions.find((v) => v.n === ui.versionVue)?.videos[ui.videoVue ?? 0]?.nom : null;
+    envoiDemande = true;
+    try {
+      if (await miniatures(video, null, miniature) && ui.brouillon.trim() === texte) {
+        ui.brouillon = ''; const champ = $('#cl-texte'); if (champ) { champ.value = ''; hauteurTexte(champ); }
+      }
+    } finally { envoiDemande = false; majEnvoi(); }
+    return;
+  }
   // « va dans mon Drive, prends les vidéos de mon séjour… » : Dérush propose d'abord de les chercher lui-même (« Depuis mon
   // Drive » : un plan borné, les vraies dates de prise de vue, l'accord avant tout téléchargement), puis renvoie cette
   // demande à l'IA. Sinon elle fouillerait drive/ seule. La personne peut aussi l'envoyer telle quelle.
@@ -7311,6 +7326,7 @@ $('#claude').addEventListener('click', async (e) => {
     if (act === 'profil') return CR.ouvrir();
     if (act === 'publier') return feuillePublier(e.target.closest('[data-nom]').dataset.nom);
     if (act === 'analyser') return PUB.ouvrir(e.target.closest('[data-nom]').dataset.nom, 'analyse');
+    if (act === 'miniature') return miniatures(e.target.closest('[data-nom]')?.dataset.nom);
     if (act === 'partager') return PUB.ouvrir(e.target.closest('[data-nom]').dataset.nom, 'partage');
     if (act === 'lien-pub') { const l = e.target.closest('[data-lien]').dataset.lien; if (/^https:\/\//.test(l)) window.open(l, '_blank', 'noopener'); return; }
     // Dérush apprend de toi : l'avis sur une vidéo livrée, sa série, sa publication suivie, et pour qui l'IA monte
@@ -8751,6 +8767,12 @@ async function rafraichirMedias() {
   const avantFile = SRV.file;
   SRV.file = r.file;
   majBandeOeil(r.oeil ?? null);
+  if (r.miniatures && ui.miniaturesVues !== r.miniatures.lot) {
+    ui.miniaturesVues = r.miniatures.lot;
+    const atelier = document.querySelector('.mn-atelier[data-sequence]');
+    if (atelier?.dataset.sequence === r.miniatures.sequence) atelier.dispatchEvent(new Event('miniatures-pretes'));
+    else note(`${r.miniatures.nombre} miniatures sont prêtes dans Outils → Créer une miniature.`);
+  }
   // le suivi sur téléphone : son bouton s'allume ; une demande partie du téléphone s'affiche ici aussi
   TEL.majBouton(r.telephone);
   if (r.ia && ui.claude && !ui.claude.en_cours) chargerClaude();
@@ -9167,13 +9189,16 @@ const MAJ = creerMaj({
   surRedemarrage: () => voileMaj(),
   lien: (url) => api('POST', '/api/lien', {url}).catch((e) => note(e.message, true)),
 });
+const miniatures = creerAtelierMiniatures({api, note, esc, ic, feuille, fermerFeuille, JETON, moteurIA, nomIA, iaPrete,
+  sequence: () => P.sequence, titre: () => P.sequences?.find((s) => s.id === P.sequence && P.sequences.length > 1)?.nom || P.titre,
+  connexions: () => feuilleConnexions()});
 const PUB = creerPublication({
   api, note, esc, ic, ill, logo, JETON, NATIF, natif, copierTexte, choisirSurOrdinateur,
   feuille: (html, large) => feuille(html, large), fermerFeuille: () => fermerFeuille(), feuilleOuverte: () => feuilleOuverte(),
   prefs: {lire: (k, d) => prefs.lire(k, d), ecrire: (k, v) => prefs.ecrire(k, v)},
   nomIA: () => nomIA(), iaPrete: () => iaPrete(), qualiteIA: () => qualiteIA(), nomQualite: () => (qualiteIA() === 'rapide' ? 'Rapide' : 'Soigné'), claude: () => ui.claude,
   connexions: () => feuilleConnexions(),
-  demanderIA,
+  demanderIA, miniatures,
   lirePressePapiers: () => (NATIF ? demanderNatif('coller') : navigator.clipboard.readText()),
   /** Publie avec les textes relus dans « Partager » (le serveur reprend ceux du plan enregistré). */
   publier: async ({video, reseaux, visibilite}) => {

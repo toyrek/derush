@@ -1313,7 +1313,8 @@ h3.cat-transition .ic, h3.cat-titre .ic, h3.cat-ambiance .ic, h3.cat-son .ic { c
 /* le menu d'une vidéo passe au-dessus des messages suivants ; les cases à cocher gardent leur taille */
 .cl-b:has(.ia-menu), .cl-video-bloc:has(.ia-menu) { position: relative; z-index: 6; }
 /* avant de publier : analyser, puis partager */
-.cl-avant-pub { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+.cl-avant-pub { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.cl-avant-pub > .btn { flex: 1 1 auto; }
 .cl-avant-pub .btn { height: 30px; justify-content: center; }
 .cl-avant-pub .btn .ic { width: 14px; height: 14px; }
 .cl-avant-pub .btn:first-child { background: rgba(255, 150, 60, .13); color: #ffd9a8; border: 1px solid rgba(255, 170, 80, .3); }

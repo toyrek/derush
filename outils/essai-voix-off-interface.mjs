@@ -534,9 +534,13 @@ export async function resolve(specifier, context, next) {
     await touche('Escape', 'Escape', 27);
 
     titre('Avec ElevenLabs (un état dessiné dans la page : aucune clé, aucun appel)');
-    await js(`(() => { const x = structuredClone(window.derush.voixOff.etat()); x.elevenlabs = true; x.choix_possibles.ia = {...x.choix_possibles.ia, ok: true, pourquoi: null}; window.derush.voixOff.poser(x); return true; })()`);
-    essai('ElevenLabs branché : la carte propose aussi « Voix ElevenLabs »',
-      await jusqua("document.querySelector('#claude .vo-carte .vo-puce[data-choix=ia]')") && JSON.stringify(await js("[...document.querySelectorAll('#claude .vo-carte .vo-puce')].map((b) => b.dataset.choix)")) === '["moi","ia","aucune"]');
+    // Lire l’état simulé dans le même tour de la page, avant que la relève du serveur ne le remplace.
+    const voixPossibles = await js(`(() => {
+      const x = structuredClone(window.derush.voixOff.etat()); x.elevenlabs = true;
+      x.choix_possibles.ia = {...x.choix_possibles.ia, ok: true, pourquoi: null}; window.derush.voixOff.poser(x);
+      return [...document.querySelectorAll('#claude .vo-carte .vo-puce')].map((b) => b.dataset.choix);
+    })()`);
+    essai('ElevenLabs branché : la carte propose aussi « Voix ElevenLabs »', JSON.stringify(voixPossibles) === '["moi","ia","aucune"]', voixPossibles);
     await js(`(() => { const x = structuredClone(window.derush.voixOff.etat()); Object.assign(x, {choix: 'ia', elevenlabs: false, micro: {allume: false, pourquoi: null}}); x.choix_possibles.ia.ok = false; window.derush.voixOff.poser(x); return true; })()`);
     essai('« Ton IA l’écrit et la fait dire » choisi, puis ElevenLabs débranché : la carte le dit et renvoie vers Connexions',
       await jusqua("document.querySelector('#claude .vo-carte .vo-attention') && document.querySelector('#claude .vo-carte [data-cl=vo-connexions]')"));
@@ -625,6 +629,65 @@ export async function resolve(specifier, context, next) {
     essai('aucune erreur dans la page', erreursPage.length === 0, erreursPage.slice(0, 5));
     essai('deux appels indépendants au faux Claude, pour les questions et le prompteur, aucune demande de montage envoyée',
       lancements().length === 2 && lancements()[0].cwd !== lancements()[1].cwd && (await appels('/claude\\/(demander|ajouter)/')).length === 0);
+    titre('Composer la miniature depuis les rushes du projet');
+    await cdp('Page.reload', {ignoreCache: true});
+    await jusqua("window.derush?.projet()?.titre === 'Vlog Japon' && document.querySelector('#b-miniature')", 20000);
+    const proposition = (nom, source, fond) => ({nom, fond, calques: [
+      {type: 'image', source, x: 45, y: 0, l: 55, h: 100},
+      {type: 'texte', texte: 'Vendredi à Kyoto', x: 4, y: 10, l: 37, h: 80, couleur: '#ffffff', police: 'Montserrat', taille: 14, graisse: 600, ombre: '#0b2015'}
+    ]});
+    process.env.FAUX_REPONSE = JSON.stringify({propositions: [proposition('Le marché', 'F1', '#183e32'), proposition('Au temple', 'F2', '#1d274f')]});
+    await cdp('Emulation.setDeviceMetricsOverride', {width: 1024, height: 640, deviceScaleFactor: 1, mobile: false});
+    await clic('#outils-editeur summary');
+    await clic('#b-miniature');
+    essai('l’atelier des miniatures s’ouvre avant la création du film, la décoration générée est facultative',
+      await jusqua("document.querySelector('.mn-atelier [data-generer] span')?.textContent.includes('Claude')") && await js("!document.querySelector('[data-decor]').checked"));
+    await js(`(() => { const m = document.querySelector('[data-mode]'); m.value = 'personnelle'; m.onchange(); document.querySelector('[data-direction]').value = 'Vert de thé, titre à gauche.'; document.querySelector('[data-memoriser]').checked = true; })()`);
+    await clic('.mn-atelier [data-generer]');
+    const pr = await jusqua("document.querySelectorAll('.mn-propositions canvas').length === 2", 30000);
+    essai('deux propositions issues du faux Claude sont dessinées en paysage, dans la vraie fenêtre', pr
+      && await js("Array.from(document.querySelectorAll('.mn-propositions canvas')).every(c => c.width === 1280 && c.height === 720)"),
+      await texteDe('.mn-atelier [data-etape]'));
+    if (pr) {
+      const avant = await js("document.querySelector('.mn-propositions canvas').toDataURL('image/jpeg', .92)");
+      await clic('.mn-propositions summary');
+      await taper('.mn-propositions [data-texte]', 'Le thé de Kyoto');
+      const apres = await js("document.querySelector('.mn-propositions canvas').toDataURL('image/jpeg', .92)");
+      await clic('.mn-propositions [data-choisir]');
+      const choisi = await jusqua("document.querySelector('.mn-choisie img')?.naturalWidth === 1280");
+      const {fichierChoisi, reprendreCouverture, choixCouverture} = await lib('couverture.mjs');
+      const seq = {sequence: ctx.P.d.sequence};
+      const photo = fichierChoisi(ctx.P, seq);
+      essai('la retouche change les pixels et le JPEG choisi est exactement celui de l’aperçu',
+        choisi && avant !== apres && fs.readFileSync(photo).equals(Buffer.from(apres.split(',')[1], 'base64')));
+      const nom = 'vendredi-essai.mp4';
+      fs.mkdirSync(path.join(ctx.P.racine, 'vidéos'), {recursive: true});
+      fs.copyFileSync(chemins[0], path.join(ctx.P.racine, 'vidéos', nom));
+      reprendreCouverture(ctx.P, seq, nom);
+      essai('l’export de la séquence reprend le titre corrigé et le JPEG du projet', choixCouverture(ctx.P, {video: nom}).textes[0] === 'Le thé de Kyoto'
+        && fs.readFileSync(fichierChoisi(ctx.P, {video: nom})).equals(fs.readFileSync(photo)));
+      await clic('.mn-atelier [data-fermer]');
+      await js(`window.derush.publication('vendredi-essai.mp4', 'partage')`);
+      await clic('.pub-atelier [data-pa="miniature"]');
+      essai('la miniature se retrouve dans Partage sans avoir demandé de plan, la charte gardée est relue',
+        await jusqua("document.querySelector('.mn-choisie img')?.naturalWidth === 1280 && document.querySelector('[data-direction]')?.value.includes('Vert de thé')"));
+      await js("document.querySelector('[data-format]').value = 'portrait'");
+      await clic('.mn-atelier [data-generer]');
+      essai('sur le film exporté les propositions en portrait laissent en place le JPEG déjà choisi',
+        await jusqua("document.querySelector('.mn-propositions canvas')?.height === 1280", 30000) && fs.readFileSync(fichierChoisi(ctx.P, {video: nom})).equals(fs.readFileSync(photo)));
+      await clic('.mn-propositions article:nth-child(2) [data-choisir]');
+      essai('choisir la variante verticale depuis Partage ne change que la couverture de ce fichier',
+        await jusqua("document.querySelector('.mn-choisie img')?.naturalWidth === 720") && choixCouverture(ctx.P, {video: nom}).indice === 1 && choixCouverture(ctx.P, seq).indice === 0);
+      await clic('.mn-atelier [data-fermer]');
+      await clic('.pub-atelier [data-pa="fermer"]');
+      if (await js("document.querySelector('#claude').classList.contains('cache')")) await clic('#b-claude');
+      await taper('#cl-texte', 'Miniature : le marché de Kyoto');
+      await clic('#cl-envoyer');
+      essai('une demande de miniature dans la conversation lance l’atelier avec les mots du monteur',
+        await jusqua("document.querySelector('.mn-atelier [data-souhait]')?.value === 'le marché de Kyoto'")
+        && await jusqua("document.querySelectorAll('.mn-propositions canvas').length === 2 && !document.querySelector('[data-generer]').disabled", 30000));
+      await clic('.mn-atelier [data-fermer]');
+    }
     try { await cdp('Browser.close'); } catch { /* déjà fermé */ }
     sock.close();
     await Promise.race([ctx.file.vide(), dormir(20000)]);

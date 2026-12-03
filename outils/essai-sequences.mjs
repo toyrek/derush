@@ -45,6 +45,8 @@ const {Projet} = await import('../lib/projet.mjs');
 const S = await import('../lib/sequences.mjs');
 const {exporterPack} = await import('../lib/pack.mjs');
 const {dossierMoteurRendu} = await import('../lib/rendu.mjs');
+const {copierDossier} = await import('../lib/plateforme.mjs');
+const {poserCouverture, fichierCouverture} = await import('../lib/couverture.mjs');
 const M = await import('../lib/medias.mjs');
 const {FFMPEG, FileDAttente} = await import('../lib/outils.mjs');
 const {tableIA, etatDemande} = await import('../lib/claude.mjs');
@@ -269,6 +271,9 @@ console.log('Encoded 1/1');
   delete process.env.FAUX_PLACE;
   const file = new FileDAttente();
   const ouverteAvant = json({s: PJ.d.sequence, m: PJ.d.montage});
+  const miniature = path.join(T, 'vendredi.jpg');
+  execFileSync(FFMPEG, ['-v', 'error', '-i', M1.chemin, '-frames:v', '1', miniature]);
+  poserCouverture(PJ, {sequence: PJ.d.sequences[0].id}, miniature, {source: 'miniature', nom_image: 'Vendredi à Tokyo'});
   const {taches} = S.rendreSequences(PJ, file, {});
   // la vidéo 1 change juste après le clic : sa vidéo est celle du moment du clic
   S.activerSequence(PJ, PJ.d.sequences[0].id);
@@ -280,6 +285,8 @@ console.log('Encoded 1/1');
   essai('deux tâches, une par vidéo qui a des plans, toutes finies', taches.length === 2 && finies.length === 2 && !erreurs.length, json(erreurs));
   const res = taches.map((x) => finies.find((t) => t.id === x.tache)?.resultat);
   const journal = fs.readFileSync(JOURNAL, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  essai('pendant un rendu groupé, la miniature suit uniquement sa propre séquence', res[0] && res[1]
+    && fs.readFileSync(fichierCouverture(PJ, res[0].nom)).equals(fs.readFileSync(miniature)) && !fs.existsSync(fichierCouverture(PJ, res[1].nom)));
   essai('chaque vidéo est rendue à son format : 1080 × 1920 puis 1920 × 1080', res[0]?.largeur === 1080 && res[0]?.hauteur === 1920 && res[1]?.largeur === 1920 && res[1]?.hauteur === 1080, json(res.map((r) => [r?.largeur, r?.hauteur])));
   essai('la vidéo 1 est celle du moment du clic (deux plans, 3 s)', journal[0]?.plans.join() === 'P1,P2' && Math.abs(journal[0].duree - 3) < 0.05 && journal[0].video === 'Vendredi à Tokyo', json(journal[0]));
   essai('les vidéos portent le nom de leur vidéo, dans « vidéos »', /^japon-vendredi-a-tokyo-\d{8}-\d{6}\.mp4$/.test(res[0]?.nom ?? '') && /^japon-teaser-/.test(res[1]?.nom ?? '') && res.every((r) => r && fs.existsSync(r.video)), json(res.map((r) => r?.nom)));
@@ -396,7 +403,7 @@ console.log('— « Mettre les N vidéos dans ma timeline » dans un projet neuf
   // arrivent à côté ; un projet dont la vidéo ouverte a déjà des plans garde la sienne
   const source = path.join(BIBLIO, 'TikToks');
   const copie = (dossier) => {
-    for (const d of ['claude', 'vidéos', 'exports']) fs.cpSync(path.join(source, d), path.join(dossier, d), {recursive: true});
+    for (const d of ['claude', 'vidéos', 'exports']) copierDossier(path.join(source, d), path.join(dossier, d));
     const P = new Projet(dossier);
     P.d.medias.push(structuredClone(M1), structuredClone(M2));
     P.d.compteurs.M = 2;

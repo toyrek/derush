@@ -1,0 +1,17 @@
+Je veux transmettre ma direction artistique de miniatures à Dérush. Utilise les miniatures originales que je joins et les décisions que nous avons déjà prises ensemble. Si tu ne vois aucun exemple, demande-moi trois à six miniatures représentatives avant d’écrire la charte.
+
+Compare les exemples en les regardant aussi à la taille d’une vignette sur téléphone. Relève ce qui revient d’une vidéo à l’autre et ce qui dépend du sujet. Appuie chaque règle sur un détail visible. Quand une couleur est estimée ou qu’une police reste à identifier, indique-le. Accorde la priorité à mes corrections explicites.
+
+Rends-moi un bloc de 4 000 caractères maximum, prêt à coller dans « Ma direction artistique » dans Dérush. Écris en français à l’impératif, pour que Claude, ChatGPT ou Gemini puissent composer la même famille de miniatures.
+
+Décris les éléments suivants dans le bloc demandé.
+• le sujet à privilégier dans les rushes et la manière de le cadrer ;
+• les proportions du cadre, la position du sujet, l’espace libre pour le titre et les marges ;
+• les couleurs de fond, de texte et d’accent, avec des codes hexadécimaux si tu peux les estimer ;
+• la typographie, sa graisse, la casse, la longueur habituelle du titre, les retours à la ligne et les contours ou ombres ;
+• la place et la taille de mon logo quand il apparaît ;
+• deux compositions caractéristiques, décrites par calques du fond au premier plan, et les vérifications à faire en petit.
+
+Les visages, expressions, lieux et plats que la vidéo prétend montrer viennent des photos ou des rushes. Le logo vient de mon fichier original. Les titres sont du vrai texte composé en code. Une illustration décorative de fond peut évoquer un plat ou des ingrédients si ma charte s’y prête. Elle reste sans visage, logo, marque, texte ni filigrane.
+
+Après le bloc, liste uniquement les fichiers originaux qu’il me reste à fournir (logo, police, photo, par exemple) et les points sur lesquels tu as besoin de ma confirmation.

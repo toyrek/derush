@@ -269,6 +269,20 @@ Chaque bouton *Demander* met la correction dans ton message à l'IA : tu relis, 
 
 **Relier ses réseaux.** Connexions → Treg → *Relier mes réseaux* : crée ton compte Treg, relie tes réseaux dans Treg, puis copie ta clé et clique sur *Coller ma clé*. Dérush vérifie la clé auprès de Treg et te montre quels réseaux sont reliés. Avec Claude, le connecteur Treg de ton compte Claude suffit pour TikTok, Instagram et LinkedIn. **YouTube a besoin de la clé** : c'est Dérush lui-même qui envoie la vidéo (commande `derush-youtube`), parce que les outils donnés à une IA ne voient pas l'adresse d'envoi que YouTube rend.
 
+### Composer une miniature
+
+Dans le montage, ouvre **Outils → Créer une miniature**, dès l’import de tes premières photos ou vidéos. Sur une vidéo déjà livrée ou exportée, clique sur **Miniature**. Choisis le format paysage, portrait ou carré. Avec **Proposée par l’IA**, Claude, ChatGPT ou Gemini regarde des images du film et propose deux ou trois compositions. Tu peux aussi lui indiquer le moment ou les mots à mettre en avant.
+
+Avec **Ma direction artistique**, colle ta charte ou joins jusqu’à trois anciennes miniatures comme références. Tu peux garder la charte pour les prochains projets de ton espace. Le [prompt pour décrire ta charte](prompt-charte-miniatures.txt) aide ton assistant à la rédiger à partir de tes exemples.
+
+Tu peux aussi écrire « Fais-moi une miniature » dans la conversation, ou « Miniature : montre le premier bol de ramen » pour préciser ton idée. La demande ouvre directement les propositions pour la vidéo que tu regardes.
+
+Les sujets viennent des rushes. Le logo est celui du kit de marque de l’espace et les titres sont du texte modifiable. L’option **Autoriser ChatGPT à illustrer le décor** lui confie uniquement un arrière-plan, éventuellement une illustration culinaire. Ton IA examine le décor brut. Si elle y voit du texte, une personne ou une marque, ou si elle ne peut pas le vérifier, la proposition garde son fond en couleur. Tu peux également retirer le décor dans l’aperçu.
+
+Tu peux activer les propositions après chaque nouvel import pour la vidéo ouverte. Elles utilisent la charte enregistrée de cet espace, si elle existe, et un fond composé en code.
+
+Relis les propositions, ouvre **Modifier le texte** si besoin, puis clique sur **Choisir cette miniature**. **Voir le JPEG** montre le fichier. Si tu prépares la miniature avant la vidéo, elle accompagne les prochains exports complets de cette séquence. Sur une vidéo déjà créée, elle est enregistrée à côté du MP4 sous le nom `<vidéo>-couverture.jpg`.
+
 ## Créer la vidéo sans IA
 
 « Autres façons de finir » → « Créer la vidéo sans IA » fabrique le MP4 final sur ton Mac : le montage, les effets, les titres, les sous-titres et les bruitages.

@@ -290,3 +290,26 @@
 .pp-couv-img i .ic { width: 12px; height: 12px; }
 .pp-couv-bas { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .pp-couv-attente { display: flex; align-items: center; gap: 6px; }
+.mn-atelier { display: grid; gap: 12px; }
+.mn-atelier header, .mn-choisie, .mn-lancer { display: flex; align-items: center; gap: 12px; }
+.mn-atelier header { justify-content: space-between; }
+.mn-atelier header .sous-titre { margin: 0; overflow-wrap: anywhere; }
+.mn-reglages { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.mn-atelier label, .mn-charte { display: grid; gap: 6px; font-size: 13px; }
+.mn-charte { padding: 12px; gap: 12px; background: var(--panneau); border-radius: 8px; }
+.mn-charte[hidden] { display: none; }
+.mn-atelier input[type=text], .mn-atelier select, .mn-atelier textarea { width: 100%; min-width: 0; padding: 8px 10px; font: inherit; color: var(--texte); border: 1px solid var(--ligne-forte); border-radius: 6px; background: var(--fond); }
+.mn-atelier textarea { resize: vertical; }
+.mn-atelier .mn-case { display: flex; align-items: center; gap: 7px; }
+.mn-lancer { flex-wrap: wrap; }
+.mn-lancer [role=status], .mn-choisie small { color: var(--dim); font-size: 12px; }
+.mn-propositions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 12px; }
+.mn-propositions article { display: flex; min-width: 0; flex-direction: column; align-items: start; gap: 8px; border-top: 1px solid var(--ligne); padding-top: 12px; }
+.mn-propositions canvas { display: block; width: 100%; max-height: 255px; object-fit: contain; background: var(--fond); border-radius: 6px; }
+.mn-propositions h4 { margin: 0; }
+.mn-propositions details { width: 100%; font-size: 12px; }
+.mn-propositions details textarea { margin-top: 6px; }
+.mn-choisie { padding: 8px; border: 1px solid var(--ligne-forte); border-radius: 7px; }
+.mn-choisie img { width: 82px; height: 48px; object-fit: contain; }
+.mn-choisie div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mn-choisie small { display: block; }

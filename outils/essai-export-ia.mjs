@@ -139,7 +139,12 @@ export const Racine: React.FC = () => (
     essai('le film au son mixé après : la grande taille est proposée', a?.plus_grand === true, a?.pourquoi ?? '');
     essai('le film réencodé après son rendu : elle ne l’est pas, et la feuille dit pourquoi', b?.plus_grand === false && /retouchée/.test(b?.pourquoi ?? ''), b?.pourquoi ?? '');
     // l'export, pour de vrai : 270 × 480 → 1080 × 1920 (« 1080p », quatre fois plus grand)
+    const {poserCouverture, fichierCouverture} = await import('../lib/couverture.mjs');
+    const miniature = path.join(tmp, 'miniature.jpg');
+    ff(['-i', path.join(VID, a.nom), '-frames:v', '1', miniature]);
+    poserCouverture(P, {video: a.nom}, miniature, {source: 'miniature', nom_image: 'Film A'});
     const r = await exporter(P, {source: 'ia', video: 'essai-claude-v1-1.mp4', qualite: 1080});
+    essai('la miniature choisie suit la vidéo de l’IA dans son nouvel export', fs.readFileSync(fichierCouverture(P, r.nom)).equals(fs.readFileSync(miniature)));
     const s = sonde(r.video);
     essai('l’export refait la bonne composition à la bonne taille (1080 × 1920, 60 images)', s.width === 1080 && s.height === 1920 && Number(s.nb_frames) === 60, JSON.stringify(s));
     essai('avec le son exact de la livraison (le mixage fait après le rendu)', md5(r.video, 'a') === md5(path.join(VID, 'essai-claude-v1-1.mp4'), 'a') && !!md5(r.video, 'a'));
