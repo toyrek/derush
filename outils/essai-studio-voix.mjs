@@ -1,4 +1,6 @@
 // Une invitation réelle par MCP, deux formats de téléphone et un import FFmpeg. --https ouvre le relais public avec un son synthétique.
+// Sans option, le banc joue aussi les pannes : relais coupé ou muet, lien qui change d'adresse, import qui échoue, séance
+// fermée pendant une relève, projet déplacé. Tout reste sur cet ordinateur (faux relais HTTPS, dossiers jetables).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -10,6 +12,9 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {fileURLToPath} from 'node:url';
 import {Resolver} from 'node:dns/promises';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 const publicReel=process.argv.includes('--https');
 const heberge=process.argv.includes('--heberge');
@@ -20,12 +25,31 @@ delete process.env.DERUSH_VOIX_RELAIS_URL;delete process.env.DERUSH_VOIX_RELAIS_
 const {Projet}=await import('../lib/projet.mjs');
 const {creerStudioVoix}=await import('../lib/seances-voix.mjs');
 const {creerPorte,clePorte,outilsServeur}=await import('../lib/porte-ia.mjs');
-const {creerCollecteVoix,empreinteVoix}=await import('../lib/studio-voix-web.mjs');
-const {FFMPEG,FFPROBE,lancer}=await import('../lib/outils.mjs');
+const {creerCollecteVoix,empreinteVoix,GRACE_VOIX}=await import('../lib/studio-voix-web.mjs');
+const {FFMPEG,FFPROBE,lancer,renommer}=await import('../lib/outils.mjs');
 const {scriptPourVoix}=await import('../lib/script-voix.mjs');
 const ouvre=(s)=>new Promise((ok,ko)=>{s.once('error',ko);s.listen(0,'127.0.0.1',()=>ok('http://127.0.0.1:'+s.address().port));});
 const ferme=async s=>{if(s?.listening){s.closeAllConnections();await new Promise(ok=>s.close(ok));}};
-const fauxTunnel=async url=>{let arreter;const fermeture=new Promise(ok=>{arreter=ok;});return {url,arreter,fermeture};};
+const pause=ms=>new Promise(ok=>setTimeout(ok,ms));
+// Attend qu'une chose devienne vraie, sans dormir plus que nécessaire. Passé le délai, l'essai échoue en disant quoi.
+async function attendre(pret,quoi,delai=20000){
+  for(const limite=Date.now()+delai;!(await pret());await pause(10))if(Date.now()>limite)assert.fail(quoi);
+}
+// Le faux relais HTTPS : une porte de plus devant la collecte de cet ordinateur. Comme le vrai, il reçoit une adresse
+// neuve à chaque ouverture, et cette adresse ne répond plus dès qu'il s'arrête.
+const adressesDonnees=new Set(),fauxRelais=[];
+async function fauxTunnel(cible){
+  const vers=new URL(cible);
+  const passer=(req,res)=>{
+    const r=http.request({hostname:vers.hostname,port:vers.port,path:req.url,method:req.method,headers:req.headers},p=>{res.writeHead(p.statusCode,p.headers);p.pipe(res);});
+    r.on('error',()=>res.destroy());req.pipe(r);
+  };
+  let relais,url;
+  do{await ferme(relais);relais=http.createServer(passer);url=await ouvre(relais);}while(adressesDonnees.has(url));
+  adressesDonnees.add(url);fauxRelais.push(relais);
+  let finir;const fermeture=new Promise(ok=>{finir=ok;});
+  return {url,arreter(){ferme(relais).then(finir);},fermeture};
+}
 const projet=new Projet(path.join(d,'Premier')), autre=new Projet(path.join(d,'Autre'));
 const ctx={P:projet,file:{ajouter(){}}};
 const nouveauStudio=()=>creerStudioVoix(ctx,{intervalle:600000,...(!publicReel?{tunnel:fauxTunnel}:{})});
@@ -62,6 +86,9 @@ async function clientPublic(url,options){
   }
 }
 let collecte,frontal,service;
+// Pour jouer les pannes du relais, le banc se glisse entre Dérush et sa collecte : `panne` reçoit chaque appel et peut
+// le laisser passer (rien à rendre), le retenir, lever une erreur ou répondre à la place du relais.
+const ateliers=[],vraiFetch=globalThis.fetch;let panne=null;
 try{
   if(heberge){
     const cle=randomBytes(32).toString('base64url'),cert=fs.readFileSync(process.env.DERUSH_ESSAI_VOIX_CERT),key=fs.readFileSync(process.env.DERUSH_ESSAI_VOIX_CERT_CLE);
@@ -76,9 +103,17 @@ try{
   await init();
   const catalogue=await rpc('tools/list',{});
   for(const n of ['rediger_script_voix','reformuler_script_voix','lire_reformulation_voix','preparer_script_voix','apercu_script_voix','inviter_voix_off','lister_seances_voix','lire_seance_voix','lien_seance_voix','fermer_seance_voix'])assert(catalogue.tools.some(t=>t.name===n),n);
+  // Les deux commandes de l'écran du studio ne sont pas offertes aux IA.
+  for(const n of ['suivre_ouverture_voix','oublier_seance_voix'])assert(!catalogue.tools.some(t=>t.name===n),n);
   const texte={titre:'Essai de lecture',phrases:[{texte:'Tu entends ce son ?',ton:'Avec curiosité',pause:'Écoute.',debut:3,fin:5},{texte:'Le voici une deuxième fois.',ton:'Plus doucement',debut:8,fin:11}]};
   const apercu=await outil('apercu_script_voix',texte);assert.equal(apercu.phrases.length,2);
   assert(scriptPourVoix({texte:'un '.repeat(33)}).phrases.every(x=>x.texte.split(' ').length<=18));
+  // Une longue phrase se partage en morceaux voisins (19 mots : 10 et 9, plus 16 et 3), un titre vide prend le titre par défaut,
+  // et un repère que Dérush a dû calculer est marqué comme tel.
+  const longue=scriptPourVoix({titre:'  ',texte:Array.from({length:19},(_,i)=>'mot'+i).join(' ')+'.'});
+  assert.deepEqual(longue.phrases.map(x=>x.texte.split(' ').length),[10,9]);assert.equal(longue.titre,'Voix off');
+  assert.deepEqual(longue.phrases.map(x=>x.repere),['estime','estime']);assert.equal(apercu.phrases[0].repere,undefined);
+  assert.throws(()=>scriptPourVoix({phrases:[{texte:'Un.',debut:5,fin:3}]}),/fin doit venir après/);
   assert.throws(()=>scriptPourVoix({texte:'a'.repeat(1600)}));
   const ecrit=await outil('preparer_script_voix',texte);assert.equal(ecrit.moments[0].pause,'Écoute.');assert.equal((await outil('lire_prompteur')).texte.moments[1].ton,'Plus doucement');
   const preference={preference:'Laisse respirer chaque question.'};
@@ -95,6 +130,9 @@ try{
   assert.equal((await clientPublic(origine+'/seance/'+nom,{})).status,403);
   const lecture=await (await api()).json();assert.deepEqual(lecture.phrases[0],{texte:texte.phrases[0].texte,ton:texte.phrases[0].ton,pause:texte.phrases[0].pause});
   const q=await outil('lien_seance_voix',{seance:nom,qr:true});assert.equal(r.lien,q.lien);assert(q.qr.d.length>100);
+  // Redemander le lien d'une voix sans nom rend la même séance, au lieu d'en ouvrir une à chaque demande.
+  const redemande=await outil('inviter_voix_off');assert.equal(redemande.seance,nom);assert.equal(redemande.lien,r.lien);
+  assert.equal((await outil('lister_seances_voix')).length,1);
   assert.equal((await api('/fin','POST')).status,409);
   fs.mkdirSync(autre.cache,{recursive:true});fs.copyFileSync(path.join(projet.cache,'studio-voix-id'),path.join(autre.cache,'studio-voix-id'));
   ctx.P=autre;assert.deepEqual(await outil('lister_seances_voix'),[]);await assert.rejects(outil('lire_seance_voix',{seance:nom}));ctx.P=projet;
@@ -107,12 +145,27 @@ try{
   const casse=Buffer.alloc(500);casse.write('ftyp',4);
   assert.equal((await deposer(1,casse)).status,200);assert.equal((await api('/fin','POST')).status,200);
   const corrige=await outil('lire_seance_voix',{seance:nom});assert.equal(corrige.etat,'ouverte',corrige.message);assert.equal(corrige.recues,1);
+  // Le motif suit la phrase jusqu'au téléphone : la personne invitée sait laquelle refaire, et pourquoi.
+  assert.match(corrige.message,/^La phrase 2 est à refaire \(prise illisible\)\./);assert.deepEqual((await(await api()).json()).a_refaire,{1:'illisible'});
   if(heberge)ctx.studioVoix.fermer();
   assert.equal((await deposer(1,a)).status,200);assert.equal((await api('/fin','POST')).status,200);
   ctx.P=autre;assert.equal(autre.d.medias.length,0);ctx.P=projet;
   if(!publicReel){
+    const ancienne=origine;
     ctx.studioVoix.fermer();ctx.studioVoix=nouveauStudio();porte=creerPorte(ctx,{serveur:outilsServeur(ctx)});session=null;await init();
-    url=new URL((await outil('lien_seance_voix',{seance:nom})).lien);origine=url.origin;
+    if(!heberge){
+      // Dérush a redémarré : le lien temporaire ne répond plus, et la liste le dit avant qu'on l'attende en vain.
+      const hors=(await outil('lister_seances_voix')).find(s=>s.seance===nom);
+      assert.equal(hors.en_ligne,false);assert.match(hors.message,/ne répond plus/);await assert.rejects(fetch(ancienne+'/sante'));
+    }
+    const remis=await rpc('tools/call',{name:'lien_seance_voix',arguments:{seance:nom}});assert(!remis.isError);
+    url=new URL(remis.structuredContent.donnees.lien);origine=url.origin;
+    // Remis en ligne, il a une autre adresse : la réponse et le message du chat demandent de le renvoyer.
+    if(!heberge){
+      assert.notEqual(origine,ancienne);
+      assert.equal(remis.structuredContent.donnees.adresse_changee,true);assert.equal(remis.structuredContent.donnees.en_ligne,true);
+      assert(remis.content.some(c=>/nouvelle adresse/.test(c.text??'')));
+    }
   }
   const [recue,autreLecture]=await Promise.all([outil('lire_seance_voix',{seance:nom}),outil('lire_seance_voix',{seance:nom})]);
   assert.equal(recue.etat,'recue',recue.message);assert.equal(recue.media,autreLecture.media);assert.equal(projet.d.medias.length,1);
@@ -120,6 +173,7 @@ try{
   const f=JSON.parse((await lancer(FFPROBE,['-v','error','-show_streams','-of','json',m.chemin])).out);
   assert.equal(f.streams.length,1);assert.equal(f.streams[0].codec_name,'aac');assert.equal(f.streams[0].sample_rate,'48000');
   assert(Math.abs(recue.passages[0].sortie-.9)<.05);assert.equal(recue.passages[1].entree,recue.passages[0].sortie);assert.equal(recue.passages[1].debut_film,8);
+  assert.equal(recue.passages[1].repere,undefined);assert.equal(recue.media_nom,m.nom);
   assert.equal((await api('/prise/0')).status,404);assert.equal((await(await api()).json()).etat,'recu');
   if(heberge)console.log('✓ Relais permanent derrière HTTPS, prise enregistrée poste fermé et récupérée après réouverture.');
   assert.equal((await outil('lister_medias'))[0].voix_invitee.seance,nom);assert(!fs.readFileSync(projet.fichier,'utf8').includes(invite));
@@ -145,6 +199,8 @@ try{
   const variante=validerReformulation(script,{repliques:[{numero:2,texte:'Zoé vient avec moi.'},{numero:1,texte:'On part ?'},{numero:3,texte:'À bientôt !'}]});
   assert.equal(variante.texte_original,original);assert.equal(variante.phrases[1].narrateur,'Sami');assert.equal(variante.phrases[1].debut,5);
   assert.throws(()=>validerReformulation(script,{repliques:[1,1,3].map(numero=>({numero,texte:'Erreur.'}))}));
+  // Une IA rend parfois les numéros en texte : la proposition reste lisible.
+  assert.equal(validerReformulation(script,{repliques:['1','2','3'].map(numero=>({numero,texte:'Réplique '+numero+'.'}))}).phrases[2].texte,'Réplique 3.');
   assert.deepEqual((await outil('lire_prompteur')).texte,conserve);
   const [sortie,double]=await Promise.all([rpc('tools/call',{name:'inviter_voix_off',arguments:{inclure_texte:true}}),outil('inviter_voix_off')]);
   assert(!sortie.isError);
@@ -175,6 +231,8 @@ try{
   const voixSami=await envoyerPrises(sami,[b]);
   const enCours=await outil('inviter_voix_off');
   assert.equal(enCours.invitations[0].lien,lea.lien);assert.equal(enCours.invitations[1].etat,'recue');assert(!enCours.invitations[1].lien);
+  // La réponse compte les narrateurs sans lien et les nomme, au lieu de laisser croire que tout le monde en a un.
+  assert.equal(enCours.liens,1);assert.equal(enCours.sans_lien,1);assert.match(enCours.message,/1 narrateur sur 2 sans nouveau lien : Sami \(voix déjà reçue\)/);
   const voixLea=await envoyerPrises(lea,[a,b]);
   assert.notEqual(voixSami.media,voixLea.media);assert.equal(voixSami.passages[0].ordre_script,2);
   assert.deepEqual(voixLea.passages.map(p=>[p.ordre_script,p.debut_film,p.narrateur]),[[1,0,'Léa'],[3,10,'Léa']]);
@@ -183,14 +241,232 @@ try{
   assert.equal(carteLea.passages[1].ordre_script,3);assert.equal(carteLea.passages[0].texte,lignes[0]);
   assert.equal(projet.media(voixSami.media).voix_invitee.narrateur,'Sami');
   console.log('✓ Texte original exact, proposition indépendante, liens cliquables en chat, reprises concurrentes, deux téléphones isolés et deux MP4 reçus dans l’ordre inverse du dialogue.');
+  if(!publicReel&&!heberge){
+    // — Les pannes, sur un second projet et un dossier de Dérush à part. —
+    const pannes=new Projet(path.join(d,'Pannes')),ctxP={P:pannes,file:{ajouter(){}}};
+    const supportP=path.join(d,'support-pannes'),registreP=path.join(supportP,'voix-invitees','seances');
+    const dossierVoix=path.join(pannes.racine,'enregistrements','voix-invitees');
+    const ouvrirAtelier=(options={})=>{const s=creerStudioVoix(ctxP,{support:supportP,tunnel:fauxTunnel,intervalle:600000,...options});ateliers.push(s);return s;};
+    globalThis.fetch=async(adresse,options)=>(panne&&await panne(String(adresse),options??{}))||vraiFetch(adresse,options);
+    const une=(titre)=>({titre,phrases:[{texte:'Une phrase à dire.',debut:0,fin:2}]});
+    const garder=async(inv,prises)=>{for(const [i,body] of prises.entries())if(body)assert.equal((await telephone(inv,'/prise/'+i,{method:'PUT',body,headers:{'If-Match':'-'}})).status,200);};
+    const envoyer=async inv=>assert.equal((await telephone(inv,'/fin',{method:'POST'})).status,200);
+    let studio=ouvrirAtelier();
+    const fiche=(P,id)=>studio.liste(P).find(s=>s.seance===id);
+
+    // Constat 4 — le lien d'un narrateur fermé par erreur se recrée seul, sans toucher à ceux des autres.
+    const trio={titre:'Trois voix',phrases:['Ana','Bob','Cléo'].map((narrateur,i)=>({texte:'Réplique de '+narrateur+'.',narrateur,debut:i*4,fin:i*4+3}))};
+    const tous=await studio.creer(pannes,trio),[ana,bob,cleo]=tous.invitations;
+    assert.equal(tous.liens,3);assert.equal(tous.sans_lien,0);assert.equal(tous.message,undefined);
+    assert.equal(studio.occupe(),true); // un lien de voix est ouvert : Dérush ne se met pas à jour et ne se ferme pas
+    await studio.fermerSeance(pannes,cleo.seance);assert.equal((await telephone(cleo)).status,404);
+    const repris=await studio.creer(pannes,trio),cleo2=repris.invitations[2];
+    assert.equal(repris.lot,tous.lot);assert.deepEqual(repris.invitations.slice(0,2).map(i=>i.lien),[ana.lien,bob.lien]);
+    assert.equal(cleo2.narrateur,'Cléo');assert.equal(cleo2.lot,tous.lot);assert.notEqual(cleo2.seance,cleo.seance);
+    assert.equal(repris.liens,3);assert.equal((await telephone(cleo2)).status,200);
+
+    // Constat 5 — toutes les prises fautives sont redemandées d'un coup, chacune avec son motif ; un autre texte sur
+    // la même vidéo prévient que les anciens liens marchent encore.
+    const court=Buffer.alloc(244);court.write('RIFF',0);court.writeUInt32LE(236,4);court.write('WAVEfmt ',8);court.writeUInt32LE(16,16);court.writeUInt16LE(1,20);court.writeUInt16LE(1,22);
+    court.writeUInt32LE(48000,24);court.writeUInt32LE(96000,28);court.writeUInt16LE(2,32);court.writeUInt16LE(16,34);court.write('data',36);court.writeUInt32LE(200,40); // un WAV de deux millièmes de seconde
+    const recit={titre:'Trois phrases',phrases:['Première phrase.','Deuxième phrase.','Troisième phrase.'].map((texte,i)=>({texte,debut:i*4,fin:i*4+3}))};
+    const solo=await studio.creer(pannes,recit);
+    assert.equal(solo.anciens_liens,3);assert.match(solo.message,/3 anciens liens de cette vidéo restent ouverts avec un autre texte/);
+    await garder(solo,[casse,a,court]);await envoyer(solo);
+    const fautive=await studio.lire(pannes,solo.seance);
+    assert.equal(fautive.etat,'ouverte');assert.equal(fautive.recues,1);
+    assert.match(fautive.message,/^Phrases à refaire : 1 \(prise illisible\), 3 \(prise trop courte\)\. /);
+    const redemandee=await(await telephone(solo)).json();
+    assert.deepEqual(redemandee.a_refaire,{0:'illisible',2:'courte'});assert.deepEqual(Object.keys(redemandee.prises),['1']);
+    await garder(solo,[a,null,b]);await envoyer(solo);
+    const refaite=await studio.lire(pannes,solo.seance);
+    assert.equal(refaite.etat,'recue',refaite.message);assert.equal(refaite.passages.length,3);assert.equal(refaite.message,undefined);
+
+    // Constats 5 et 8 — un import qui échoue pour une raison durable (ici le dossier de la voix, occupé par un fichier)
+    // est retenté quelques fois, puis Dérush s'arrête et le dit. Le problème réglé, lire la séance relance l'import,
+    // qui enlève au passage un vieux dossier provisoire laissé par un arrêt brutal.
+    const vieux=path.join(dossierVoix,solo.seance,'.prise-vieux'),recent=path.join(dossierVoix,solo.seance,'.prise-recent');
+    for(const reste of [vieux,recent]){fs.mkdirSync(reste);fs.writeFileSync(path.join(reste,'phrase.pcm'),'son');}
+    const ilYAVingtMinutes=new Date(Date.now()-20*60000);fs.utimesSync(vieux,ilYAVingtMinutes,ilYAVingtMinutes);
+    const bouchon=path.join(dossierVoix,ana.seance);fs.writeFileSync(bouchon,'pris');
+    await garder(ana,[a]);await envoyer(ana);
+    const essais=[];for(let k=0;k<5;k++)essais.push(await studio.lire(pannes,ana.seance));
+    assert(essais.every(e=>e.etat==='envoyee'&&/n.a pas pu ranger cette voix dans le projet/.test(e.message)));
+    assert.equal(essais[0].a_recuperer_avant,essais[0].expire+GRACE_VOIX); // la date jusqu'à laquelle le relais garde la voix
+    assert.deepEqual(essais.map(e=>e.import_arrete===true),[false,false,false,false,true]);
+    assert.match(essais[3].message,/Dérush réessaiera tout seul\.$/);assert.match(essais[4].message,/a essayé 5 fois et s.arrête là/);
+    fs.rmSync(bouchon);
+    const relancee=await studio.lire(pannes,ana.seance);
+    assert.equal(relancee.etat,'recue',relancee.message);assert.equal(relancee.import_arrete,undefined);assert.equal(relancee.message,undefined);
+    assert(!fs.existsSync(vieux)&&fs.existsSync(recent));
+
+    // Constats 7 et 10 — relais coupé, page d'erreur d'un hébergeur, réponse illisible : toujours une phrase en
+    // français, et jamais de séance fermée sur la foi d'une page qui ne vient pas du relais.
+    const versBob=u=>u.includes('/regie/'+bob.seance);
+    for(const [reponse,attendu] of [
+      [()=>{throw new TypeError('fetch failed');},/^Le studio voix de cet ordinateur ne répond pas\./],
+      [()=>new Response('<html>Bad Gateway</html>',{status:502}),/^Le relais de voix ne répond pas comme prévu \(502\)\./],
+      [()=>new Response('<html>Not Found</html>',{status:404}),/^Le relais de voix ne répond pas comme prévu \(404\)\./],
+      [()=>new Response('<html>Portail</html>'),/^Le relais de voix a rendu une réponse illisible\./],
+    ]){
+      panne=u=>versBob(u)?reponse():undefined;
+      const vue=await studio.lire(pannes,bob.seance);
+      assert.equal(vue.etat,'ouverte');assert.match(vue.message,attendu);assert.match(vue.message,/Dérush réessaiera tout seul\.$/);
+      assert(!/fetch failed|unexpected|token/i.test(vue.message));
+    }
+    panne=u=>{if(versBob(u))throw new TypeError('fetch failed');};
+    await assert.rejects(studio.fermerSeance(pannes,bob.seance),/La séance n.est pas fermée : réessaie quand le relais répondra\./);
+    panne=null;
+    const retablie=await studio.lire(pannes,bob.seance);assert.equal(retablie.etat,'ouverte');assert.equal(retablie.message,undefined);
+
+    // Constat 1 — l'état du relais est traduit, jamais recopié : « recu » sans fichier dans le projet se dit en clair.
+    // Et quand c'est bien le relais qui dit ne plus avoir la séance, elle est close, avec la raison.
+    const remise=await studio.creer(pannes,une('Déjà remise')),effacee=await studio.creer(pannes,une('Effacée du relais'));
+    panne=(u,o)=>u.endsWith('/regie/'+remise.seance)&&(o.method??'GET')==='GET'?Response.json({id:remise.seance,etat:'recu',expire:remise.expire,prises:{}}):undefined;
+    const traduite=await studio.lire(pannes,remise.seance);panne=null;
+    assert.equal(traduite.etat,'recue');assert.match(traduite.message,/a déjà été remise à Dérush, mais son fichier n.est plus dans le projet/);
+    fs.rmSync(path.join(supportP,'voix-invitees','collecte',effacee.seance),{recursive:true});
+    const videe=await studio.lire(pannes,effacee.seance);
+    assert.equal(videe.etat,'expiree');assert.match(videe.message,/^Le relais ne connaît plus cette séance/);
+    // Une séance terminée se retire de la liste ; une séance dont le lien marche encore, non.
+    await assert.rejects(studio.oublier(pannes,bob.seance),/Ferme d.abord cette séance/);
+    assert.deepEqual(await studio.oublier(pannes,remise.seance),{seance:remise.seance,retiree:true});assert.equal(fiche(pannes,remise.seance),undefined);
+
+    // Constat 2 — une voix envoyée à temps n'est pas perdue quand l'échéance passe avant que Dérush la range : le
+    // relais fait foi, et il la garde encore quatorze jours. Une séance jamais envoyée, elle, expire bien.
+    const vieillir=(id,jours)=>{for(const f of [path.join(registreP,id+'.json'),path.join(supportP,'voix-invitees','collecte',id,'fiche.json')]){
+      const s=JSON.parse(fs.readFileSync(f,'utf8'));s.expire-=jours*86400000;fs.writeFileSync(f,JSON.stringify(s));}};
+    const tardive=await studio.creer(pannes,une('Voix tardive')),jamais=await studio.creer(pannes,une('Jamais envoyée'));
+    await garder(tardive,[a]);await envoyer(tardive);
+    vieillir(tardive.seance,8);vieillir(jamais.seance,8);
+    const sauvee=await studio.lire(pannes,tardive.seance);
+    assert.equal(sauvee.etat,'recue',sauvee.message);assert.equal(pannes.media(sauvee.media).voix_invitee.seance,tardive.seance);
+    const tropTard=await telephone(tardive);assert.equal(tropTard.status,410);assert.match((await tropTard.json()).erreur,/bien été reçue/);
+    const perdue=await studio.lire(pannes,jamais.seance);assert.equal(perdue.etat,'expiree');assert.equal(perdue.message,undefined);
+    await assert.rejects(studio.lien(pannes,jamais.seance),/Ce lien a expiré/);
+    const relance=await studio.creer(pannes,une('Jamais envoyée'));assert.notEqual(relance.seance,jamais.seance);assert(relance.lien);
+    console.log('✓ Narrateur fermé recréé seul, prises fautives redemandées d’un coup, import calé puis relancé, relais muet ou vidé dit en clair, voix envoyée à temps rangée après l’échéance.');
+
+    // — Dérush redémarre : le relais HTTPS rouvre sous une autre adresse, et la relève tourne (toutes les 15 ms ici). —
+    // Constat 22 — au passage, le registre oublie une séance fermée depuis plus d'un mois et une écriture restée en plan.
+    const perimee=path.join(registreP,randomBytes(16).toString('hex')+'.json'),ecritureCoupee=path.join(registreP,'coupee.json.1.tmp');
+    fs.writeFileSync(perimee,JSON.stringify({id:path.basename(perimee,'.json'),projet:'ailleurs',etat:'fermee',expire:Date.now()-31*86400000,phrases:[]}));
+    fs.writeFileSync(ecritureCoupee,'{');const ilYADeuxHeures=new Date(Date.now()-2*3600000);fs.utimesSync(ecritureCoupee,ilYADeuxHeures,ilYADeuxHeures);
+    studio.fermer();studio=ouvrirAtelier({intervalle:15});
+    const ouvertes=()=>studio.liste(pannes).filter(s=>s.etat==='ouverte');
+    // Constats 3 et 6 — les liens déjà envoyés ne répondent plus, et la liste le dit sans attendre qu'on les redemande.
+    assert.deepEqual(ouvertes().map(s=>s.seance).sort(),[bob.seance,cleo2.seance,relance.seance].sort());
+    assert(ouvertes().every(s=>s.en_ligne===false&&/ne répond plus/.test(s.message)));
+    await assert.rejects(telephone(bob));
+    await attendre(()=>!fs.existsSync(perimee)&&!fs.existsSync(ecritureCoupee),'Le registre devait oublier la vieille séance et l’écriture restée en plan.');
+    assert(fs.existsSync(path.join(registreP,cleo.seance+'.json'))); // fermée il y a un instant : elle reste visible
+    // Un seul lien redemandé rouvre le relais : tous les liens ouverts retiennent la nouvelle adresse et la signalent,
+    // jusqu'à ce que la personne invitée s'en serve.
+    const bobVif=await studio.lien(pannes,bob.seance);
+    assert.equal(bobVif.adresse_changee,true);assert.equal(bobVif.en_ligne,true);assert.notEqual(new URL(bobVif.lien).origin,new URL(bob.lien).origin);
+    assert(ouvertes().every(s=>s.en_ligne===true&&s.adresse_changee===true&&/a changé d.adresse le /.test(s.message)));
+    const cleoVif=await studio.lien(pannes,cleo2.seance),relanceVif=await studio.lien(pannes,relance.seance);
+    for(const inv of [bobVif,cleoVif,relanceVif])await garder(inv,[a]);
+    await attendre(()=>ouvertes().every(s=>s.recues===1),'La relève devait compter les phrases gardées.');
+    assert(ouvertes().every(s=>s.adresse_changee===undefined&&s.message===undefined));
+
+    // Constat 1 — la relève relit chaque fiche à son tour. Pendant qu'elle importe une voix (retenue ici par le banc),
+    // une autre est rangée par une lecture et une troisième est fermée : aucune des deux ne doit être réécrite
+    // d'après une copie périmée, ni rangée deux fois.
+    const ordre=fs.readdirSync(registreP),rang=inv=>ordre.indexOf(inv.seance+'.json');
+    const [retenue,rangee,fermee]=[bobVif,cleoVif,relanceVif].sort((x,y)=>rang(x)-rang(y));
+    let liberer,arrive=false;const feuVert=new Promise(ok=>{liberer=ok;});
+    panne=async u=>{if(u.endsWith('/regie/'+retenue.seance+'/prise/0')){arrive=true;await feuVert;}};
+    await envoyer(retenue);await attendre(()=>arrive,'La relève devait commencer l’import de la première voix.');
+    await envoyer(rangee);const ailleurs=await studio.lire(pannes,rangee.seance);assert.equal(ailleurs.etat,'recue',ailleurs.message);
+    await studio.fermerSeance(pannes,fermee.seance);
+    liberer();
+    // La relève finit sa tournée par fermer le lien temporaire, que plus aucune de ces trois séances n'attend : à cet
+    // instant, elle est passée sur chacune d'elles (et le lien public ne répond plus : on ne passe pas par lui).
+    await attendre(()=>!studio.occupe(),'La relève devait finir sa tournée et fermer le lien devenu inutile.');
+    assert.equal(fiche(pannes,retenue.seance).etat,'recue');
+    const apres=fiche(pannes,rangee.seance);assert.equal(apres.etat,'recue');assert.equal(apres.media,ailleurs.media);assert.equal(apres.passages.length,1);
+    assert.equal(fiche(pannes,fermee.seance).etat,'fermee');
+    const gardes=JSON.parse(fs.readFileSync(path.join(registreP,fermee.seance+'.json'),'utf8'));assert(!('invite' in gardes)&&!('regie' in gardes));
+    assert.equal(new Set(pannes.d.medias.map(m=>m.voix_invitee.seance)).size,pannes.d.medias.length);
+    panne=null;
+
+    // Constat 5 — après un import raté, la relève attend avant de recommencer, au lieu de tout retélécharger à chaque passage.
+    const calee=await studio.creer(pannes,une('Import calé')),bouchonCale=path.join(dossierVoix,calee.seance);
+    assert.equal(studio.occupe(),true);
+    fs.writeFileSync(bouchonCale,'pris');
+    let appels=0;panne=u=>{if(u.includes('/regie/'+calee.seance))appels++;};
+    await garder(calee,[a]);await envoyer(calee);
+    await attendre(()=>/réessaiera tout seul/.test(fiche(pannes,calee.seance).message??''),'La relève devait tenter l’import.');
+    const apresEchec=appels;await pause(300);assert.equal(appels,apresEchec); // vingt relèves plus tard, pas un appel de plus
+    fs.rmSync(bouchonCale);panne=null;
+    assert.equal((await studio.lire(pannes,calee.seance)).etat,'recue');
+    // Toutes les voix sont rangées : le lien temporaire se ferme de lui-même, et Dérush peut de nouveau se mettre à jour.
+    await attendre(()=>!studio.occupe(),'Le lien temporaire devait se fermer une fois toutes les voix rangées.');
+    assert.equal(ouvertes().length,0);
+    console.log('✓ Redémarrage : liens hors ligne puis nouvelle adresse signalée, relève sans copie périmée ni acharnement, lien refermé quand il ne sert plus.');
+
+    // — Encore un redémarrage, sans relève, pour le relais qui ne s'ouvre pas et le projet qui change de place. —
+    studio.fermer();
+    let relaisDuJour=async()=>{throw Object.assign(new Error('getaddrinfo ENOTFOUND relais.invalid'),{code:'ENOTFOUND'});};
+    studio=ouvrirAtelier({tunnel:(...args)=>relaisDuJour(...args)});
+    assert.equal(studio.occupe(),false);
+    // Constat 21 — un identifiant de projet resté vide (écriture coupée) est refait au lieu de cacher les séances.
+    const coupure=new Projet(path.join(d,'Coupure'));ctxP.P=coupure;
+    fs.mkdirSync(coupure.cache,{recursive:true});fs.writeFileSync(path.join(coupure.cache,'studio-voix-id'),'');
+    // Constat 7 — une erreur du système ne s'affiche pas telle quelle ; un message du relais, si. Rien n'est créé.
+    await assert.rejects(studio.creer(coupure,une('Après la coupure')),/Dérush n.a pas pu ouvrir le lien HTTPS\. Vérifie la connexion Internet/);
+    relaisDuJour=async()=>{throw Object.assign(new Error('Le relais HTTPS n’a pas répondu. Réessaie dans un instant.'),{relais:true});};
+    await assert.rejects(studio.creer(coupure,une('Après la coupure')),/Le relais HTTPS n.a pas répondu\. Réessaie dans un instant\./);
+    assert.deepEqual(studio.liste(coupure),[]);assert.equal(studio.occupe(),false);
+    // Pendant l'ouverture, l'écran sait où elle en est (ici, le premier téléchargement du relais).
+    let annonce;relaisDuJour=(base,_signal,surEtape)=>{surEtape('installation');annonce=studio.ouverture();return fauxTunnel(base);};
+    const reprise=await studio.creer(coupure,une('Après la coupure'));
+    assert.equal(annonce.en_cours,true);assert.equal(annonce.etape,'installation');assert.match(annonce.message,/télécharge son relais HTTPS/);
+    assert.deepEqual(studio.ouverture(),{en_cours:false});
+    assert.match(fs.readFileSync(path.join(coupure.cache,'studio-voix-id'),'utf8'),/^[a-f0-9]{32}$/);
+    assert.deepEqual(studio.liste(coupure).map(s=>s.seance),[reprise.seance]);
+    // Constat 9 — le dossier du projet change de nom, puis le projet d'espace : ses séances le suivent.
+    const nouveauNom=path.join(d,'Coupure déplacée');renommer(coupure.racine,nouveauNom);
+    const deplace=new Projet(nouveauNom);ctxP.P=deplace;deplace.d.espace='clients';
+    assert.deepEqual(studio.liste(deplace).map(s=>s.seance),[reprise.seance]);
+    assert.equal((await studio.lire(deplace,reprise.seance)).etat,'ouverte');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(registreP,reprise.seance+'.json'),'utf8')).racine,deplace.racine);
+    assert.equal((await studio.fermerSeance(deplace,reprise.seance)).etat,'fermee');
+    console.log('✓ Relais qui ne s’ouvre pas, étapes de l’ouverture, identifiant de projet refait, projet déplacé puis rangé ailleurs.');
+  }
   const cle=randomBytes(32).toString('hex'),ident=randomBytes(16).toString('hex');let date=Date.now();
-  collecte=creerCollecteVoix({dossier:path.join(d,'permanent'),cle,heure:()=>date});const h=await ouvre(collecte);
+  // Constat 22 — un dossier de séance sans fiche depuis plus d'une heure est un reste : la collecte l'enlève en démarrant.
+  // Un dossier tout récent est peut-être une création en cours : elle n'y touche pas.
+  const permanent=path.join(d,'permanent'),reste=path.join(permanent,randomBytes(16).toString('hex')),creation=path.join(permanent,randomBytes(16).toString('hex'));
+  fs.mkdirSync(reste,{recursive:true});fs.mkdirSync(creation);const hier=new Date(Date.now()-86400000);fs.utimesSync(reste,hier,hier);
+  collecte=creerCollecteVoix({dossier:permanent,cle,heure:()=>date});const h=await ouvre(collecte);
+  await attendre(()=>!fs.existsSync(reste),'La collecte devait enlever le dossier sans fiche.');assert(fs.existsSync(creation));
   const centre='/regie/'+ident;const auth={Authorization:'Bearer '+cle};
-  assert.equal((await fetch(h+centre,{method:'PUT',headers:auth,body:JSON.stringify({titre:'Test',invite:empreinteVoix(cle),regie:empreinteVoix(cle),phrases:lecture.phrases})})).status,201);
+  const carte={titre:'Test',invite:empreinteVoix(cle),regie:empreinteVoix(cle),phrases:lecture.phrases};
+  assert.equal((await fetch(h+centre,{method:'PUT',headers:auth,body:JSON.stringify(carte)})).status,201);
+  // Constat 2 — une seconde séance, dont la voix est envoyée à temps : la collecte la garde quatorze jours de plus.
+  const gardee=randomBytes(16).toString('hex'),chezElle=suite=>h+'/seance/'+gardee+suite,enRegie=suite=>h+'/regie/'+gardee+suite;
+  assert.equal((await fetch(enRegie(''),{method:'PUT',headers:auth,body:JSON.stringify({...carte,phrases:lecture.phrases.slice(0,1)})})).status,201);
+  assert.equal((await fetch(chezElle('/prise/0'),{method:'PUT',headers:{...auth,'If-Match':'-'},body:a})).status,200);
+  const envoyee=await(await fetch(chezElle('/fin'),{method:'POST',headers:auth})).json();
+  assert.equal(envoyee.etat,'envoyee');assert.equal(envoyee.garde_jusque,envoyee.expire+GRACE_VOIX);
   date+=8*86400000;assert.equal((await fetch(h+centre,{headers:auth})).status,410);
-  console.log('✓ Expiration du relais autonome.');
+  // Huit jours plus tard, la voix envoyée attend encore la régie ; mais plus rien ne peut y être changé ni refait.
+  const attendue=await fetch(enRegie(''),{headers:auth});assert.equal(attendue.status,200);assert.equal((await attendue.json()).etat,'envoyee');
+  assert.equal((await(await fetch(enRegie('/prise/0'),{headers:auth})).arrayBuffer()).byteLength,a.length);
+  assert.equal((await fetch(chezElle('/prise/0'),{method:'PUT',headers:{...auth,'If-Match':empreinteVoix(a)},body:b})).status,409);
+  assert.equal((await fetch(enRegie('/reprendre/0'),{method:'POST',headers:{...auth,'If-Match':empreinteVoix(a)},body:'{}'})).status,410);
+  date+=14*86400000;assert.equal((await fetch(enRegie(''),{headers:auth})).status,410);
+  console.log('✓ Relais autonome : expiration d’un lien jamais envoyé, délai de grâce d’une voix envoyée, ménage des dossiers sans fiche.');
 }finally{
-  ctx.studioVoix.fermer();await ferme(serveur);await ferme(collecte);await ferme(frontal);
+  globalThis.fetch=vraiFetch;
+  for(const s of [ctx.studioVoix,...ateliers])s.fermer();
+  await ferme(serveur);await ferme(collecte);await ferme(frontal);for(const s of fauxRelais)await ferme(s);
   if(service && service.exitCode===null){const arret=once(service,'exit');service.kill();await arret;}
-  fs.rmSync(d,{recursive:true,force:true,maxRetries:5,retryDelay:120});
+  // La préparation d'un média tout juste ajouté finit parfois après le ménage et recrée le dossier d'essai : on repasse.
+  for(let k=0;k<4;k++){
+    try{fs.rmSync(d,{recursive:true,force:true,maxRetries:5,retryDelay:120});}catch(e){if(k===3)throw e;}
+    await pause(250);if(!fs.existsSync(d))break;
+  }
 }

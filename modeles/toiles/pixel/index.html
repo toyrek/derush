@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Effets en pixels</title>
+<script>
+// Pas encore prête. Et si le démarrage échoue (atelier absent, nom inconnu), le rendu l'apprend tout de suite.
+window.__ready = false;
+addEventListener('error', (e) => { window.__bootFailed ??= e.error?.message || e.message || 'un fichier de la page n’a pas pu être chargé'; }, true);
+addEventListener('unhandledrejection', (e) => { window.__bootFailed ??= String(e.reason?.message ?? e.reason); });
+</script>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  /* l'effet reste au centre, ses pixels nets : il grossit par nombres entiers, jamais étiré */
+  body { display: grid; place-items: center; }
+  canvas { display: block; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<canvas id="dessin"></canvas>
+<script type="module">
+import {createFrame, clearFrame, createFx, composite} from '/animations/pixel/src/core/index.js';
+import {parPas} from './toile.js';
+
+// ——— LA PARTITION : l'effet et sa variante se choisissent au rendu, sans toucher à la page ———
+//   derush-toile rendre index.html --parametres "effet=ui/confetti&graine=11" --transparent -o rendu/effet.mov
+//   les noms des effets : derush-animation effets [mot]
+const options = new URLSearchParams(location.search);
+const nom = options.get('effet') || 'ui/confetti';
+const ZOOM = 4;   // la taille de la vidéo : un pixel de l'effet en couvre 4 (un autre format : --largeur et --hauteur)
+
+const catalogue = await (await fetch('/animations/pixel/effets.json')).json();
+if (!catalogue.includes(nom)) throw new Error(`Effet PixelFX inconnu : ${nom}. Cherche son nom avec « derush-animation effets ».`);
+const modele = await import(`/animations/pixel/src/fx/${nom}.js`);
+const [l, h] = modele.meta.size;
+const [x, y] = modele.meta.origin;
+const graine = options.has('graine') ? Number(options.get('graine')) : modele.meta.options?.seed ?? 1;
+
+const canvas = document.querySelector('canvas');
+canvas.width = l;
+canvas.height = h;
+const ctx = canvas.getContext('2d');
+const pixels = createFrame(l, h);
+const image = ctx.createImageData(l, h);
+
+/** Donne à l'effet le plus grand grossissement entier qui tient dans la fenêtre du rendu. */
+function cadrer() {
+  const grossi = Math.max(1, Math.floor(Math.min(innerWidth / l, innerHeight / h)));
+  canvas.style.width = `${l * grossi}px`;
+  canvas.style.height = `${h * grossi}px`;
+}
+let effet;
+const avancer = parPas(120, () => { effet = createFx(modele, {x, y, seed: graine}); }, (dt) => effet.update(dt));
+
+window.toile = {largeur: l * ZOOM, hauteur: h * ZOOM, fps: modele.meta.fps || 30, duree: modele.meta.duration, boucle: !!modele.meta.loop};
+window.renderAt = (t) => {
+  cadrer();
+  avancer(t);
+  clearFrame(pixels);
+  effet.draw(pixels);
+  composite(pixels, image.data);
+  ctx.putImageData(image, 0, 0);
+};
+window.__ready = true;
+</script>
+</body>
+</html>

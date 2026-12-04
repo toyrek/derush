@@ -1,19 +1,55 @@
 // Accepte les pourcentages de Studio et les ratios du rapport Analytics, y compris les relectures supérieures à 100 %.
-export function pointsDuTableau(texte,duree) {
-  const lignes=texte.trim().split(/\r?\n/).filter(Boolean);
-  if(lignes.length<2)throw new Error('Choisis un CSV ou colle le tableau avec ses en-têtes.');
-  const separateur=lignes[0].includes('\t')?'\t':lignes[0].includes(';')?';':',';
-  const cases=(l)=>l.split(separateur).map(s=>s.trim().replace(/^"|"$/g,''));
-  const titres=cases(lignes.shift()).map(s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,''));
-  const it=titres.findIndex(s=>/temps|second|position|video.*time|elapsed|progress|relative.*time/.test(s));
-  const ip=titres.findIndex(s=>/retention|audiencewatchratio|spectateurs|^pourcent|^%/.test(s));
-  if(it<0 || ip<0 || it===ip)throw new Error('Colonnes attendues : temps (s) et rétention (%), ou elapsedVideoTimeRatio et audienceWatchRatio.');
-  const nombre=(s)=>Number(s?.replace('%','').replace(',','.').trim());
-  return lignes.map(l=>{const v=cases(l);if(!v[it] || !v[ip])throw new Error('Une ligne du tableau est incomplète.');
-    const ts=v[it].includes(':')?v[it].split(':').reduce((n,s)=>n*60+nombre(s),0):nombre(v[it]);
-    const temps=/elapsedvideotimeratio/.test(titres[it])?ts*duree:/\%|percent|pourcent|relative.*time/.test(titres[it]) || v[it].includes('%')?ts*duree/100:ts;
-    return {temps,pourcent:nombre(v[ip])*(titres[ip]==='audiencewatchratio'?100:1)};});
+
+/** Découpe une ligne en cases. Une case entre guillemets garde ses séparateurs : « "1,5","45,2" » fait deux cases. */
+function casesDeLigne(ligne, separateur) {
+  const cases = [];
+  let courante = '', entreGuillemets = false;
+  for (let i = 0; i < ligne.length; i++) {
+    const c = ligne[i];
+    if (c === '"' && entreGuillemets && ligne[i + 1] === '"') { courante += '"'; i++; } // un guillemet doublé en vaut un
+    else if (c === '"') entreGuillemets = !entreGuillemets;
+    else if (c === separateur && !entreGuillemets) { cases.push(courante.trim()); courante = ''; }
+    else courante += c;
+  }
+  cases.push(courante.trim());
+  return cases;
 }
+
+/** Un nombre de tableur : « 45,2 % », « 1 000 » (espaces des milliers), « 0.8 ». NaN pour une case vide ou un mot. */
+function nombreDeTableur(s) {
+  const net = String(s ?? '').replace(/[\s  %]/g, '').replace(',', '.');
+  return net === '' ? NaN : Number(net);
+}
+
+/** Un temps : des secondes (« 12,5 ») ou une durée (« 1:02:03 »). */
+const tempsDeTableur = (s) => (s.includes(':') ? s.split(':').reduce((total, partie) => total * 60 + nombreDeTableur(partie), 0) : nombreDeTableur(s));
+
+/**
+ * Lit un tableau de rétention (CSV de YouTube Studio, rapport Analytics, tableau collé). Rend ses points et le nombre de
+ * lignes laissées de côté : une ligne « Total », une case vide ou un mot ne font plus refuser tout le tableau.
+ */
+export function lireTableau(texte, duree) {
+  const lignes = texte.trim().split(/\r?\n/).filter((l) => l.trim());
+  if (lignes.length < 2) throw new Error('Choisis un CSV ou colle le tableau avec ses en-têtes.');
+  const separateur = lignes[0].includes('\t') ? '\t' : lignes[0].includes(';') ? ';' : ',';
+  const titres = casesDeLigne(lignes.shift(), separateur).map((s) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, ''));
+  const it = titres.findIndex((s) => /temps|second|position|video.*time|elapsed|progress|relative.*time/.test(s));
+  const ip = titres.findIndex((s) => /retention|audiencewatchratio|spectateurs|visionnage relative|^pourcent|^%/.test(s));
+  if (it < 0 || ip < 0 || it === ip) throw new Error('Colonnes attendues : temps (s) et rétention (%), ou elapsedVideoTimeRatio et audienceWatchRatio.');
+  const enRatio = /elapsedvideotimeratio/.test(titres[it]), enPourcent = /%|percent|pourcent|relative.*time/.test(titres[it]);
+  const points = [];
+  let ignorees = 0;
+  for (const ligne of lignes) {
+    const v = casesDeLigne(ligne, separateur);
+    const t = tempsDeTableur(v[it] ?? ''), mesure = nombreDeTableur(v[ip]);
+    if (!Number.isFinite(t) || !Number.isFinite(mesure)) { ignorees++; continue; }
+    const temps = enRatio ? t * duree : enPourcent || v[it].includes('%') ? t * duree / 100 : t;
+    points.push({temps, pourcent: mesure * (titres[ip] === 'audiencewatchratio' ? 100 : 1)});
+  }
+  if (points.length < 2) throw new Error('Le tableau doit contenir au moins deux lignes de mesures : un temps et une rétention.');
+  return {points, ignorees};
+}
+export const pointsDuTableau = (texte, duree) => lireTableau(texte, duree).points;
 export async function relireLivraison(nom,{zone,info,el,esc,bouton,select,actions,api,commande,urlVideo,actif,viser,fermer}) {
   const {videos}=await api('GET','/api/publication/videos');if(!actif())return;
   if(!videos.length){zone.textContent='Rends d’abord une vidéo.';return;}
@@ -45,7 +81,10 @@ export async function relireLivraison(nom,{zone,info,el,esc,bouton,select,action
       }
       const duree=()=>{const t=Number.isFinite(film.duration)?film.duration:v.duree;if(!(t>0))throw new Error('Attends la lecture de la durée du fichier.');return t;};
       actions.importer=async()=>{const fichier=el('[data-fichier]').files[0];if(fichier?.size>1000000)throw new Error('Tableau limité à un mégaoctet.');
-        const t=duree();await commande('importer_retention',{...cible,duree:t,points:pointsDuTableau(fichier?await fichier.text():el('[data-csv]').value,t)});dessiner(await commande('lire_retention',cible));};
+        const t=duree(),tableau=lireTableau(fichier?await fichier.text():el('[data-csv]').value,t);
+        await commande('importer_retention',{...cible,duree:t,points:tableau.points});dessiner(await commande('lire_retention',cible));
+        // les lignes écartées sont dites : un tableau lu à moitié ne passe pas pour un tableau complet
+        if(ici())info.textContent=tableau.points.length+' mesures importées.'+(tableau.ignorees?' '+tableau.ignorees+' ligne(s) sans mesure lisible laissée(s) de côté.':'');};
       actions.youtube=async()=>{const jeton=el('[data-jeton]'),valeur=jeton.value;jeton.value='';
         if(valeur)await api('POST','/api/atelier-editorial/autoriser-retention',{...cible,identifiant:el('[data-chaine]').value.trim(),jeton:valeur});
         dessiner(await commande('lire_retention_youtube',{...cible,duree:duree(),debut:el('[data-de]').value,fin:el('[data-fin]').value}));};

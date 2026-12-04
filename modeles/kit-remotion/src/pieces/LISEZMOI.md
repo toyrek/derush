@@ -64,3 +64,4 @@ Outils partagés (`commun.ts`) : `usePolices()` (attendre les polices avant de m
 - Tout se calcule depuis le numéro d'image : le rendu donne toujours la même chose.
 - Les bruits qui vont avec (une page, un choc métallique, un clic) se posent sur l'image exacte du geste : les pièces ne
   jouent aucun son.
+Pour faire apparaître un repère sur une carte, importe `IconeAnimee` depuis `./pieces` et pose `<IconeAnimee geste="reperer" taille={110} couleur="#dd6449" />` dans une séquence. Les gestes `cocher` et `fleche` révèlent le trait. La durée se donne en secondes avec `duree`. La propriété `icone` accepte aussi une autre icône de Lucide.

@@ -12,10 +12,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.env.DERUSH_SUPPORT ??= path.join(os.tmpdir(), 'derush-essai-pieces');
-const {roleProbable, typeDe} = await import(`${D}/lib/pieces.mjs`);
+const {roleProbable, typeDe} = await import(pathToFileURL(path.join(D, 'lib', 'pieces.mjs')).href);
 const CAS = [
   ['02_Logos_retenus/MJC_Persan_retenu.png', 'logo', 'une image rangée dans un dossier de logos'],
   ['03_Explorations/E01_Logo_MJC_retro_de_YABAI.png', 'logo', 'une image dont le nom dit « logo »'],
@@ -50,24 +53,26 @@ for (const [chemin, voulu, quoi] of CAS) {
 }
 
 // ——— Le pack et le kit ———
-const {Projet} = await import(`${D}/lib/projet.mjs`);
-const {exporterPack} = await import(`${D}/lib/pack.mjs`);
-const {cheminFiltre} = await import(`${D}/lib/couleurs.mjs`);
-const {FFMPEG, POLICE} = await import(`${D}/lib/outils.mjs`);
+const {Projet} = await import(pathToFileURL(path.join(D, 'lib', 'projet.mjs')).href);
+const {exporterPack} = await import(pathToFileURL(path.join(D, 'lib', 'pack.mjs')).href);
+const {cheminFiltre} = await import(pathToFileURL(path.join(D, 'lib', 'couleurs.mjs')).href);
+const {FFMPEG, POLICE} = await import(pathToFileURL(path.join(D, 'lib', 'outils.mjs')).href);
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'derush-essai-pack-'));
 const tmpdirAvant = process.env.TMPDIR;
 const lire = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 try {
   const ff = (args) => execFileSync(FFMPEG, ['-v', 'error', '-y', ...args]);
-  // un dossier comme ceux de Windows (« C: ») avec une apostrophe, une virgule, des crochets et un point-virgule
-  const bizarre = path.join(base, 'C:', 'tmp d’été l\'an, [1]; x');
+  // un dossier comme ceux de Windows (« C: ») avec une apostrophe, une virgule, des crochets et un point-virgule.
+  // Sous Windows même, « : » est interdit dans un nom : le « C: » du disque, déjà dans le chemin, fait le même essai.
+  const WIN = process.platform === 'win32';
+  const bizarre = path.join(base, ...(WIN ? [] : ['C:']), 'tmp d’été l\'an, [1]; x');
   fs.mkdirSync(bizarre, {recursive: true});
 
   console.log('\nUn chemin dans un filtre de FFmpeg');
   if (POLICE) {
-    const police = path.join(bizarre, 'po:lice.ttf');
+    const police = path.join(bizarre, WIN ? 'police.ttf' : 'po:lice.ttf');
     fs.copyFileSync(POLICE, police);
-    const texte = path.join(bizarre, 't:1.txt');
+    const texte = path.join(bizarre, WIN ? 't1.txt' : 't:1.txt');
     fs.writeFileSync(texte, 'Bonjour « été » : 10 % \'ok\'');
     let ok = true;
     try { ff(['-f', 'lavfi', '-i', 'color=c=black:s=320x80:d=1', '-vf', `drawtext=fontfile=${cheminFiltre(police)}:textfile=${cheminFiltre(texte)}:expansion=none:fontsize=20:fontcolor=white`, '-frames:v', '1', path.join(base, 'texte.png')]); } catch { ok = false; }
@@ -215,7 +220,7 @@ try {
 
   // ——— Une pièce jointe coupée en route ———
   console.log('\nUne pièce jointe coupée en route');
-  const {televerserPiece, listerPieces} = await import(`${D}/lib/pieces.mjs`);
+  const {televerserPiece, listerPieces} = await import(pathToFileURL(path.join(D, 'lib', 'pieces.mjs')).href);
   const {Readable} = await import('node:stream');
   let morceaux = 0;
   const coupe = new Readable({read() { if (morceaux++ < 3) this.push(Buffer.alloc(64 * 1024, 1)); else this.destroy(new Error('envoi coupé')); }});

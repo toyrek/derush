@@ -17,6 +17,9 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {register} from 'node:module';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 if (/^-/.test(process.argv[2] ?? '')) { console.log(`Usage : node ${path.relative(process.cwd(), process.argv[1])} [dossier temporaire]`); process.exit(0); }
@@ -160,10 +163,10 @@ export async function resolve(specifier, context, next) {
 `);
 register(pathToFileURL(path.join(B, 'crochets.mjs')).href);
 
-const DM = await import(`${D}/lib/drive-medias.mjs`);
-const {etatDrive} = await import(`${D}/lib/drive.mjs`);
-const {Projet} = await import(`${D}/lib/projet.mjs`);
-const {arreterEnfants} = await import(`${D}/lib/outils.mjs`);
+const DM = await import(pathToFileURL(path.join(D, 'lib', 'drive-medias.mjs')).href);
+const {etatDrive} = await import(pathToFileURL(path.join(D, 'lib', 'drive.mjs')).href);
+const {Projet} = await import(pathToFileURL(path.join(D, 'lib', 'projet.mjs')).href);
+const {arreterEnfants} = await import(pathToFileURL(path.join(D, 'lib', 'outils.mjs')).href);
 
 const resultats = [];
 const essai = async (nom, verifier) => {
@@ -216,12 +219,12 @@ await essai('l’EXIF d’une photo : sa date et son fuseau ; rien dans une phot
 });
 await essai('« va dans mon Drive, récupère les vidéos » se reconnaît ; « monte la vidéo » non', () => DM.parleDuDrive('Va dans mon Drive, récupère les vidéos du Japon') && DM.parleDuDrive('prends les rushs de mon séjour sur le drive') && !DM.parleDuDrive('monte la vidéo du vendredi') && !DM.parleDuDrive('le drive-in de Kyoto'));
 await essai('la consigne Drive de l’IA de montage : un fichier précis se copie depuis drive/, des rushes en nombre passent par « Depuis mon Drive »', async () => {
-  const {consigneDrive} = await import(`${D}/lib/drive.mjs`);
+  const {consigneDrive} = await import(pathToFileURL(path.join(D, 'lib', 'drive.mjs')).href);
   const c = consigneDrive('claude');
   return (/un son ou une image précis qu’il te nomme, copie-le depuis `drive\/` \(des rushes en nombre : « Depuis mon Drive », plus bas\)/.test(c) && !/une image du Drive, copie-le/.test(c)) || c;
 });
 await essai('un document du Drive (le brief, le logo) n’est pas une recherche de rushes ; des vidéos avec un document, si ; une seule règle (lib/commun.mjs)', async () => {
-  const C = await import(`${D}/lib/commun.mjs`);
+  const C = await import(pathToFileURL(path.join(D, 'lib', 'commun.mjs')).href);
   const non = ['Va chercher mon brief dans mon Google Drive, et monte la vidéo en suivant ce qui y est écrit.', 'prends le logo dans mon Drive', 'récupère ma charte graphique sur le Drive'];
   const oui = ['va chercher le script et les vidéos du tournage sur mon Drive', 'va dans mon Drive, prends la vidéo du temple'];
   return (DM.parleDuDrive === C.parleDuDrive && !non.some(DM.parleDuDrive) && oui.every(DM.parleDuDrive)) || [non.map(DM.parleDuDrive), oui.map(DM.parleDuDrive)];
@@ -412,8 +415,11 @@ await attendre(() => P.d.medias.every((m) => m.type !== 'video' || m.etapes?.ond
 arreterEnfants();
 await pause(400);
 const tousBons = resultats.every(Boolean);
+// Ce qui était là au début. Dans le dossier temporaire de l'ordinateur, d'autres programmes retirent leurs propres fichiers
+// pendant l'essai : là, seul ce qui est encore présent juste avant d'effacer est suivi. Un dossier donné, lui, ne doit rien perdre.
+const aGarder = process.argv[2] ? dejaLa : dejaLa.filter((n) => fs.existsSync(path.join(parent, n)));
 if (tousBons) fs.rmSync(T, {recursive: true, force: true});
-await essai('le dossier donné n’a rien perdu : seul le dossier d’essai créé dedans est effacé', () => path.dirname(T) === parent && dejaLa.every((n) => fs.existsSync(path.join(parent, n))) && (!tousBons || !fs.existsSync(T)));
+await essai('le dossier donné n’a rien perdu : seul le dossier d’essai créé dedans est effacé', () => path.dirname(T) === parent && aGarder.every((n) => fs.existsSync(path.join(parent, n))) && (!tousBons || !fs.existsSync(T)));
 console.log(`\n${resultats.filter(Boolean).length} essais réussis sur ${resultats.length}`);
 if (!resultats.every(Boolean)) console.log(`Dossier d’essai gardé : ${T}`);
 process.exit(resultats.every(Boolean) ? 0 : 1);

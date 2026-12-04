@@ -10,7 +10,7 @@ Dans **Idées**, retiens les histoires qui te plaisent. Choisis **Monter mainten
 
 Dans **Vidéos**, regarde le montage et sa note pour les réseaux. Tu peux choisir une deuxième IA pour un autre avis, demander une nouvelle version, puis valider et télécharger le MP4. **Créer une copie de montage** place dans la bibliothèque du PC un projet avec les rushs d’origine et les coupes de cette version.
 
-Sur le téléphone, ouvre la **télécommande 5G** avec le droit de pilotage puis **Carnets de vlogs**. Les livraisons y apparaissent même si un autre projet est ouvert sur l’ordinateur. **Me prévenir quand un vlog est prêt** active les notifications de cette session 5G, y compris lorsque la télécommande est fermée. Sur iPhone, ajoute la télécommande à l’écran d’accueil et ouvre-la depuis son icône pour activer cette option. Le texte de la notification est le même pour tous les films. Pour une vidéo livrée dans un projet ordinaire, utilise **Analyser pour les réseaux** sous la vidéo.
+Sur le téléphone, ouvre la télécommande reliée **à distance** avec le droit de pilotage, puis **Carnets de vlogs**. Les livraisons y apparaissent même si un autre projet est ouvert sur l’ordinateur. **Me prévenir quand un vlog est prêt** active les notifications tant que cet accès à distance reste ouvert, y compris lorsque la télécommande est fermée. Sur iPhone, ajoute la télécommande à l’écran d’accueil et ouvre-la depuis son icône pour activer cette option. Le texte de la notification est le même pour tous les films. Pour une vidéo livrée dans un projet ordinaire, utilise **Analyser pour les réseaux** sous la vidéo.
 
 ## Monter avec un agent externe
 
@@ -20,13 +20,19 @@ Dans **OpenBot → Serveurs MCP → Connecter un MCP personnalisé**, choisis **
 
 Exemple de demande à OpenBot ou Hermes : « Monte les rushes de ce projet, rends une première version, puis demande à Dérush sa note pour les réseaux. Montre-moi les deux corrections les plus importantes et les secondes concernées. » Les gestes, le rendu et l’analyse ont leurs propres états. Le monteur peut reprendre une version, la corriger et rendre une seconde vidéo. [Guide des commandes](../competences/derush-piloter/SKILL.md)
 
+Un agent relié commence par l’outil `faire_le_point` : en une réponse, Dérush lui dit quel projet est ouvert, où en sont les médias, ce qui travaille, quelles vidéos sont livrées avec leur note, et quoi faire ensuite. `chercher_outils` lui retrouve une commande à partir de quelques mots (« sous-titres », « couper un silence »), classée par pertinence.
+
 Tu peux aussi dire « Confie ce montage à Claude dans Dérush. Si son forfait est épuisé, passe à GPT‑6.2 Astra au maximum et termine dans le même projet. » L’agent consulte les modèles de ton compte et confie le relais à Dérush dès le départ. Tu peux alors fermer le chat en laissant Dérush ouvert. Si le quota s’est épuisé avant le choix du relais, demande « Reprends ce montage dans Dérush avec Astra au maximum ». Les rushes, la timeline, les fichiers de travail et les consignes restent dans le projet.
 
-## Piloter le montage en 5G
+## Suivre et piloter depuis ton téléphone
 
-Pour **piloter le montage** depuis ton téléphone, clique sur **Téléphone** dans la bibliothèque du PC ou dans le menu du projet, puis **À distance · 5G → Ouvrir la 5G avec le chat**. Scanne le QR ou ouvre son lien sur ton téléphone. Compare les deux chiffres et clique **Relier ce téléphone** sur le PC. Tu peux faire ce jumelage en Wi-Fi avant de partir, puis basculer en 5G. Depuis le menu du téléphone, **Ouvrir un projet du PC** permet de choisir un montage de la bibliothèque.
+Clique sur **Téléphone** dans la bibliothèque du PC ou dans le menu du projet. La fenêtre **Suivre sur mon téléphone** propose deux façons de relier ton téléphone : choisis la case qui correspond à l’endroit où tu es.
 
-Le chat permet de lancer le montage, d’envoyer une correction ou de l’arrêter. Le direct montre les images du rendu, les vues de l’IA ou un aperçu du plan au curseur du PC. Touche une version livrée pour la lire avec le son ou l’enregistrer. L’invitation vaut dix minutes. Le téléphone relié fonctionne tant que Dérush et l’accès restent ouverts, avec une connexion Internet sur les deux appareils. **Couper la 5G** ferme le relais et déconnecte les appareils. Une nouvelle ouverture crée un autre lien. [Relais HTTPS temporaire de Cloudflare](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+**Même Wi-Fi** (à la maison, sans Internet). Clique **Allumer**, scanne le code avec l’appareil photo du téléphone, compare le nombre affiché des deux côtés, puis clique **Relier ce téléphone** sur le PC. Si la page ne s’ouvre pas sur le téléphone, la fenêtre dit pourquoi. Sous Windows, elle lit le pare-feu : quand il refuse ton téléphone (ton réseau est classé « Privé » alors que Dérush n’est autorisé que sur « Public », par exemple), elle affiche les trois gestes à faire et le bouton **Ouvrir le réglage de Windows**. Dérush ne modifie jamais le pare-feu lui-même. L’avertissement disparaît tout seul une fois le réglage fait.
+
+**À distance** (en 4G, en 5G ou sur un autre Wi-Fi). Clique **Ouvrir l’accès à distance**. Dérush prépare un lien sécurisé et affiche où il en est ; la première fois, il télécharge son relais, compte une minute de plus. Scanne le code ou ouvre son lien sur ton téléphone, compare le nombre, puis clique **Relier ce téléphone** sur le PC. Depuis le menu du téléphone, **Ouvrir un projet du PC** permet de choisir un montage de la bibliothèque.
+
+Le chat permet de lancer le montage, d’envoyer une correction ou de l’arrêter. Le direct montre les images du rendu, les vues de l’IA ou un aperçu du plan au curseur du PC. Touche une version livrée pour la lire avec le son ou l’enregistrer. L’invitation vaut dix minutes. Le téléphone relié fonctionne tant que Dérush et l’accès restent ouverts, avec une connexion Internet sur les deux appareils ; le PC ne se met pas en veille tout seul pendant ce temps. Si tu fermes la fenêtre de Dérush alors qu’un téléphone est relié à distance, Dérush continue de tourner sans fenêtre pour lui (jusqu’à douze heures après son dernier signe) : relance Dérush pour retrouver la fenêtre et fermer l’accès. **Fermer l’accès à distance** ferme le relais et déconnecte les appareils. Chaque ouverture crée un autre lien : le téléphone doit alors être relié de nouveau, et sa page le dit quand son ancien lien ne marche plus. [Relais HTTPS temporaire de Cloudflare](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 
 ## Faire enregistrer la voix off sur un téléphone
 
@@ -89,6 +95,8 @@ Ton montage est un **squelette**, pas une contrainte : tu marques ce qui est ess
 - **À droite**, la conversation avec Claude : tes messages et tes pièces jointes, ses réponses, ses vidéos. Quand tu sélectionnes un plan ou un effet, ses réglages prennent la place ; la croix ou `Échap` ramène Claude.
 - **En bas**, la timeline **Suivi** montre les plans de l’IA en direct. Choisis **Montage précis** pour couper, déplacer un effet ou ajouter une note. Tu retrouves le même instant et le même zoom dans les deux vues. La piste de l’IA montre aussi les images de son rendu. Un clic lit la vidéo à cet endroit.
 - **En haut à droite**, le bouton « Demander à Claude ».
+
+**Les raccourcis, avec tes touches.** Ce manuel les écrit avec les signes du Mac. Sur un PC (Windows, Linux), lis `⌘` comme `Ctrl`, `⌥` comme `Alt`, `⇧` comme `Maj`, `↵` comme `Entrée` et `⌫` comme `Suppr` : `⌘Z` est `Ctrl+Z`. Dans Dérush, tu n'as rien à traduire : sur un PC, les bulles d'aide, les messages et la fenêtre des raccourcis (la touche `?`) les affichent déjà avec les touches de ton clavier.
 
 ## Tous les formats, même très lourds
 
@@ -309,7 +317,9 @@ Dès que tu déposes une vidéo, elle a une image (en moins d'une seconde), puis
 
 ## Avant de publier : analyser et partager
 
-Sous chaque vidéo de l'IA, et à la fin de « Créer la vidéo », les boutons **Analyser** et **Partager** ouvrent le même écran, avec la vidéo à gauche et ce que Dérush a mesuré dessus (format, durée, première parole, débit, blancs, coupes, niveau du son).
+Sous chaque vidéo de l'IA, et à la fin de « Créer la vidéo », le grand bouton **Faire noter ma vidéo** et le bouton **Partager** ouvrent le même écran, avec la vidéo à gauche et ce que Dérush a mesuré dessus (format, durée, première parole, débit, blancs, coupes, niveau du son).
+
+**Faire noter ma vidéo.** Un clic suffit : l'analyse part tout de suite, sans autre question. Le bouton dit ensuite où il en est (« … note ta vidéo », avec le nom de ton IA), puis garde la note dans son anneau (« 82 sur 100 ») : un clic rouvre le détail. Si la vidéo est refaite, sa nouvelle version repart sans note. Une analyse qui n'aboutit pas le dit sur le bouton : un clic montre pourquoi et permet de réessayer.
 
 **L'analyse.** Ton IA regarde la vidéo finie : elle lit ce qui est dit, regarde les trois premières secondes, l'ensemble et la fin, relit ses repères datés sur TikTok, Instagram et YouTube, et cherche ce qui marche en ce moment sur ton sujet. Tu obtiens :
 - une **note sur 100** (calculée par Dérush à partir des huit notes, toujours de la même façon) et une note par réseau ;
@@ -370,6 +380,16 @@ Ton IA a la même voix claire (la commande `derush-son`) et **mixe** : la voix d
 - **Ton IA étalonne aussi** : elle reçoit les mesures de chaque plan et tes réglages, corrige ce qui est faux, puis harmonise tout le film.
 
 Une voix off ou une musique posée *par-dessus* a les mêmes réglages (garder, volume, voix isolée), dans sa fiche.
+
+## Demander une animation
+
+Dans la zone d’écriture, ouvre **Styles → Animations illustrées**, choisis l’un des dix modèles puis décris ce que tu veux y voir. Par exemple, choisis **Décor en papier plié** et écris « Fais sortir le village d’une carte qui s’ouvre ».
+
+Dans le montage, écris par exemple « Fais marcher un personnage à l’encre pendant trois secondes » ou « Ajoute des confettis en pixels au moment où le score apparaît ». Ton IA peut aussi déplier un décor en papier, animer une icône, dessiner un schéma au rythme de ta voix ou faire tourner la caméra autour d’un objet 3D. **Connexions → Dessins et animations** installe les ateliers en une fois. Le premier usage peut aussi installer l’atelier choisi. Les rendus se font ensuite sur l’ordinateur.
+
+Pour travailler sur une scène Blender ouverte, utilise **Connexions → Scène Blender ouverte → Ajouter à Blender**. Dans les préférences de Blender, active **MCP for Blender** et sa connexion locale, puis clique sur **Autoriser** dans Dérush. **Couper** retire l’accès de Dérush et de ton IA. La connexion de l’extension, elle, reste ouverte dans Blender tant que tu ne l’éteins pas : n’importe quel programme de cet ordinateur peut alors y faire exécuter du code. Éteins-la dans Blender quand tu as fini. Si ton Blender a déjà une version trop ancienne de l’extension, la carte le dit : retire-la dans les préférences de Blender, puis clique de nouveau sur **Ajouter à Blender**.
+
+**Photo vers objet 3D · Idol** est une option. Le téléchargement de DINOv3 demande un compte Hugging Face autorisé par Meta. Une fois les modèles préparés, la photo est traitée sur cet ordinateur. Un fichier PLY à splats gaussiens déjà disponible peut servir directement au montage.
 
 ## De vrais sons (bibliothèque, Real SFX, Earshot)
 

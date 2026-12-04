@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Le paysage de papier</title>
+<script>
+// Pas encore prête. Et si le démarrage échoue (atelier absent), le rendu l'apprend tout de suite.
+window.__ready = false;
+addEventListener('error', (e) => { window.__bootFailed ??= e.error?.message || e.message || 'un fichier de la page n’a pas pu être chargé'; }, true);
+addEventListener('unhandledrejection', (e) => { window.__bootFailed ??= String(e.reason?.message ?? e.reason); });
+</script>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+<script type="importmap">{"imports":{"three":"/lib/three/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas></canvas>
+<script type="module">
+import * as THREE from 'three';
+import {hinge, extrudedLayerStack, paperLights} from '/animations/papier/lib/paperkit-3d.js';
+import {parPas, fenetre, champVertical} from './toile.js';
+
+// ——— LA PARTITION : les feuilles, leurs couleurs et le rythme du dépliage ———
+const COULEURS = {ciel: '#faf3e6', sol: '#efe3c9'};
+const FEUILLES = [   // chaque feuille : son contour (x, y), sa couleur, sa place au sol (x, z)
+  {points: [[-2.2, 0], [0, 2.7], [2.25, 0]], couleur: '#638e88', x: -1.3, z: -0.8},
+  {points: [[-1.85, 0], [-0.3, 2.45], [1.8, 0]], couleur: '#d39f63', x: 1.55, z: -0.55},
+  {points: [[-1.5, 0], [0, 1.35], [1.5, 0]], couleur: '#467365', x: -0.2, z: 0.6},
+];
+const ECART = 0.42;   // secondes entre deux feuilles qui se lèvent
+const DUREE = 2.4;    // secondes : les trois feuilles sont levées vers 1,9 s, puis l'image tient une demi-seconde
+
+// la page remplit la fenêtre du rendu : 1920 × 1080, ou le format demandé (--largeur 1080 --hauteur 1920)
+const {L, H, net} = fenetre();
+const rendu = new THREE.WebGLRenderer({canvas: document.querySelector('canvas'), alpha: true, antialias: true, preserveDrawingBuffer: true});
+rendu.setSize(L * net, H * net, false);   // autant de points que la vidéo en demande (--echelle)
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(COULEURS.ciel);
+// dans une image verticale, la caméra s'ouvre pour garder tout le paysage
+const camera = new THREE.PerspectiveCamera(champVertical(33, L / H), L / H, 0.1, 100);
+camera.position.set(1.6, 3.8, 10);
+camera.lookAt(0, 1, 0);
+paperLights(scene, {mapSize: 512});
+
+const plis = FEUILLES.map(({points, couleur, x, z}) => {
+  const relief = extrudedLayerStack(points, {layers: [{depth: 0.08, color: couleur, z: 0}], seed: 12});
+  const pli = hinge(relief, {at: new THREE.Vector3(x, 0, z), open: 0});
+  scene.add(pli.group);
+  return pli;
+});
+const sol = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({color: COULEURS.sol}));
+sol.rotation.x = -Math.PI / 2;
+sol.position.y = -0.07;
+scene.add(sol);
+
+// les charnières avancent à pas fixes, et repartent de zéro si le temps recule : le même instant donne la même image
+const avancer = parPas(60, () => plis.forEach((pli, i) => { pli.reset(0); pli.set(1, i * ECART); }), (dt) => plis.forEach((pli) => pli.update(dt)));
+window.toile = {largeur: L, hauteur: H, duree: DUREE, fps: 30};
+window.renderAt = (t) => { avancer(t); rendu.render(scene, camera); };
+window.__ready = true;
+</script>
+</body>
+</html>

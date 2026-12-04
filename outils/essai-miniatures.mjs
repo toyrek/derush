@@ -5,6 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {register} from 'node:module';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 if (process.argv[2] === '--simuler') {
   const [moteur, dossier] = process.argv.slice(3, 5);

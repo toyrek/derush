@@ -12,6 +12,9 @@ import path from 'node:path';
 import http from 'node:http';
 import {execFileSync, spawn, spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'derush-essai-ameliorations-'));
 const ICI = path.dirname(fileURLToPath(import.meta.url));
@@ -54,9 +57,11 @@ const fp = await S.fondSonore(propre);
 const fs2 = await S.fondSonore(sale);
 essai('une voix sans souffle (silence entre les mots) : déjà nettoyée', fp?.deja_nettoye === true, JSON.stringify(fp));
 essai('une voix avec un souffle de ventilation (écart sous 36 dB) : à débruiter', fs2?.deja_nettoye === false && fs2.ecart_db < 36, JSON.stringify(fs2));
-const auto1 = await S.voixClaire(propre, path.join(tmp, 'auto-propre.wav'), {force: 'auto'});
+// le moteur « classique » (FFmpeg), présent partout : sur un PC où NVIDIA Broadcast ou Maxine est là, « auto » leur
+// confierait la voix, et ce qui est fait ne se dirait plus de la même façon
+const auto1 = await S.voixClaire(propre, path.join(tmp, 'auto-propre.wav'), {force: 'auto', moteur: 'classique'});
 essai('voix claire « auto » sur une voix propre : « léger », sans débruitage, et dit pourquoi', auto1.force === 'leger' && auto1.fait.some((x) => /aucun débruitage/.test(x)) && /déjà été nettoyée/.test(auto1.pourquoi ?? ''), `${auto1.force} ${auto1.pourquoi}`);
-const auto2 = await S.voixClaire(sale, path.join(tmp, 'auto-sale.wav'), {force: 'auto'});
+const auto2 = await S.voixClaire(sale, path.join(tmp, 'auto-sale.wav'), {force: 'auto', moteur: 'classique'});
 essai('voix claire « auto » sur une voix avec souffle : « normal », souffle retiré', auto2.force === 'normal' && auto2.fait.some((x) => /souffle retiré/.test(x)), `${auto2.force}`);
 essai('la voix claire donne la brillance avant et après', Number.isFinite(auto2.avant.brillance_db) && Number.isFinite(auto2.apres.brillance_db));
 essai('une voix sans aigus (sous −16 dB) : « sourde », avec le conseil', /sourde/.test(S.avisBrillance(-18.3) ?? '') && /derush-son clair/.test(S.avisBrillance(-16.8) ?? ''));

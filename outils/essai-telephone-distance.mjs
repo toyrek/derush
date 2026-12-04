@@ -1,4 +1,4 @@
-// Une session 5G et deux projets jetables. Le relais est simulé, sauf avec DERUSH_ESSAI_RELAIS_PUBLIC=1.
+// L'accès à distance du téléphone, sur deux projets jetables. Le relais est simulé, sauf avec DERUSH_ESSAI_RELAIS_PUBLIC=1.
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -6,6 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import {setTimeout as attendre} from 'node:timers/promises';
 import {test} from 'node:test';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 const dossier=fs.mkdtempSync(path.join(os.tmpdir(),'derush-mobile-'));
 process.env.DERUSH_SUPPORT=path.join(dossier,'support');
@@ -117,5 +120,141 @@ await test('Piloter un montage depuis un téléphone relié',async t=>{
     assert.equal((await lire('/api/etat')).status,401);
     await telephone.agir('eteindre');assert.equal(telephone.etat().phase,'ferme');
     assert.equal(telephone.etat().appareils.length,0);
+  });
+});
+
+// Ce que la fenêtre du PC montre pendant que l'accès s'ouvre, et quand le relais tombe en panne. Les relais sont
+// tous faux : rien ne sort de cet ordinateur.
+await test('L’ouverture de l’accès à distance : ses étapes, ses pannes', async (t) => {
+  const source = sourceDerush({P: null, porteTete: 0}, {ouvrirProjet: () => {}, demander: async () => ({ok: true})});
+  const adresse = 'https://essai-etapes.trycloudflare.com';
+  const nouveau = (tunnel) => {
+    const telephone = creerTelephoneDistant({source, tunnel, eveil: () => {}});
+    t.after(() => telephone.fermer());
+    return telephone;
+  };
+  const quand = (telephone, vrai) => attendreEtat(() => { const e = telephone.etat(); return vrai(e) ? e : null; });
+
+  await t.test('la fenêtre du PC suit chaque étape, puis reçoit le lien', async () => {
+    let avancer; // l'essai laisse passer le faux relais d'une étape à la suivante
+    let clore;
+    async function tunnel(origine, signal, surEtape) {
+      for (const etape of ['installation', 'connexion', 'adresse']) {
+        surEtape(etape);
+        await new Promise((ok) => { avancer = ok; });
+      }
+      return {url: adresse, fermeture: new Promise((ok) => { clore = ok; }), arreter: () => clore()};
+    }
+    const telephone = nouveau(tunnel);
+    const depart = await telephone.agir('allumer', {ecrire: true});
+    assert.equal(depart.phase, 'ouverture');
+    assert.equal(depart.etape, 'porte');
+    assert.equal(depart.adresse, null);
+    for (const etape of ['installation', 'connexion', 'adresse']) {
+      const e = await quand(telephone, (x) => x.etape === etape);
+      assert.equal(e.phase, 'ouverture');
+      assert.equal(e.ecoute, false);
+      avancer();
+    }
+    const ouvert = await quand(telephone, (x) => x.phase === 'ouvert' && x.jumelage);
+    assert.equal(ouvert.etape, null);
+    assert.equal(ouvert.adresse, adresse);
+    assert.ok(ouvert.jumelage.lien.startsWith(`${adresse}/#j=`));
+
+    // le relais s'arrête tout seul (Internet coupé, ordinateur en veille) : l'accès se ferme et dit pourquoi
+    clore();
+    const tombe = await quand(telephone, (x) => x.phase === 'erreur');
+    assert.match(tombe.erreur, /s’est fermé tout seul/);
+    assert.equal(tombe.adresse, null);
+    assert.equal(tombe.appareils.length, 0);
+  });
+
+  await t.test('une panne dite par le relais s’affiche telle quelle, une erreur du système jamais', async () => {
+    const panne = Object.assign(new Error('Le relais refuse pour le moment d’ouvrir un nouveau lien. Attends dix minutes, puis réessaie.'), {relais: true});
+    const refuse = nouveau(async () => { throw panne; });
+    await refuse.agir('allumer');
+    assert.equal((await quand(refuse, (x) => x.phase === 'erreur')).erreur, panne.message);
+
+    const casse = nouveau(async () => { throw new Error('spawn cloudflared ENOENT'); });
+    await casse.agir('allumer');
+    const e = await quand(casse, (x) => x.phase === 'erreur');
+    assert.match(e.erreur, /n’a pas pu s’ouvrir/);
+    assert.doesNotMatch(e.erreur, /ENOENT|spawn/);
+  });
+
+  await t.test('une adresse qui n’est pas celle du relais attendu est refusée, et le relais arrêté', async () => {
+    let arrets = 0;
+    const telephone = nouveau(async () => ({url: 'https://ailleurs.example.com', fermeture: new Promise(() => {}), arreter: () => { arrets++; }}));
+    await telephone.agir('allumer');
+    const e = await quand(telephone, (x) => x.phase === 'erreur');
+    assert.match(e.erreur, /adresse inattendue/);
+    assert.equal(e.adresse, null);
+    assert.equal(arrets, 1);
+  });
+
+  await t.test('« Annuler l’ouverture » arrête le relais en route, sans message d’erreur', async () => {
+    let recu = null; // le signal d'arrêt donné au relais
+    const tunnel = (origine, signal) => new Promise((ok, ko) => {
+      recu = signal;
+      signal.addEventListener('abort', () => ko(new Error('arrêté')), {once: true});
+    });
+    const telephone = nouveau(tunnel);
+    await telephone.agir('allumer');
+    await attendreEtat(() => recu);
+    assert.equal(telephone.etat().phase, 'ouverture');
+    const e = await telephone.agir('eteindre');
+    assert.equal(recu.aborted, true);
+    assert.equal(e.phase, 'ferme');
+    assert.equal(e.erreur, null);
+    await attendre(50);
+    assert.equal(telephone.etat().phase, 'ferme');
+  });
+
+  await t.test('tant que l’accès n’est pas ouvert, la fenêtre ne peut rien régler', async () => {
+    const telephone = nouveau(async () => { throw new Error('jamais appelé'); });
+    await assert.rejects(telephone.agir('jumelage'), /Ouvre d’abord l’accès à distance/);
+    await assert.rejects(telephone.agir('regler', {ecrire: true}), /Ouvre d’abord l’accès à distance/);
+  });
+
+  // « recents » du résumé : ce que le serveur lit pour ne pas s'arrêter avec sa fenêtre (lib/serveur.mjs, doitQuitter)
+  await t.test('un téléphone relié compte douze heures après son dernier signe : il retient Dérush, fenêtre fermée', async () => {
+    let heure = Date.now(); // l'horloge de la porte, que l'essai avance
+    let origine = null;
+    const hote = 'essai-recents.trycloudflare.com';
+    const telephone = creerTelephoneDistant({source, maintenant: () => heure, eveil: () => {},
+      tunnel: async (o) => { origine = o; return {url: `https://${hote}`, fermeture: new Promise(() => {}), arreter: () => {}}; }});
+    t.after(() => telephone.fermer());
+    assert.deepEqual(telephone.resume(), {actif: false, en_ligne: 0, recents: 0});
+    await telephone.agir('allumer');
+    const invitation = (await quand(telephone, (x) => x.jumelage)).jumelage;
+    // ouvert, mais personne n'est relié : rien ne retient Dérush
+    assert.deepEqual(telephone.resume(), {actif: true, en_ligne: 0, recents: 0});
+
+    const moi = crypto.randomBytes(18).toString('base64url');
+    const demander = (chemin, corps = null, jeton = null) => fetch(origine + chemin, {
+      method: corps ? 'POST' : 'GET', signal: AbortSignal.timeout(20000), ...(corps ? {body: JSON.stringify(corps)} : {}),
+      headers: {Host: hote, 'X-Forwarded-Proto': 'https', ...(corps ? {'Content-Type': 'application/json'} : {}), ...(jeton ? {'X-Derush-Telephone': jeton} : {})},
+    });
+    const code = new URLSearchParams(new URL(invitation.lien).hash.slice(1)).get('j');
+    await demander('/api/jumeler', {moi, code});
+    await telephone.agir('repondre', {demande: telephone.etat().demandes[0].id, accepter: true});
+    const {jeton} = await (await demander('/api/jumeler', {moi})).json();
+    assert.ok(jeton);
+    assert.equal((await demander('/api/etat', null, jeton)).status, 200);
+    assert.deepEqual(telephone.resume(), {actif: true, en_ligne: 1, recents: 1});
+
+    // le téléphone part en veille dans une poche : plus « en ligne », mais l'accès sert encore
+    heure += 3600e3;
+    assert.deepEqual(telephone.resume(), {actif: true, en_ligne: 0, recents: 1});
+    // treize heures sans un signe : il ne retient plus Dérush, et reste relié
+    heure += 12 * 3600e3;
+    assert.deepEqual(telephone.resume(), {actif: true, en_ligne: 0, recents: 0});
+    assert.equal(telephone.etat().appareils.length, 1);
+    // il revient : il compte de nouveau
+    assert.equal((await demander('/api/etat', null, jeton)).status, 200);
+    assert.equal(telephone.resume().recents, 1);
+
+    await telephone.agir('eteindre');
+    assert.deepEqual(telephone.resume(), {actif: false, en_ligne: 0, recents: 0});
   });
 });

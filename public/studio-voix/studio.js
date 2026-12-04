@@ -1,6 +1,9 @@
 import {creerVisualiseur} from './signal.js';
 
+// Cette page doit tourner sur un téléphone d'il y a quelques années : pas d'écriture plus récente que « ?. » et « ?? ».
 const el = (id) => document.getElementById(id);
+// La page a démarré : l'aide prévue pour un navigateur qui ne la lance pas n'a plus lieu d'être.
+el('aide-depart').hidden = true;
 let invitation = '';
 try {
   const fragment = location.hash.slice(1);
@@ -9,7 +12,7 @@ try {
     sessionStorage.setItem('derush-invitation', fragment);
     history.replaceState(null, '', location.pathname);
   }
-} catch { invitation ||= location.hash.slice(1); }
+} catch { invitation = invitation || location.hash.slice(1); }
 const [id, cle] = invitation.split('.');
 const audio = el('audio'), consoleVoix = el('console');
 const signal = creerVisualiseur(el('onde'), el('niveau'));
@@ -18,14 +21,30 @@ const microDisponible = () => !!(navigator.mediaDevices?.getUserMedia && window.
 let seance = null, n = 0, brouillon = null, basePrise = '-', actif = false, vue = 0, db;
 let priseVisible = null, mesureVisible = null, urlAudio = '';
 let preparation = null, rec = null, flux = null, depart = 0, horloge = null;
+// Après un refus du micro, le choix d'un fichier reste proposé d'une phrase à l'autre, tant que le micro n'a pas marché.
+let microRefuse = false;
+
+const INJOIGNABLE = 'Impossible de joindre le studio. Vérifie ta connexion. Si elle marche, l’ordinateur de montage est peut-être éteint : préviens la personne qui t’a envoyé ce lien.';
+const STUDIO_ETEINT = 'Le studio ne répond plus : l’ordinateur de montage est peut-être éteint ou en veille. Préviens la personne qui t’a envoyé ce lien, puis réessaie.';
+// Pourquoi Dérush redemande une phrase (les codes viennent du relais).
+const RAPPELS = {
+  illisible: 'Dérush n’a pas pu lire ta prise de cette phrase. Peux-tu la refaire ?',
+  courte: 'Ta prise de cette phrase était trop courte. Peux-tu la refaire en entier ?',
+  longue: 'Ta prise de cette phrase dépassait deux minutes. Peux-tu la refaire plus courte ?',
+  refaire: 'Dérush te redemande cette phrase. Peux-tu la refaire ?',
+};
+const rappel = (code) => (Object.prototype.hasOwnProperty.call(RAPPELS, code) ? RAPPELS[code] : RAPPELS.refaire);
 
 function ouvrirBase() {
-  return db ??= new Promise((ok, ko) => {
-    const q = indexedDB.open('derush-prises-v1', 1);
-    q.onupgradeneeded = () => q.result.createObjectStore('prises');
-    q.onsuccess = () => ok(q.result);
-    q.onerror = () => ko(q.error);
-  });
+  if (!db) {
+    db = new Promise((ok, ko) => {
+      const q = indexedDB.open('derush-prises-v1', 1);
+      q.onupgradeneeded = () => q.result.createObjectStore('prises');
+      q.onsuccess = () => ok(q.result);
+      q.onerror = () => ko(q.error);
+    });
+  }
+  return db;
 }
 
 async function stocker(clePrise, operation, valeur) {
@@ -48,18 +67,21 @@ async function phraseEnBrouillon() {
   });
 }
 
-async function appel(route = '', options = {}) {
-  const controle = new AbortController(), limite = setTimeout(() => controle.abort(), 60000);
+// Un appel au studio, réponse lue comprise. Le délai s'allonge avec le poids de ce qui voyage (`octets`) : une
+// longue prise doit passer sur une connexion lente, et une réponse qui cale ne laisse pas les boutons grisés.
+async function appel(route = '', {octets = 0, lire = 'json', ...options} = {}) {
+  const controle = new AbortController(), limite = setTimeout(() => controle.abort(), 60000 + octets / 20);
   try {
     const r = await fetch('/seance/' + id + route, {
       ...options, headers: {Authorization: 'Bearer ' + cle, ...options.headers}, cache: 'no-store', signal: controle.signal,
     });
-    if (r.ok) return r;
+    if (r.ok) return await (lire === 'blob' ? r.blob() : r.json());
     const j = await r.json().catch(() => ({}));
-    throw Object.assign(new Error(j.erreur || 'Connexion interrompue. Réessaie.'), {statut: r.status});
+    // Sans message du studio, la réponse vient d'ailleurs : du relais Internet, quand l'ordinateur de montage ne répond plus.
+    throw Object.assign(new Error(j.erreur || (r.status >= 500 ? STUDIO_ETEINT : 'Le studio a refusé cette demande. Recharge la page.')), {statut: r.status});
   } catch (e) {
     if (e.statut) throw e;
-    throw new Error('Impossible de joindre le studio. Vérifie ta connexion et réessaie.');
+    throw new Error(controle.signal.aborted ? 'Le studio met trop de temps à répondre. Vérifie ta connexion, puis réessaie.' : INJOIGNABLE);
   } finally { clearTimeout(limite); }
 }
 
@@ -126,6 +148,13 @@ function ecouter(blob, mesure = null) {
 }
 const manquante = () => seance.phrases.findIndex((_, i) => !seance.prises[i]);
 
+// Le choix d'un fichier, et le moyen de sortir d'une messagerie qui bloque le micro, se montrent ensemble.
+function montrerSecours() {
+  const utile = !microDisponible() || microRefuse;
+  el('secours').hidden = !utile;
+  el('aide-micro').hidden = !utile;
+}
+
 function boutons() {
   if (!seance) return;
   const occupe = actif || !!rec || !!preparation;
@@ -144,9 +173,12 @@ function boutons() {
   el('fichier').disabled = occupe;
   el('terminer').hidden = manquante() !== -1 || !!brouillon || enPrise;
   el('terminer').disabled = occupe;
+  // L'envoi est définitif : c'est dit sous le bouton, sans demander un deuxième appui.
+  el('note-envoi').hidden = el('terminer').hidden;
 }
 
-function fin(recue) {
+// `verifie` : la personne vient de demander où en est sa voix ; la réponse doit se voir même si rien n'a changé.
+function fin(recue, verifie = false) {
   ++vue;
   liberer();
   el('lecture').hidden = true;
@@ -154,7 +186,10 @@ function fin(recue) {
   el('attente').setAttribute('data-fini', '');
   el('icone-attente').setAttribute('href', '#i-coche');
   el('titre-attente').textContent = 'Merci pour ta voix !';
-  el('message').textContent = recue ? 'Dérush a reçu ta voix off.' : 'Ta voix off a été envoyée. Tu peux fermer cette page.';
+  const heure = new Date().toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
+  el('message').textContent = recue ? 'Dérush a reçu ta voix off. Tu peux fermer cette page.'
+    : verifie ? 'Ta voix off est bien envoyée, mais Dérush ne l’a pas encore rangée (vérifié à ' + heure + '). L’ordinateur de montage est peut-être éteint : rien n’est perdu.'
+      : 'Ta voix off a été envoyée. Tu peux fermer cette page, mais garde ce lien : si une phrase est à refaire, il te la redemandera.';
   el('recharger').hidden = recue;
   el('recharger').textContent = 'Vérifier la réception';
   el('titre-attente').focus({preventScroll: true});
@@ -173,6 +208,10 @@ async function afficher() {
   el('progression').max = total;
   el('progression').value = gardees;
   el('avancement').textContent = gardees + ' / ' + total + (total > 1 ? ' prises gardées' : ' prise gardée');
+  // Dérush a redemandé cette phrase : la raison s'affiche tant qu'elle n'a pas de nouvelle prise gardée.
+  const motif = !seance.prises[n] && seance.a_refaire ? seance.a_refaire[n] : null;
+  el('rappel').hidden = !motif;
+  el('rappel').textContent = motif ? rappel(motif) : '';
   el('phrase').textContent = p.texte;
   el('ton').textContent = p.ton;
   el('pause').textContent = p.pause;
@@ -181,7 +220,7 @@ async function afficher() {
   el('direction').hidden = !p.ton && !p.pause;
   el('lecture').hidden = false;
   el('attente').hidden = true;
-  el('secours').hidden = microDisponible();
+  montrerSecours();
   actif = true;
   boutons();
   message('');
@@ -194,7 +233,7 @@ async function afficher() {
       ecouter(brouillon);
       message('Ta prise est sur ce téléphone. Tu peux l’écouter avant de la garder.');
     } else if (seance.prises[n]) {
-      const b = await (await appel('/prise/' + n)).blob();
+      const b = await appel('/prise/' + n, {lire: 'blob', octets: seance.prises[n].taille || 0});
       if (version !== vue) return;
       ecouter(b);
       message('Prise gardée. Tu peux l’écouter ou la refaire.');
@@ -209,8 +248,55 @@ async function afficher() {
   }
 }
 
-async function prendre(blob, mesure = null) {
-  if (!blob?.size || blob.size > 8 * 1024 * 1024) throw new Error('Choisis une prise de moins de 8 Mo, avec du son.');
+function premiersOctets(blob) {
+  return new Promise((ok) => {
+    const lecteur = new FileReader();
+    lecteur.onload = () => ok(new Uint8Array(lecteur.result));
+    lecteur.onerror = () => ok(null);
+    lecteur.readAsArrayBuffer(blob.slice(0, 12));
+  });
+}
+
+// Les mêmes signatures que le studio : autant refuser tout de suite un fichier qu'il renverrait au moment de le garder.
+async function formatReconnu(blob) {
+  const o = await premiersOctets(blob);
+  if (!o) return true; // lecture impossible ici : le studio tranchera
+  const texte = (a, b) => String.fromCharCode.apply(null, o.subarray(a, b));
+  return texte(4, 8) === 'ftyp' || (o[0] === 0x1a && o[1] === 0x45 && o[2] === 0xdf && o[3] === 0xa3)
+    || texte(0, 4) === 'OggS' || (texte(0, 4) === 'RIFF' && texte(8, 12) === 'WAVE');
+}
+
+// La durée d'un fichier choisi, quand ce navigateur sait la lire ; sinon null, et Dérush la contrôlera à la réception.
+function dureeDe(blob) {
+  return new Promise((ok) => {
+    const essai = document.createElement('audio'), url = URL.createObjectURL(blob);
+    let limite = 0;
+    const finir = (d) => {
+      clearTimeout(limite);
+      essai.removeAttribute('src');
+      URL.revokeObjectURL(url);
+      ok(Number.isFinite(d) && d > 0 ? d : null);
+    };
+    limite = setTimeout(() => finir(null), 4000);
+    essai.preload = 'metadata';
+    essai.onloadedmetadata = () => finir(essai.duration);
+    essai.onerror = () => finir(null);
+    essai.src = url;
+  });
+}
+
+// Une prise vide, trop lourde, illisible ou hors durée est refusée ici, avec sa raison : sinon elle ne le serait
+// qu'au moment de la garder, ou plus tard encore, quand Dérush la redemanderait.
+async function prendre(blob, mesure = null, {fichier = false, secondes = null} = {}) {
+  if (!blob || !blob.size) throw new Error(fichier ? 'Ce fichier est vide. Choisis-en un autre.' : 'Le micro n’a rien enregistré. Vérifie qu’il n’est pas coupé, puis recommence.');
+  if (blob.size > 8 * 1024 * 1024) throw new Error(fichier ? 'Ce fichier dépasse 8 Mo. Choisis une prise plus courte.' : 'Cette prise est trop lourde. Refais-la plus courte.');
+  if (!await formatReconnu(blob)) {
+    throw new Error(fichier ? 'Ce fichier n’est pas reconnu (un MP3, par exemple). Choisis un enregistrement M4A, MP4, WebM, Ogg ou WAV.'
+      : 'Ce navigateur enregistre dans un format que le studio ne lit pas. Choisis plutôt une prise audio faite avec ton téléphone.');
+  }
+  const duree = secondes !== null ? secondes : fichier ? await dureeDe(blob) : null;
+  if (duree !== null && duree < 0.3) throw new Error(fichier ? 'Ce fichier est trop court pour une phrase.' : 'Cette prise est trop courte. Appuie sur Arrêter après avoir lu toute la phrase.');
+  if (duree !== null && duree > 120) throw new Error('Cette prise dépasse deux minutes. Choisis-en une plus courte.');
   brouillon = blob;
   ecouter(blob, mesure);
   try {
@@ -250,7 +336,7 @@ function demarrerPrise() {
   const mime = formats.find(x => MediaRecorder.isTypeSupported?.(x));
   const appareil = new MediaRecorder(flux, mime ? {mimeType: mime, audioBitsPerSecond: 128000} : undefined);
   const morceaux = [];
-  let echec = false;
+  let echec = false, arretAuto = false, prevenu = false;
   appareil.ondataavailable = e => { if (e.data.size) morceaux.push(e.data); };
   appareil.onerror = () => {
     echec = true;
@@ -261,10 +347,14 @@ function demarrerPrise() {
     rec = null;
     actif = true;
     couperMicro();
-    const mesure = signal.finirPrise((performance.now() - depart) / 1000);
+    const secondes = (performance.now() - depart) / 1000;
+    const mesure = signal.finirPrise(secondes);
     try {
       if (echec) retrouverApercu();
-      else await prendre(new Blob(morceaux, {type: appareil.mimeType || morceaux[0]?.type}), mesure);
+      else {
+        await prendre(new Blob(morceaux, {type: appareil.mimeType || morceaux[0]?.type}), mesure, {secondes});
+        if (arretAuto) message('La prise s’est arrêtée toute seule à 1 min 55, la durée maximale d’une phrase. Écoute-la, ou refais-la plus courte.');
+      }
     } catch (e) { retrouverApercu(); message(e.message); }
     finally { actif = false; boutons(); }
   };
@@ -280,7 +370,14 @@ function demarrerPrise() {
   horloge = setInterval(() => {
     const secondes = (performance.now() - depart) / 1000;
     el('temps').textContent = tempsLisible(secondes);
-    if (secondes >= 115) arreterPrise();
+    if (secondes >= 100 && !prevenu) {
+      prevenu = true;
+      message('Encore quelques secondes : la prise s’arrête toute seule à 1 min 55.');
+    }
+    if (secondes >= 115) {
+      arretAuto = true;
+      arreterPrise();
+    }
   }, 200);
 }
 
@@ -289,7 +386,11 @@ function compter(p, secondes) {
   if (document.hidden) { annulerPreparation(); return; }
   if (!secondes) {
     try { demarrerPrise(); }
-    catch { annulerPreparation('Le micro ne démarre pas. Réessaie ou choisis une prise audio.'); el('secours').hidden = false; }
+    catch {
+      microRefuse = true;
+      annulerPreparation('Le micro ne démarre pas. Réessaie ou choisis une prise audio.');
+      montrerSecours();
+    }
     return;
   }
   if (secondes === 3) {
@@ -316,7 +417,8 @@ async function micro() {
     const entree = await navigator.mediaDevices.getUserMedia({video: false, audio: {echoCancellation: true}});
     if (preparation !== p) { entree.getTracks().forEach(piste => piste.stop()); return; }
     flux = entree;
-    el('secours').hidden = true;
+    microRefuse = false;
+    montrerSecours();
     signal.brancher(flux);
     flux.getAudioTracks()[0]?.addEventListener('ended', () => {
       if (flux !== entree) return;
@@ -326,8 +428,9 @@ async function micro() {
     compter(p, 3);
   } catch (e) {
     if (preparation !== p) return;
+    microRefuse = true;
     annulerPreparation(e.name === 'NotAllowedError' ? 'Autorise le micro dans ton navigateur, ou choisis une prise audio.' : 'Le micro est indisponible. Réessaie ou choisis une prise audio.');
-    el('secours').hidden = false;
+    montrerSecours();
   }
 }
 
@@ -337,19 +440,28 @@ async function garder() {
   boutons();
   message('Envoi de la phrase…');
   try {
-    const r = await (await appel('/prise/' + n, {method: 'PUT', body: brouillon, headers: {'If-Match': basePrise}})).json();
+    const r = await appel('/prise/' + n, {method: 'PUT', body: brouillon, headers: {'If-Match': basePrise}, octets: brouillon.size});
     seance.prises[n] = r.prise;
+    if (seance.a_refaire) delete seance.a_refaire[n];
     brouillon = null;
     await stocker(id + '/' + n, 'delete').catch(() => {});
     const suite = manquante();
     if (suite >= 0) n = suite;
     await afficher();
-    if (suite < 0) message('Toutes les phrases sont prêtes. Tu peux envoyer ta voix off.');
+    if (suite < 0) message('Toutes les phrases sont prêtes. Tu peux encore les réécouter ou les refaire avant d’envoyer ta voix off.');
   } catch (e) {
+    const avant = basePrise;
     if (e.statut === 409) {
-      try { seance = await (await appel()).json(); basePrise = seance.prises[n]?.hash ?? '-'; } catch { /* reprendre avec la connexion */ }
+      try {
+        seance = await appel();
+        basePrise = seance.prises[n]?.hash ?? '-';
+      } catch { /* reprendre avec la connexion */ }
+      // Envoyée depuis une autre page ouverte : il n'y a plus rien à garder ici.
+      if (seance.etat !== 'ouverte') { fin(seance.etat === 'recu'); return; }
     }
-    message(e.message + ' Ta prise reste sur ce téléphone.');
+    message((basePrise !== avant
+      ? 'Cette phrase avait déjà une autre prise gardée (depuis une autre page, peut-être). Appuie de nouveau sur « Garder cette prise » pour la remplacer.'
+      : e.message) + ' Ta prise reste sur ce téléphone.');
   } finally { actif = false; boutons(); }
 }
 
@@ -357,28 +469,46 @@ async function terminer() {
   actif = true;
   boutons();
   try {
-    const r = await (await appel('/fin', {method: 'POST'})).json();
+    const r = await appel('/fin', {method: 'POST'});
     seance.etat = r.etat;
     fin(r.etat === 'recu');
-  } catch (e) { message(e.message); }
-  finally { actif = false; boutons(); }
+  } catch (e) {
+    // Une phrase a pu être redemandée entre-temps : on repart de ce que le studio a vraiment.
+    if (e.statut === 409) {
+      try {
+        seance = await appel();
+        const suite = manquante();
+        if (seance.etat === 'ouverte' && suite >= 0) { n = suite; await afficher(); }
+      } catch { /* le message ci-dessous suffit */ }
+    }
+    message(e.message);
+  } finally { actif = false; boutons(); }
 }
 
-async function charger() {
+async function charger(verifie = false) {
+  const bouton = el('recharger'), libelle = bouton.textContent;
+  // Le bouton montre qu'il travaille : sans cela, « Réessayer » semblait ne rien faire quand le même refus revenait.
+  bouton.disabled = true;
+  bouton.textContent = verifie ? 'Vérification…' : 'Connexion…';
+  if (!verifie) el('message').textContent = 'Connexion au studio…';
   try {
     if (!/^[a-f0-9]{32}$/.test(id) || !/^[A-Za-z0-9_-]{43}$/.test(cle)) throw new Error('Ouvre le lien complet reçu de la personne qui prépare le montage.');
-    seance = await (await appel()).json();
-    if (seance.etat !== 'ouverte') { fin(seance.etat === 'recu'); return; }
+    seance = await appel();
+    if (seance.etat !== 'ouverte') { fin(seance.etat === 'recu', verifie); return; }
     const reprise = await phraseEnBrouillon().catch(() => -1);
     n = Number.isInteger(reprise) && reprise >= 0 && reprise < seance.phrases.length ? reprise : Math.max(0, manquante());
     await afficher();
   } catch (e) {
-    el('message').textContent = e.message;
-    el('recharger').hidden = false;
-  }
+    // Lien fermé, expiré ou refusé : réessayer ne changerait rien.
+    const sansSuite = e.statut === 403 || e.statut === 404 || e.statut === 410;
+    el('message').textContent = verifie && !sansSuite ? 'Ta voix off est bien envoyée, rien n’est perdu. La vérification n’a pas abouti : ' + e.message
+      : e.message + (e.statut === 404 || e.statut === 410 ? ' Si tu dois encore enregistrer, demande un nouveau lien à la personne qui prépare le montage.' : '');
+    el('recharger').hidden = sansSuite;
+    bouton.textContent = libelle;
+  } finally { bouton.disabled = false; }
 }
 
-el('recharger').onclick = charger;
+el('recharger').onclick = () => charger(el('attente').hasAttribute('data-fini'));
 el('micro').onclick = micro;
 el('garder').onclick = garder;
 el('terminer').onclick = terminer;
@@ -398,9 +528,25 @@ el('fichier').onchange = async (e) => {
   boutons();
   try {
     if (fichier.type.startsWith('video/')) throw new Error('Choisis un enregistrement audio pour cette phrase.');
-    await prendre(fichier);
+    await prendre(fichier, null, {fichier: true});
   } catch (erreur) { message(erreur.message); }
   finally { e.target.value = ''; actif = false; boutons(); }
+};
+// Une messagerie ouvre parfois le lien dans sa propre fenêtre, où le micro reste bloqué. L'adresse affichée n'a plus
+// l'invitation (elle a été retirée de la barre) : ce bouton rend le lien complet, à coller dans Safari ou Chrome.
+el('copier-lien').onclick = async () => {
+  const lien = location.origin + '/#' + invitation, champ = el('lien-prive');
+  try {
+    await navigator.clipboard.writeText(lien);
+    message('Lien copié. Colle-le dans Safari ou Chrome pour y enregistrer ta voix.');
+  } catch {
+    // Pas d'accès au presse-papiers ici : le lien s'affiche, prêt à être copié à la main.
+    champ.value = lien;
+    champ.hidden = false;
+    champ.focus();
+    champ.select();
+    message('Appuie longuement sur le lien pour le copier, puis colle-le dans Safari ou Chrome.');
+  }
 };
 window.addEventListener('pagehide', () => { annulerPreparation(); arreterPrise(); });
 // Deux liens de narrateurs peuvent partager la même adresse avant le #. Le navigateur
@@ -420,7 +566,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (preparation && flux) annulerPreparation();
     arreterPrise();
-  } else if (seance?.etat === 'envoyee') void charger();
+  } else if (seance?.etat === 'envoyee') void charger(true);
 });
 ouvrirBase().then(base => {
   const q = base.transaction('prises', 'readwrite').objectStore('prises').openCursor();

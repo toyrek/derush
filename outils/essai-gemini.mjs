@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 if (/^-/.test(process.argv[2] ?? '')) { console.log(`Usage : node ${path.relative(process.cwd(), process.argv[1])} [dossier temporaire]`); process.exit(0); }
 const parent = path.resolve(process.argv[2] ?? os.tmpdir());
@@ -26,12 +26,12 @@ fs.mkdirSync(process.env.DERUSH_SUPPORT, {recursive: true});
 // le dossier de Codex aussi : son vrai config.toml n'est jamais lu ici
 process.env.CODEX_HOME = path.join(essais, 'codex');
 fs.mkdirSync(process.env.CODEX_HOME, {recursive: true});
-const {modeleGemini, reglageIA, argsGemini, lecteurGemini, refusGemini, envIA, argsCodex, connecteursCodex, lireEvenementCodex, ligneTropLongue} = await import(`${D}/lib/ia.mjs`);
-const {changerReglages} = await import(`${D}/lib/reglages.mjs`);
-const {WINDOWS} = await import(`${D}/lib/plateforme.mjs`);
-const {racineOutil, outilsLisibles, reglagesGemini, envGemini} = await import(`${D}/lib/gemini.mjs`);
-const {ouvrirRelais, dossierBoite} = await import(`${D}/lib/relais.mjs`);
-const {demanderParBoite} = await import(`${D}/lib/boite.mjs`);
+const {modeleGemini, reglageIA, argsGemini, lecteurGemini, refusGemini, envIA, argsCodex, connecteursCodex, lireEvenementCodex, ligneTropLongue, aEssayer} = await import(pathToFileURL(path.join(D, 'lib', 'ia.mjs')).href);
+const {changerReglages} = await import(pathToFileURL(path.join(D, 'lib', 'reglages.mjs')).href);
+const {WINDOWS} = await import(pathToFileURL(path.join(D, 'lib', 'plateforme.mjs')).href);
+const {racineOutil, outilsLisibles, reglagesGemini, envGemini} = await import(pathToFileURL(path.join(D, 'lib', 'gemini.mjs')).href);
+const {ouvrirRelais, dossierBoite} = await import(pathToFileURL(path.join(D, 'lib', 'relais.mjs')).href);
+const {demanderParBoite} = await import(pathToFileURL(path.join(D, 'lib', 'boite.mjs')).href);
 
 const resultats = [];
 const essai = async (nom, verifier) => {
@@ -197,6 +197,17 @@ const aPart = (nom, code, env) => {
 };
 const chemins = `const LIB = ${JSON.stringify(path.join(D, 'lib'))};\nconst pause = (ms) => new Promise((ok) => setTimeout(ok, ms));\n`;
 
+console.log('— Une commande d’essai nommée (DERUSH_CLAUDE, DERUSH_CODEX, DERUSH_AGY) : elle seule est essayée —');
+{
+  // rien n'est lancé ici : seule la liste des commandes à essayer est regardée (Node sert de commande qui existe)
+  const absente = path.join(essais, 'pas-de-commande');
+  let cherchees = 0;
+  const celles = () => { cherchees++; return [process.execPath]; };
+  await essai('une commande nommée qui existe : elle seule, sans chercher celles de l’ordinateur', () => (JSON.stringify(aEssayer(process.execPath, celles)) === JSON.stringify([process.execPath]) && cherchees === 0) || cherchees);
+  await essai('une commande nommée qui n’existe pas : aucune, et celles de l’ordinateur ne prennent pas sa place', () => (aEssayer(absente, celles).length === 0 && cherchees === 0) || cherchees);
+  await essai('sans commande nommée : celles de l’ordinateur, une fois chacune, sans celles qui manquent', () => JSON.stringify(aEssayer(undefined, () => [process.execPath, null, absente, process.execPath])) === JSON.stringify([process.execPath]));
+}
+
 console.log('— L’état des assistants : une vérification à la fois (fausses commandes) —');
 if (WINDOWS) console.log('  (partie sautée sous Windows : les fausses commandes sont des scripts sh)');
 else {
@@ -319,8 +330,11 @@ await essai('et rien n’est effacé derrière ce lien', () => fs.existsSync(pat
 
 // la fin : seul le dossier que cet essai a créé est effacé (gardé si un essai a échoué, pour regarder)
 const tousBons = resultats.every(Boolean);
+// Ce qui était là au début. Dans le dossier temporaire de l'ordinateur, d'autres programmes retirent leurs propres fichiers
+// pendant l'essai : là, seul ce qui est encore présent juste avant d'effacer est suivi. Un dossier donné, lui, ne doit rien perdre.
+const aGarder = process.argv[2] ? dejaLa : dejaLa.filter((n) => fs.existsSync(path.join(parent, n)));
 if (tousBons) fs.rmSync(essais, {recursive: true, force: true});
-await essai('le dossier donné n’a rien perdu : seul le dossier d’essai créé dedans est effacé', () => path.dirname(essais) === parent && essais !== parent && dejaLa.every((n) => fs.existsSync(path.join(parent, n))) && (!tousBons || !fs.existsSync(essais)));
+await essai('le dossier donné n’a rien perdu : seul le dossier d’essai créé dedans est effacé', () => path.dirname(essais) === parent && essais !== parent && aGarder.every((n) => fs.existsSync(path.join(parent, n))) && (!tousBons || !fs.existsSync(essais)));
 console.log(`\n${resultats.filter(Boolean).length} essais réussis sur ${resultats.length}`);
 if (!tousBons) console.log(`Dossier d’essai gardé : ${essais}`);
 process.exit(resultats.every(Boolean) ? 0 : 1);

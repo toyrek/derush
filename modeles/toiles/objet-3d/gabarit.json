@@ -1,0 +1,9 @@
+{
+  "ordre": 15,
+  "titre": "Tourner autour d’un objet",
+  "pour": "Une vue en rotation d’un fichier PLY de splats gaussiens produit par Idol. Un anneau sert de modèle d’essai.",
+  "bibliotheques": [
+    "GaussianSplats3D",
+    "three"
+  ]
+}

@@ -191,3 +191,5 @@ La page de départ « encre » des toiles (`modeles/toiles/encre/fluide.js`) est
 Le compositeur de musique et le traceur de temps de huashu-motion (12 fichiers de son dossier `cli/lib/`, commit f4f38bf, MIT : `licences/alchaincyf-huashu-motion.txt`) sont repris sans un octet de changé hors de ce dossier, dans `lib/musique/` : c'est la commande `derush-musique`. Aucune musique et aucun instrument enregistré ne sont livrés avec.
 
 Les textes complets des licences sont dans `licences/`. Chaque dossier garde aussi sa licence (quand le dépôt en a une) et un `SOURCE.md` qui dit d’où il vient et ce qui a été retiré.
+
+La compétence [animation-illustree](animation-illustree/SOURCE.md) adapte au montage le travail de Leonxlnx sur les mouvements et les diagrammes (Taste Skill, MIT), et celui de Paul Bakaus sur la hiérarchie visuelle et la typographie (Impeccable, Apache-2.0). Les moteurs de ses pages de départ se téléchargent dans le dossier de Dérush.

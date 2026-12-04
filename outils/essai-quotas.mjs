@@ -9,6 +9,9 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais ») ; ce banc nomme lui-même les autres
+Object.assign(process.env, {DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 if (process.argv.includes('--help') || process.argv.includes('-h')) { console.log('node outils/essai-quotas.mjs [dossier où créer le dossier d’essai]'); process.exit(0); }
 const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -17,7 +20,10 @@ fs.mkdirSync(base, {recursive: true});
 const tmp = fs.mkdtempSync(path.join(base, 'derush-essai-quotas-'));
 const bin = path.join(tmp, 'bin');
 fs.mkdirSync(bin, {recursive: true});
-const faux = (nom, corps) => { const f = path.join(bin, nom); fs.writeFileSync(f, `#!${process.execPath}\n${corps}`); fs.chmodSync(f, 0o755); return f; };
+// une fausse commande : un script Node lancé par son en-tête (« #! ») sur Mac et Linux ; sous Windows, où cet en-tête
+// ne lance rien, un « .cjs » que Dérush lance par Node (commandeLancement, lib/ia.mjs)
+const WIN = process.platform === 'win32';
+const faux = (nom, corps) => { const f = path.join(bin, WIN ? `${nom}.cjs` : nom); fs.writeFileSync(f, `#!${process.execPath}\n${corps}`); fs.chmodSync(f, 0o755); return f; };
 const dans = (h) => Math.round(Date.now() / 1000 + h * 3600);
 // un faux codex : son app-server répond à « initialize » puis à « account/rateLimits/read » (FAUX_QUOTA : la part utilisée)
 const journal = path.join(tmp, 'codex.log');
@@ -42,7 +48,9 @@ const serveur = http.createServer((req, res) => {
   res.writeHead(401, {'content-type': 'application/json'}); res.end('{"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}}');
 });
 await new Promise((ok) => serveur.listen(0, '127.0.0.1', ok));
-Object.assign(process.env, {DERUSH_SUPPORT: path.join(tmp, 'support'), HOME: path.join(tmp, 'maison'), DERUSH_ANTHROPIC_BASE: `http://127.0.0.1:${serveur.address().port}`});
+// le dossier personnel d'essai : HOME sur Mac et Linux, USERPROFILE sous Windows
+Object.assign(process.env, {DERUSH_SUPPORT: path.join(tmp, 'support'), HOME: path.join(tmp, 'maison'), USERPROFILE: path.join(tmp, 'maison'), DERUSH_ANTHROPIC_BASE: `http://127.0.0.1:${serveur.address().port}`});
+fs.mkdirSync(path.join(tmp, 'maison'), {recursive: true});
 fs.mkdirSync(process.env.DERUSH_SUPPORT, {recursive: true});
 const imp = (f) => import(pathToFileURL(path.join(D, 'lib', f)).href);
 const Q = await imp('quotas.mjs');
@@ -93,7 +101,8 @@ essai('une clé qui n’en est pas une est refusée, avec ce qu’il faut faire'
 CA.enregistrerCleClaudeApi(` ${BONNE} `);
 const verif = await CA.verifierCleClaudeApi();
 const etat = CA.etatClaudeApi();
-essai('la clé rangée dans .env.local (lisible par toi seul), vérifiée sans rien consommer', verif.ok && etat.ok && fs.readFileSync(path.join(process.env.DERUSH_SUPPORT, '.env.local'), 'utf8').includes(`DERUSH_CLAUDE_API_CLE=${BONNE}`) && (fs.statSync(path.join(process.env.DERUSH_SUPPORT, '.env.local')).mode & 0o077) === 0 && vus.at(-1).url.startsWith('/v1/models'), JSON.stringify(etat));
+// « lisible par toi seul » : les droits d'Unix ; sous Windows, le dossier personnel est déjà réservé à son compte
+essai('la clé rangée dans .env.local (lisible par toi seul), vérifiée sans rien consommer', verif.ok && etat.ok && fs.readFileSync(path.join(process.env.DERUSH_SUPPORT, '.env.local'), 'utf8').includes(`DERUSH_CLAUDE_API_CLE=${BONNE}`) && (WIN || (fs.statSync(path.join(process.env.DERUSH_SUPPORT, '.env.local')).mode & 0o077) === 0) && vus.at(-1).url.startsWith('/v1/models'), JSON.stringify(etat));
 essai('l’état pour l’interface ne contient jamais la clé', !JSON.stringify(etat).includes(BONNE) && !JSON.stringify(Q.etatQuotas()).includes(BONNE));
 essai('l’IA ne la reçoit pas en temps normal (envIA retire toute clé)', !Object.values(IA.envIA()).includes(BONNE) && !('ANTHROPIC_API_KEY' in IA.envIA()));
 essai('… seulement pour une demande payée par le crédit (ANTHROPIC_API_KEY, pour cette demande)', CA.envCreditApi({PATH: '/bin'}).ANTHROPIC_API_KEY === BONNE);

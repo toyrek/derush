@@ -1,0 +1,8 @@
+{
+  "ordre": 7,
+  "titre": "Effets en pixels",
+  "pour": "Un effet PixelFX sur fond transparent, au choix parmi le catalogue. Le paramètre effet choisit son nom, graine sa variante.",
+  "bibliotheques": [
+    "PixelFX"
+  ]
+}

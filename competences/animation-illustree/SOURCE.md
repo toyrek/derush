@@ -1,0 +1,14 @@
+# Sources de l’atelier
+
+Les gabarits, leur adaptation au rendu hors ligne et le guide de montage sont écrits pour Dérush. Les ateliers tiers se préparent dans le dossier des moteurs de la personne. Leurs dépôts, révisions et empreintes d’archives sont dans `lib/ateliers-animation.mjs`. Les versions des paquets du kit sont dans `modeles/kit-remotion/package.json`. Chaque atelier conserve sa licence à côté de ses fichiers.
+
+## Direction et critique
+
+- **Taste Skill** de Leonxlnx, MIT. La fiche `relecture.md` adapte en français ses principes de mouvement motivé et de choix d’un diagramme. Les originaux sont [motion.md](https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/skills/taste-skill/references/motion.md) et [diagrams.md](https://github.com/Leonxlnx/taste-skill/blob/952435f63acece7d2fcb4b4d3c1786c1c43603e0/skills/taste-skill/references/diagrams.md). [Licence](../licences/leonxlnx.txt).
+- **Impeccable** de Paul Bakaus, Apache-2.0. La fiche `relecture.md` adapte en français sa critique de la charge visuelle, de la hiérarchie et de la typographie. Les originaux sont [critique-rubric.md](https://github.com/pbakaus/impeccable/blob/773cfb9aefdccdb149e725118cd44f83cc9b120f/skill/reference/critique-rubric.md) et [typeset.md](https://github.com/pbakaus/impeccable/blob/773cfb9aefdccdb149e725118cd44f83cc9b120f/skill/reference/typeset.md). [Licence](../licences/pbakaus-impeccable.txt).
+
+## Dessin et rendu
+
+Les avis des moteurs déjà intégrés pour huashu-art-motion, anidoodle, mg-styles-15, WebGL Fluid et huashu-motion sont dans [le registre des compétences](../LICENCES.md). Les gabarits supplémentaires utilisent les sources autorisées de line-art-animation, PixelFX, papercraft, Sakuga VFX, anidoodle et video-explainer. Les bibliothèques p5.js, Motion Canvas et le lecteur de splats gaussiens s’installent avec le kit. La lecture des icônes utilise le paquet MIT de Kubai Icons. Le composant React utilise Lucide. [Répartition des licences de Kubai](https://github.com/kubai087/kubai-icons/blob/a19bd8748ae0ffdfa7633a99740c85c3ace6e7d7/LICENSING.md).
+
+L’extension « MCP for Blender » et le SDK d’Idol sont des options locales. L’extension est un projet de Siddharth Ahuja, indépendant de la Fondation Blender. Une fois sa connexion allumée dans Blender, elle écoute sur cet ordinateur sans mot de passe : tout programme de l’ordinateur peut alors lui faire exécuter du code, que Dérush soit autorisé ou non. Elle s’éteint dans Blender. Ses conditions d’utilisation (`TERMS_AND_CONDITIONS.md`) sont rangées avec sa source, dans le dossier des moteurs de Dérush. Les droits d’accès aux modèles sont propres à leurs éditeurs. Le modèle DINOv3 utilise un accès approuvé par Meta. [Extension pour Blender](https://github.com/ahujasid/mcp-for-blender/tree/76da658ff1de1aa11549df8dcd4975b192b15a30). [SDK d’Idol](https://github.com/speridlabs/idol-sdk/tree/52e558a77b8a4d5a59c68dcf1472a3b4f9ecd11a).

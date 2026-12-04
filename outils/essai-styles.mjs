@@ -13,6 +13,9 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 if (process.argv.includes('--help') || process.argv.includes('-h')) { console.log('node outils/essai-styles.mjs [dossier où créer le dossier d’essai]'); process.exit(0); }
 const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -62,9 +65,9 @@ essai('chaque recette nommée par la consigne existe bien dans la compétence', 
 
 console.log('Les collections réunies');
 const tout = S.catalogueStyles();
-essai('trois collections dans le choix des styles : les styles vidéo (99), les tableaux en mouvement (100), et les films en 99 styles, pas encore téléchargés (0), chacune avec son crédit', tout.collections.map((c) => `${c.id}:${c.styles}`).join(',') === 'styles-video:99,tableaux-en-mouvement:100,lemo-opuscar:0' && tout.collections.every((c) => c.nom && c.aide && c.credit) && tout.styles.length === 199, tout.collections);
-essai('199 styles en 13 familles ; chaque famille dit sa collection, chaque style sa compétence', tout.styles.length === 199 && tout.categories.length === 13 && tout.categories.every((c) => tout.collections.some((x) => x.id === c.collection)) && tout.styles.every((x) => x.competence === tout.categories.find((c) => c.id === x.categorie)?.collection));
-essai('d’une collection à l’autre : aucun nom, aucun id en double', new Set(tout.styles.map((x) => x.nom.toLowerCase())).size === 199 && new Set(tout.styles.map((x) => x.id)).size === 199 && new Set(tout.categories.map((c) => c.id)).size === 13);
+essai('quatre collections dans le choix des styles : les styles vidéo (99), les tableaux en mouvement (100), et les films en 99 styles, pas encore téléchargés (0), les animations illustrées (10), chacune avec son crédit', tout.collections.map((c) => `${c.id}:${c.styles}`).join(',') === 'styles-video:99,tableaux-en-mouvement:100,lemo-opuscar:0,animation-illustree:10' && tout.collections.every((c) => c.nom && c.aide && c.credit) && tout.styles.length === 209, tout.collections);
+essai('209 styles en 14 familles ; chaque famille dit sa collection, chaque style sa compétence', tout.styles.length === 209 && tout.categories.length === 14 && tout.categories.every((c) => tout.collections.some((x) => x.id === c.collection)) && tout.styles.every((x) => x.competence === tout.categories.find((c) => c.id === x.categorie)?.collection));
+essai('d’une collection à l’autre : aucun nom, aucun id en double', new Set(tout.styles.map((x) => x.nom.toLowerCase())).size === 209 && new Set(tout.styles.map((x) => x.id)).size === 209 && new Set(tout.categories.map((c) => c.id)).size === 14);
 essai('un style de l’autre collection se trouve aussi par « Style : … », même sans sa parenthèse', ids('Style : Estampe japonaise (ukiyo-e)') === 'dessin-estampe-japonaise' && ids('style : estampe japonaise') === 'dessin-estampe-japonaise' && ids('Style : Van Gogh\nStyle : Avant / après') === 'art-van-gogh,before-after');
 const ct = S.consigneStyles(S.stylesDemandes('Style : Van Gogh\nStyle : Avant / après'), 'claude');
 essai('la consigne d’un tableau en mouvement : sa fiche dans sa compétence, derush-toile, la manière sans rien recopier ; celle d’un style vidéo reste à part',
@@ -82,7 +85,7 @@ const simple = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/
 const court = (n) => simple(n.replace(/\s*\([^)]*\)\s*$/, ''));
 const pris = new Set(tout.styles.flatMap((x) => [simple(x.nom), court(x.nom), x.id]));
 const heurts = T.styles.filter((x) => pris.has(simple(x.nom)) || pris.has(court(x.nom)) || pris.has(`opuscar-${x.slug}`)).map((x) => x.nom);
-essai('aucun de ces 99 noms n’est déjà celui d’un des 199 autres styles', heurts.length === 0, heurts);
+essai('aucun de ces 99 noms n’est déjà celui d’un des 209 autres styles', heurts.length === 0, heurts);
 essai('rien de Lemo-Opuscar n’est livré dans Dérush : ni fiche, ni phrase de leur catalogue', !fs.existsSync(path.join(D, 'competences', 'lemo-opuscar')) && !/Style Prompt|References \(grammar only\)/.test(fs.readFileSync(path.join(D, 'lib', 'opuscar.json'), 'utf8')));
 
 // une fausse source : trois fiches, les deux licences, servies par un petit serveur local ; la table d'essai porte leurs empreintes
@@ -125,7 +128,7 @@ S.oublierStyles();
 const apres = S.catalogueStyles();
 const c3 = apres.collections[2];
 // (le commit de la table d'essai n'est pas celui de la vraie table : le catalogue le voit, et propose la mise à jour)
-essai('la collection apporte maintenant ses styles et leurs familles', c3.id === 'lemo-opuscar' && c3.styles === 3 && c3.a_telecharger.present === true && c3.a_telecharger.a_jour === false && apres.styles.length === 202 && apres.categories.filter((x) => x.collection === 'lemo-opuscar').length === 2 && apres.styles.filter((x) => x.competence === 'lemo-opuscar').every((x) => x.id.startsWith('opuscar-') && /^styles\/[a-z0-9-]+\/STYLE\.md$/.test(x.fichier) && fs.existsSync(path.join(dossier, x.fichier))), c3);
+essai('la collection apporte maintenant ses styles et leurs familles', c3.id === 'lemo-opuscar' && c3.styles === 3 && c3.a_telecharger.present === true && c3.a_telecharger.a_jour === false && apres.styles.length === 212 && apres.categories.filter((x) => x.collection === 'lemo-opuscar').length === 2 && apres.styles.filter((x) => x.competence === 'lemo-opuscar').every((x) => x.id.startsWith('opuscar-') && /^styles\/[a-z0-9-]+\/STYLE\.md$/.test(x.fichier) && fs.existsSync(path.join(dossier, x.fichier))), c3);
 const un = faux.styles[0];
 const dem = S.stylesDemandes(`Un film sur notre asso.\nStyle : ${un.nom}`);
 essai('« Style : … » retrouve la fiche par son nom français, par son nom d’origine, sans les accents', dem.length === 1 && dem[0].id === `opuscar-${un.slug}` && S.stylesDemandes(`style : ${un.nom_origine.toLowerCase()}`)[0]?.id === dem[0].id && S.stylesDemandes(`Style : ${un.nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()}`)[0]?.id === dem[0].id, dem);
@@ -151,7 +154,7 @@ essai('une table qui voudrait écrire hors du dossier est refusée avant tout t�
 await new Promise((r) => srv.close(r));
 const ote = O.retirerOpuscar();
 S.oublierStyles();
-essai('retirées : plus de dossier, plus de compétence, et la collection redevient « à télécharger »', ote.present === false && !fs.existsSync(dossier) && !K.listerCompetences().some((x) => x.nom === 'lemo-opuscar') && S.catalogueStyles().collections[2].styles === 0 && S.catalogueStyles().styles.length === 199);
+essai('retirées : plus de dossier, plus de compétence, et la collection redevient « à télécharger »', ote.present === false && !fs.existsSync(dossier) && !K.listerCompetences().some((x) => x.nom === 'lemo-opuscar') && S.catalogueStyles().collections[2].styles === 0 && S.catalogueStyles().styles.length === 209);
 const srvJs = fs.readFileSync(path.join(D, 'lib', 'serveur.mjs'), 'utf8');
 const appJs = fs.readFileSync(path.join(D, 'public', 'app.js'), 'utf8');
 essai('le serveur ne télécharge que sur demande (POST /api/styles/telecharger), un seul à la fois ; l’écran dit la licence avant le bouton', /p === '\/api\/styles\/telecharger'/.test(srvJs) && /Le téléchargement est déjà en cours/.test(srvJs) && !/telechargerOpuscar\(\)/.test(srvJs.replace(/telechargementStyles = O\.telechargerOpuscar\(\)/, '')) && /data-st-telecharger/.test(appJs) && /CC BY-NC 4\.0/.test(appJs) && /Dérush ne les livre donc pas/.test(appJs) && /Retirer de cet ordinateur/.test(appJs));

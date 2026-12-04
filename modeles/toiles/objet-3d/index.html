@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Objet en trois dimensions</title>
+<script>
+// Pas encore prête. Et si le démarrage échoue (modèle introuvable, bibliothèque absente), le rendu l'apprend tout de suite.
+window.__ready = false;
+addEventListener('error', (e) => { window.__bootFailed ??= e.error?.message || e.message || 'un fichier de la page n’a pas pu être chargé'; }, true);
+addEventListener('unhandledrejection', (e) => { window.__bootFailed ??= String(e.reason?.message ?? e.reason); });
+</script>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  main, canvas { display: block; width: 100%; height: 100%; }
+</style>
+<script type="importmap">{"imports":{"three":"/lib/three/build/three.module.js"}}</script>
+</head>
+<body>
+<main></main>
+<script type="module">
+import * as THREE from 'three';
+import {Viewer, SceneFormat, SceneRevealMode} from '/lib/@mkkellogg/gaussian-splats-3d/build/gaussian-splats-3d.module.js';
+import {fenetre, champVertical} from './toile.js';
+import {anneau} from './anneau.js';
+
+// ——— LA PARTITION : le modèle et la distance se choisissent au rendu, sans toucher à la page ———
+//   derush-toile rendre index.html --parametres "modele=objet.ply&distance=3.2" -o rendu/objet.mp4
+const options = new URLSearchParams(location.search);
+const modele = options.get('modele');                    // un fichier .ply du dossier de la toile ; sans lui, l'anneau d'essai
+const rayon = Number(options.get('distance') || 3.2);    // la distance de la caméra à l'objet
+const HAUTEUR_CAMERA = 0.45;
+const DUREE = 6;                                         // secondes pour un tour complet : la boucle se referme
+
+const nomSur = modele && /^[\p{L}\p{N} _./-]+\.ply$/iu.test(modele) && !modele.startsWith('/') && !modele.split('/').includes('..');
+if (modele && !nomSur) throw new Error('Choisis un fichier PLY du dossier de la toile.');
+if (!Number.isFinite(rayon) || rayon <= 0) throw new Error('La distance de caméra doit être positive.');
+
+// la page remplit la fenêtre du rendu : 1920 × 1080, ou le format demandé (--largeur 1080 --hauteur 1920)
+const {L, H, net} = fenetre();
+// dans une image verticale, la caméra s'ouvre pour garder tout l'objet
+const camera = new THREE.PerspectiveCamera(champVertical(42, L / H), L / H, 0.01, 1000);
+const renderer = new THREE.WebGLRenderer({alpha: true, antialias: false, preserveDrawingBuffer: true});
+renderer.setSize(L * net, H * net, false);   // autant de points que la vidéo en demande (--echelle)
+document.querySelector('main').append(renderer.domElement);
+const vue = new Viewer({rootElement: document.querySelector('main'), renderer, camera, selfDrivenMode: false, useBuiltInControls: false,
+  sharedMemoryForWorkers: false, gpuAcceleratedSort: false, enableSIMDInSort: false, sceneRevealMode: SceneRevealMode.Instant});
+const url = modele || URL.createObjectURL(anneau());
+try { await vue.addSplatScene(url, {format: SceneFormat.Ply, showLoadingUI: false, progressiveLoad: false}); }
+finally { if (!modele) URL.revokeObjectURL(url); }
+
+window.toile = {largeur: L, hauteur: H, fps: 30, duree: DUREE, boucle: true};
+window.renderAt = async (t) => {
+  const angle = 2 * Math.PI * t / DUREE;
+  camera.position.set(rayon * Math.sin(angle), HAUTEUR_CAMERA, rayon * Math.cos(angle));
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  // les éclats se trient selon la caméra : le tri finit avant le dessin, sinon l'image dépendrait de la vitesse du rendu
+  await vue.runSplatSort(true, true);
+  if (vue.sortPromise) await vue.sortPromise;
+  vue.update();
+  if (vue.sortPromise) await vue.sortPromise;
+  vue.render();
+};
+window.__ready = true;
+</script>
+</body>
+</html>

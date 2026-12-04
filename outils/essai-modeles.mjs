@@ -7,6 +7,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais ») ; ce banc nomme lui-même les autres
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai'});
 
 if (process.argv.includes('--help') || process.argv.includes('-h')) { console.log('node outils/essai-modeles.mjs [dossier où créer le dossier d’essai]'); process.exit(0); }
 const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -17,7 +20,18 @@ const bin = path.join(tmp, 'bin');
 fs.mkdirSync(bin, {recursive: true});
 // une fausse commande codex : sa version, sa connexion, son catalogue (ECRIT dans codex-catalogue.json)
 const catalogue = path.join(tmp, 'codex-catalogue.json');
-const faux = (nom, corps) => { const f = path.join(bin, nom); fs.writeFileSync(f, `#!${process.execPath}\n${corps}`); fs.chmodSync(f, 0o755); return f; };
+// une fausse commande : un script Node lancé par son en-tête (« #! ») sur Mac et Linux ; sous Windows, où cet en-tête
+// ne lance rien, le script (« .cjs ») et le « .cmd » qui le lance, comme ceux que npm écrit
+const WIN = process.platform === 'win32';
+const faux = (nom, corps) => {
+  const f = path.join(bin, WIN ? `${nom}.cjs` : nom);
+  fs.writeFileSync(f, `#!${process.execPath}\n${corps}`);
+  fs.chmodSync(f, 0o755);
+  if (!WIN) return f;
+  const cmd = path.join(bin, `${nom}.cmd`);
+  fs.writeFileSync(cmd, `@"${process.execPath}" "%~dp0${nom}.cjs" %*\r\n`);
+  return cmd;
+};
 const codex = faux('codex', `const a = process.argv.slice(2).join(' ');
 const fs = require('fs');
 if (a === '--version') console.log('codex-cli ' + (process.env.FAUX_CODEX_VERSION || '9.9.0'));
@@ -36,7 +50,12 @@ ecrireCatalogue([
   {slug: 'gpt-6-luna', display_name: 'GPT-6-Luna', description: 'Fast and affordable.', visibility: 'list', priority: 5},
 ]);
 fs.writeFileSync(journalNpm, '');
-Object.assign(process.env, {DERUSH_SUPPORT: path.join(tmp, 'support'), HOME: path.join(tmp, 'maison'), PATH: `${bin}:/usr/bin:/bin`, DERUSH_CODEX: codex, DERUSH_NPM: npmFaux,
+// un dossier personnel et un PATH d'essai (HOME sur Mac et Linux, USERPROFILE sous Windows, où les outils du système
+// restent joignables) : avec les commandes nommées ici, jamais un vrai codex, un vrai npm ou un vrai agy
+const maison = path.join(tmp, 'maison');
+fs.mkdirSync(maison, {recursive: true});
+Object.assign(process.env, {DERUSH_SUPPORT: path.join(tmp, 'support'), HOME: maison, USERPROFILE: maison,
+  PATH: [bin, ...(WIN ? [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32')] : ['/usr/bin', '/bin'])].join(path.delimiter), DERUSH_CODEX: codex, DERUSH_NPM: npmFaux,
   DERUSH_AGY: path.join(D, 'outils', 'faux-agy.mjs'), AGY_FAUX_MODELES: 'perso2026'});
 fs.mkdirSync(process.env.DERUSH_SUPPORT, {recursive: true});
 const imp = (f) => import(pathToFileURL(path.join(D, 'lib', f)).href);

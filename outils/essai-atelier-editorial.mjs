@@ -6,16 +6,19 @@ import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {promisify} from 'node:util';
 import {execFile} from 'node:child_process';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 const lancer=promisify(execFile), racine=fs.mkdtempSync(path.join(os.tmpdir(),'derush-editorial-'));
 process.env.DERUSH_SUPPORT=path.join(racine,'support');
 process.env.DERUSH_BIBLIOTHEQUE=path.join(racine,'bibliotheque');
 const {Projet}=await import('../lib/projet.mjs');
 const {outilsEditoriaux}=await import('../lib/atelier-editorial.mjs');
 const {outilsPublication}=await import('../lib/publication-porte.mjs');
-const {dossierPublication,etatAnalyse}=await import('../lib/publication.mjs');
+const {dossierPublication,etatAnalyse,notesVideos}=await import('../lib/publication.mjs');
 const {profilsConnecteurs}=await import('../lib/porte-apps.mjs');
 const {ouvrirGestesGemini}=await import('../lib/gestes-gemini.mjs');
-const {ecrireJson}=await import('../lib/outils.mjs');
+const {ecrireJson,renommer}=await import('../lib/outils.mjs');
 const {clesPropres,valeurCle}=await import('../public/moteur.js');
 const {instantCommun}=await import('../public/correspondance.js');
 const {pistePropre,motsDePiste}=await import('../public/pistes-texte.js');
@@ -42,14 +45,64 @@ try {
   E.enregistrer_chutier({nom:'Mardi à reprendre',regle:{jour:'mardi',cadrage:'large',son_a_refaire:true}});
   verifier('Jour filmé, taille des visages et mesure du son filtrent la même prise',E.lire_chutiers().donnees[1].medias[0].id==='M1' && echelleDuCadre([{visages:[]}])===null && E.chercher_prises({texte:'part'}).donnees[0].motif.includes('Bruit de fond'));
   E.crediter_media({media:'M1',auteur:'Équipe test',source:'Fichier synthétique',licence:'CC0'});verifier('La feuille de crédits situe chaque extrait',E.lire_credits().donnees[0].fin===3 && !E.lire_credits().donnees[0].a_completer);
+  // un chutier se retire seul (sa règle part, pas un rush), et le retirer deux fois se dit en clair
+  E.enregistrer_chutier({nom:'À retirer',regle:{texte:'part'}});
+  E.supprimer_chutier({nom:'À retirer'});
+  assert.throws(()=>E.supprimer_chutier({nom:'À retirer'}),/n’existe plus/);
+  verifier('Un chutier retiré part seul, les autres restent',E.lire_chutiers().donnees.map((c)=>c.nom).join(' | ')==='Réplique | Mardi à reprendre' && P.d.medias.length===1);
+  // corriger la seule licence d'un rush garde l'auteur et la source déjà notés
+  E.crediter_media({media:'M1',licence:'CC BY 4.0'});
+  const creditGarde=E.lire_credit_media({media:'M1'}).donnees;
+  verifier('Le crédit gardé d’un rush se relit, et corriger sa licence garde l’auteur et la source',
+    creditGarde.auteur==='Équipe test' && creditGarde.source==='Fichier synthétique' && creditGarde.licence==='CC BY 4.0');
   const piste=pistePropre([{debut:0,fin:2,texte:'Bonjour Tokyo'}],3);
   E.regler_sous_titres({langue:'fr',repliques:piste,glossaire:[{de:'Tokyo',vers:'Tōkyō'}]});
   verifier('La piste relue nourrit le rendu et son glossaire',motsDePiste(E.lire_pistes_texte().donnees,[])[1].t==='Tōkyō');
+  // la piste écrite garde ses temps : le serveur dit quand le film a bougé sous elle, et se tait pour ce qui vient après
+  const montageEcrit=structuredClone(P.d.montage), dePiste=()=>E.lire_pistes_texte().donnees.montage_change;
+  const justeEcrite=dePiste();
+  P.appliquer({montage:[{...montageEcrit[0],entree:0.5}]});
+  const coupeAvant=dePiste();
+  P.appliquer({montage:[montageEcrit[0],{id:'P8',type:'plan',media:'M1',entree:0,sortie:1}]});
+  const ajoutApres=dePiste();
+  P.appliquer({montage:montageEcrit});
+  verifier('Une piste écrite signale le montage qui a changé sous ses répliques, pas un plan ajouté après elles',
+    justeEcrite===false && coupeAvant===true && ajoutApres===false && dePiste()===false);
+  assert.throws(()=>E.regler_sous_titres({langue:'fr',repliques:[]}),/aucune réplique/);
+  assert.throws(()=>E.regler_sous_titres({langue:'ja'}),/aucune réplique/);
+  const pistesGardees=E.lire_pistes_texte().donnees;
+  verifier('Une piste sans réplique est refusée : la piste active garde ses répliques, la vidéo ses sous-titres',
+    pistesGardees.active==='fr' && pistesGardees.langues.fr.length===1 && !('ja' in pistesGardees.langues) && new Projet(P.racine).d.textes_par_sequence[P.d.sequence].langues.fr.length===1);
+  const glossaireSeul=E.regler_sous_titres({glossaire:[{de:'Tokyo',vers:'Tōkyō'},{de:'ramen',vers:'rāmen'},null]}).donnees;
+  verifier('Le glossaire se garde seul, sans toucher aux pistes',glossaireSeul.glossaire.length===2 && glossaireSeul.active==='fr' && glossaireSeul.langues.fr.length===1);
   const cles=clesPropres({gain:[{temps:2,valeur:-12},{temps:0,valeur:0}],zoom:[{temps:0,valeur:1},{temps:2,valeur:2}]});
   verifier('Les points sont triés et interpolés dans le même moteur',valeurCle(cles,'gain',1)===-6 && valeurCle(cles,'zoom',1)===1.5);
   const verrou=E.regler_protection({piste:'montage',debut:0,fin:1}).donnees[0];
   assert.throws(()=>P.appliquer({montage:[]}),/protégé/);verifier('Une retouche protégée est annulée aussi sur disque',P.d.montage.length===1 && new Projet(P.racine).d.montage.length===1);
   E.regler_protection({retirer:verrou.id});
+  assert.throws(()=>E.regler_protection({piste:'montage',debut:5,fin:9}),/après la fin de la vidéo/);
+  const jusquAuBout=E.regler_protection({piste:'montage',debut:1,fin:9999}).donnees.at(-1);
+  P.appliquer({montage:[P.d.montage[0],{id:'P7',type:'plan',media:'M1',entree:0,sortie:1}]});
+  verifier('Un passage protégé « jusqu’au bout » s’arrête à la fin de la vidéo : un plan s’ajoute encore après',jusquAuBout.fin===3 && P.d.montage.length===2);
+  E.regler_protection({retirer:jusquAuBout.id});P.appliquer({montage:[P.d.montage[0]]});
+  // Le blocage d'avant : un titre accroché au second plan, protégé ; rogner le premier plan le déplace avec lui.
+  const deuxPlans=[{id:'P1',type:'plan',media:'M1',entree:0,sortie:1.5},{id:'P2',type:'plan',media:'M1',entree:1.5,sortie:3}];
+  const titreA=(debut)=>[{id:'I1',modele:'titre',debut,fin:debut+1.5,reglages:{texte:'Tokyo'},ancre:{id:'P2',d:0}}];
+  const rogne=[{...deuxPlans[0],sortie:1},deuxPlans[1]];
+  P.appliquer({montage:deuxPlans,indications:titreA(1.5),compteurs:{P:2,I:1}});
+  const garde=E.regler_protection({piste:'indications',debut:1.5,fin:3}).donnees[0], donnees=P.d, rush=P.d.medias[0];
+  let refus=null;
+  try{P.appliquer({montage:rogne,indications:titreA(1),compteurs:{P:5,I:1},medias:[{id:'M1',nom:'Renommé'}]});}catch(e){refus=e;}
+  verifier('Un titre protégé refuse la retouche en amont par une phrase claire, qui nomme la piste et le passage',
+    refus?.protection?.id===garde.id && /^Passage protégé \(Titres et effets, de 1\.5 à 3 s\)/.test(refus.message) && /onglet Protections/.test(refus.message));
+  verifier('Le refus rend le projet tel qu’il était, dans le même objet, sans faire reculer ses compteurs',
+    P.d===donnees && P.d.medias[0]===rush && rush.nom==='Cuisine' && P.d.montage[0].sortie===1.5 && P.d.indications[0].debut===1.5
+    && P.d.compteurs.P===5 && new Projet(P.racine).d.montage[0].sortie===1.5);
+  P.appliquer({montage:[{...deuxPlans[0],titre:'Ouverture'},deuxPlans[1]]});
+  verifier('Après un refus, une retouche qui laisse le passage tranquille s’enregistre toujours',new Projet(P.racine).d.montage[0].titre==='Ouverture');
+  E.regler_protection({retirer:garde.id});P.appliquer({montage:rogne,indications:titreA(1)});
+  verifier('La protection retirée, la même retouche passe',new Projet(P.racine).d.indications[0].debut===1 && P.d.protections.length===0);
+  P.appliquer({montage:[{id:'P1',type:'plan',media:'M1',entree:0,sortie:3}],indications:[]});
   const {revision}=S.lister_livraisons().donnees.videos[0], cible={video:'livree.mp4',revision};
   await assert.rejects(S.soumettre_montage_en_revue(),/Aucun monteur/);
   const {copierCandidatDeRevue}=await import('../lib/livraison.mjs');
@@ -72,8 +125,38 @@ try {
   E.importer_retention({...cible,duree:3,points:[{temps:0,pourcent:100},{temps:2,pourcent:80}]});
   verifier('La variation provient des points mesurés',E.lire_retention(cible).donnees.points[1].variation===-20);
   verifier('La chute mesurée porte son rush et son instant',E.lire_retention(cible).donnees.points[1].source.temps_source===2);
-  const {pointsDuTableau}=await import('../public/atelier-livraisons.js');
+  // La révision d'une livraison ne change que si le MP4 change. D'abord ce qu'une version précédente de Dérush a
+  // enregistré : retours, courbe, carte et contrôle relancé sont rangés sous l'ancienne empreinte.
+  const {fichierLivre,ancienneRevision}=await import('../lib/livraison.mjs');
+  const ancienne=ancienneRevision(P,cible.video), carnet=path.join(P.cache,'atelier-editorial.json'), carte=path.join(P.racine,'vidéos','livree.json');
+  const controle=(rev)=>path.join(P.cache,'revue',rev+'.json'), lu=(f)=>JSON.parse(fs.readFileSync(f,'utf8'));
+  const enregistre=lu(carnet);
+  enregistre.commentaires.forEach((x)=>{x.revision=ancienne;});
+  enregistre.retention={[ancienne]:{...enregistre.retention[revision],revision:ancienne}};
+  ecrireJson(carnet,enregistre);ecrireJson(carte,{...lu(carte),revision:ancienne});
+  ecrireJson(controle(ancienne),{lecture:{ok:true,raison:null,images:3},defauts:[]});
+  verifier('Les retours, la courbe, la carte et le contrôle rangés sous l’ancienne empreinte sont repris pour le même MP4',
+    ancienne!==revision && E.lire_commentaires(cible).donnees[0]?.texte==='Raccourcir' && E.lire_retention(cible).donnees.points[1].source.temps_source===2
+    && E.lire_controle_livraison(cible).donnees.lecture.images===3 && E.lire_passages_livres(cible).donnees.passages.length===1);
+  verifier('La reprise range tout sous la révision stable, sur le disque',
+    !fs.readFileSync(carnet,'utf8').includes(ancienne) && lu(carte).revision===revision && fs.existsSync(controle(revision)) && !fs.existsSync(controle(ancienne)));
+  fs.rmSync(path.dirname(controle(revision)),{recursive:true});
+  fs.chmodSync(vid,0o444);fs.chmodSync(vid,0o666); // un attribut touché (sauvegarde, synchronisation) : le contenu est le même
+  verifier('Un attribut touché sur le MP4 change l’ancienne empreinte, pas la révision : les retours et la note restent',
+    ancienneRevision(P,cible.video)!==ancienne && fichierLivre(P,cible.video)===revision && E.lire_commentaires(cible).donnees.length===1
+    && etatAnalyse(P,cible.video).etat==='fini' && notesVideos(P)[cible.video].score===81);
+  const deplace=path.join(racine,'Projet déplacé'), film=path.join(deplace+' avant','vidéos','film.mp4');
+  fs.mkdirSync(path.dirname(film),{recursive:true});fs.writeFileSync(film,'film');
+  const avantDeplacement=fichierLivre({racine:deplace+' avant'},'film.mp4');
+  renommer(deplace+' avant',deplace);
+  verifier('Le dossier du projet renommé, la livraison garde sa révision',fichierLivre({racine:deplace},'film.mp4')===avantDeplacement);
+  const {pointsDuTableau,lireTableau}=await import('../public/atelier-livraisons.js');
   verifier('Un tableau Studio accepte les relectures supérieures à 100 %',pointsDuTableau('elapsedVideoTimeRatio,audienceWatchRatio\n0.5,1.22\n1,0.8',3)[0].pourcent===122);
+  const tableur=lireTableau('"temps","retention"\n"1,5","45,2"\n"1 000","38 %"\n"Total",""',2000);
+  verifier('Un CSV de tableur français garde ses décimales et ses milliers ; la ligne « Total » est écartée et comptée',
+    JSON.stringify(tableur.points)==='[{"temps":1.5,"pourcent":45.2},{"temps":1000,"pourcent":38}]' && tableur.ignorees===1);
+  assert.throws(()=>lireTableau('temps;retention\n1;50\nTotal;',10),/au moins deux lignes de mesures/);
+  verifier('Un tableau réduit à une seule mesure est refusé en clair',true);
   const {autoriserRetention,mesurerRetentionYoutube}=await import('../lib/retention-youtube.mjs');
   const params={...cible,identifiant:'abcdefghijk',debut:'2026-01-02',fin:'2026-01-12',duree:3};
   await assert.rejects(mesurerRetentionYoutube(P,params),/Autorise/);
@@ -86,12 +169,31 @@ try {
   E.associer_collecte({retirer:true});assert.throws(()=>E.noter_prise_collecte({id:collecte.id,nom:'Prise 2',texte:'Retard'}));
   const {gestesMulticam}=await import('../public/multicam.js');
   const angles=[{media:'M1',decalage:0},{media:'M2',decalage:.5}], multi={maitre:'M1',duree:3,angles,coupes:[{temps:0,media:'M1'},{temps:1,media:'M2'}]};
-  const projetsDeux={medias:[...P.d.medias,{...P.d.medias[0],id:'M2'}]};
+  const projetsDeux={sortie:P.d.sortie,medias:[...P.d.medias,{...P.d.medias[0],id:'M2'}]};
   const lot=gestesMulticam(projetsDeux,multi,7);
   verifier('Les caméras restent éditables et partagent une seule piste témoin',lot[1].arguments.entree===.5 && lot[0].arguments.son===false && lot[2].arguments.son_seul && lot[2].arguments.debut===7);
   assert.throws(()=>gestesMulticam(projetsDeux,{...multi,coupes:[{temps:0,media:'M2'}]},0));
-  const {lierChapitre,deroulerChapitres,reporterCorrection,reprendrePlansVariante}=await import('../lib/chapitres.mjs');
-  const {ajouterSequence,activerSequence,supprimerSequence}=await import('../lib/sequences.mjs');
+  const {sequence,surGrille}=await import('../lib/commun.mjs');
+  // La pose d'un plan, comme passage() et ajouter_plan (public/porte.js) : des images entières du rush.
+  const poserPlan=(m,a)=>{const fin=Math.floor(m.duree*m.fps+1e-6)/m.fps, entree=surGrille(Math.min(Math.max(a.entree,0),fin),m.fps);
+    return {type:'plan',media:m.id,entree,sortie:Math.min(fin,surGrille(entree+a.duree,m.fps)),...(a.vitesse!==1?{vitesse:a.vitesse}:{})};};
+  // L'écart le plus grand, en images du film, entre l'instant du son maître où un plan commence et l'instant de son rush qu'il montre.
+  const pireEcart=(projet,demande)=>{
+    const gestes=gestesMulticam(projet,demande,0), reglage=new Map(demande.angles.map((a)=>[a.media,a]));
+    const monte=sequence({sortie:projet.sortie,montage:gestes.slice(0,-1).map((g)=>poserPlan(projet.medias.find((m)=>m.id===g.arguments.media),g.arguments))});
+    const ecarts=monte.segs.map((s)=>{const a=reglage.get(s.it.media), taux=1+(a.derive_ms_min ?? 0)/60000;return Math.abs((s.debut-(a.decalage ?? 0))*taux-s.it.entree)*monte.fps;});
+    return {pire:Math.max(...ecarts),plans:monte.segs.length,image:monte.duree,son:gestes.at(-1).arguments.duree};
+  };
+  const cameras=(fps,duree)=>['M1','M2'].map((id)=>({id,type:'video',nom:id,duree,fps}));
+  const alterner=(nombre,pas)=>Array.from({length:nombre},(_,i)=>({temps:i*pas,media:i%2?'M2':'M1'}));
+  // 49 coupes posées pendant la lecture, une sur deux entre deux images du film : avant, chaque plan arrondi seul ajoutait son demi-écart
+  const droit=pireEcart({sortie:{fps:25},medias:cameras(25,40)},{maitre:'M1',duree:36.5,angles:[{media:'M1'},{media:'M2'}],coupes:alterner(49,.74)});
+  verifier('Quarante-neuf changements de caméra : chaque plan montre l’instant du son maître où il commence, sans dérive',droit.plans===49 && droit.pire<=.5 && droit.image===droit.son);
+  // une longue prise, des rushes à 29,97 i/s dans un film à 30, une caméra décalée dont l'horloge avance de 12 ms par minute
+  const decale=pireEcart({sortie:{fps:30},medias:cameras(30000/1001,110)},{maitre:'M1',duree:106,angles:[{media:'M1'},{media:'M2',decalage:.31,derive_ms_min:12}],coupes:alterner(200,.53)});
+  verifier('Deux cents changements, des rushes à 29,97 i/s et une horloge qui dérive : l’écart reste sous une image',decale.plans===200 && decale.pire<=.6 && decale.image===decale.son);
+  const {lierChapitre,deroulerChapitres,reporterCorrection,reprendrePlansVariante,repereDePiste}=await import('../lib/chapitres.mjs');
+  const {ajouterSequence,activerSequence,supprimerSequence,donneesSequence}=await import('../lib/sequences.mjs');
   const variante=ajouterSequence(P,{nom:'Autre intro',copier:true,ouvrir:false});
   verifier('Un agent découvre les rangs de la variante et retrouve la compétence de pilotage',
     E.lister_sequences({avec_plans:true}).donnees.find(s=>s.id===variante.id).passages[0].rang===1
@@ -104,19 +206,50 @@ try {
   essaiVar.d.montage=[{id:'P1',type:'plan',media:'M1',entree:0,sortie:2},{id:'P2',type:'plan',media:'M1',entree:1,sortie:3}];
   const intro=ajouterSequence(essaiVar,{nom:'Autre ouverture',copier:true,ouvrir:false});intro.montage[0].entree=1;
   essaiVar.d.marqueurs=[{id:'K1',t:3}];essaiVar.d.textes_par_sequence={[essaiVar.d.sequence]:{langues:{fr:[{debut:3,fin:3.5,texte:'Suite'}]}}};
+  // la piste écrite porte le repère du montage pour lequel elle a été écrite
+  const pisteVar=essaiVar.d.textes_par_sequence[essaiVar.d.sequence];pisteVar.active='fr';pisteVar.reperes={fr:repereDePiste(essaiVar.d,pisteVar.langues.fr)};
   const argsIntro={sequence:intro.id,de_source:1,a_source:1,de_cible:1,a_cible:1}, apercu=reprendrePlansVariante(essaiVar,argsIntro);
   verifier('Reprendre une intro donne sa nouvelle durée et conserve les deux versions jusqu’au choix',apercu.duree_apres===3 && essaiVar.d.montage[0].entree===0);
   const finDuFilm=structuredClone(essaiVar.d.montage[1]);reprendrePlansVariante(essaiVar,{...argsIntro,revision:apercu.revision});
   assert.throws(()=>reprendrePlansVariante(essaiVar,{...argsIntro,revision:apercu.revision}),/changé/);
   verifier('L’intro choisie recale le sous-titre et le repère du plan suivant et conserve sa coupe',
     essaiVar.d.montage[0].entree===1 && essaiVar.d.marqueurs[0].t===2 && essaiVar.d.textes_par_sequence[essaiVar.d.sequence].langues.fr[0].debut===2 && JSON.stringify(essaiVar.d.montage[1])===JSON.stringify(finDuFilm));
+  const pisteRecalee=essaiVar.d.textes_par_sequence[essaiVar.d.sequence];
+  verifier('… et la piste recalée repart du nouveau montage : elle n’est pas signalée comme dépassée',
+    pisteRecalee.reperes.fr!==pisteVar.reperes.fr && outilsEditoriaux(()=>essaiVar).lire_pistes_texte().donnees.montage_change===false);
   const premiere=P.d.sequence,maitre=ajouterSequence(P,{nom:'Film par chapitres'});
   lierChapitre(P,premiere);
   verifier('Le chapitre se développe en vrais plans pour le rendu',deroulerChapitres(P.d).montage[0].media==='M1');
   assert.throws(()=>supprimerSequence(P,premiere),/chapitre/);
   activerSequence(P,premiere);assert.throws(()=>lierChapitre(P,maitre.id),/boucle/);P.d.montage[0].sortie=2;P.sauver();
   activerSequence(P,maitre.id);verifier('La durée du film suit les corrections du chapitre',P.d.montage[0].duree===2 && deroulerChapitres(P.d).montage[0].sortie===2);
+  // le copier-coller d'une vidéo à l'autre : le bloc « chapitre » du film, collé dans la vidéo qu'il montre
+  const blocDuFilm=structuredClone(P.d.montage[0]);
   activerSequence(P,premiere);
+  const colle=P.appliquer({sequence:premiere,montage:[...P.d.montage,{...blocDuFilm,id:'B77'}],compteurs:{B:77}});
+  verifier('Un chapitre collé dans sa propre vidéo perd son lien : la vidéo et le film qui l’utilise se rendent toujours',
+    JSON.stringify(colle.chapitres_delies)==='["B77"]' && P.d.montage.at(-1).id==='B77' && !P.d.montage.at(-1).sequence_liee
+    && deroulerChapitres(P.d).montage.length===2 && deroulerChapitres(donneesSequence(P,maitre.id)).montage[0].media==='M1');
+  verifier('Un enregistrement sans chapitre refusé ne signale rien',!('chapitres_delies' in P.appliquer({sequence:premiere,montage:P.d.montage.slice(0,-1)})) && P.d.montage.length===1);
+  // un projet déjà abîmé par ce collage (l'ancienne version l'enregistrait) : à la relecture, seul le lien en boucle part
+  const abime=new Projet(path.join(racine,'Boucle')), casePour=(id,lien)=>({id,type:'bloc',genre:'autre',duree:1,titre:'Intro',consigne:'',references:'',sequence_liee:lien});
+  abime.d.medias=P.d.medias;abime.d.compteurs.P=2;abime.d.compteurs.B=2;
+  const enBoucle=ajouterSequence(abime,{nom:'Intro',ouvrir:false});
+  enBoucle.montage=[{id:'P2',type:'plan',media:'M1',entree:1,sortie:2},casePour('B1',enBoucle.id)];
+  abime.d.montage=[{id:'P1',type:'plan',media:'M1',entree:0,sortie:1},casePour('B2',enBoucle.id)];
+  abime.sauver();
+  assert.throws(()=>deroulerChapitres(abime.d),/boucle/);
+  const repare=new Projet(abime.racine);
+  verifier('Un projet abîmé par ce collage se répare à la relecture : la boucle part, le chapitre du film reste',
+    !repare.d.sequences.find((s)=>s.id===enBoucle.id).montage[1].sequence_liee && repare.d.montage[1].sequence_liee===enBoucle.id && deroulerChapitres(repare.d).montage.length===3);
+  // un chapitre à 25 i/s dans un film à 30 i/s : dix plans de 26 images font 310 images du film, pas 312
+  const cadences=new Projet(path.join(racine,'Cadences'));
+  cadences.d.medias=[{...P.d.medias[0],duree:60}];cadences.d.sortie.fps=25;cadences.d.compteurs.P=10;
+  cadences.d.montage=Array.from({length:10},(_,i)=>({id:'P'+(i+1),type:'plan',media:'M1',entree:i*2,sortie:i*2+1.04}));
+  const chapitreLent=cadences.d.sequence;
+  ajouterSequence(cadences,{nom:'Film à 30 i/s'});cadences.d.sortie.fps=30;lierChapitre(cadences,chapitreLent);
+  verifier('Un chapitre à 25 i/s dans un film à 30 i/s dure dans la timeline ce que le rendu déroule',
+    sequence(cadences.d).images===310 && sequence(deroulerChapitres(cadences.d)).images===310);
   const {PYTHON,RACINE_APP}=await import('../lib/moteurs.mjs'), {trouver}=await import('../lib/plateforme.mjs');
   const lecteurNle=fs.existsSync(PYTHON)?PYTHON:trouver('python')??trouver('python3');
   for(const format of ['xml','edl','otio']){
@@ -127,6 +260,14 @@ try {
     verifier('Transfert '+format+' relu avec la coupe à la bonne image',plans.length===1 && plans[0].record_in===0 && plans[0].record_out===2*P.d.sortie.fps && plans[0].source_in===0);
     verifier('Transfert '+format+' avec la réplique corrigée et ses crédits',remise.credits[0].auteur==='Équipe test' && fs.readFileSync(path.join(path.dirname(chemin),remise.sous_titres[0]),'utf8').includes('Tōkyō'));
   }
+  // un plan accéléré : la timeline d'échange le pose à vitesse normale, la remise doit le dire en nommant le plan
+  P.d.montage.push({id:'P8',type:'plan',media:'M1',entree:1,sortie:3,vitesse:2});P.sauver();
+  const accelere=(await E.exporter_timeline({format:'xml'})).donnees, sansVitesse=accelere.a_reprendre.filter((l)=>l.includes('vitesse'));
+  verifier('La vitesse d’un plan, perdue par la timeline d’échange, est dite avec le plan et le passage du rush',
+    sansVitesse.length===1 && sansVitesse[0].startsWith('P8 : accéléré ×2 dans Dérush (de 1 s à 3 s dans le rush)')
+    && JSON.parse(fs.readFileSync(path.join(P.racine,accelere.rapport),'utf8')).a_reprendre.includes(sansVitesse[0])
+    && !fs.readdirSync(path.join(P.racine,'exports')).some((f)=>f.startsWith('.transfert-')));
+  P.d.montage.pop();P.sauver();
   const changement=Date.now()/1000+5;fs.utimesSync(vid,changement,changement);
   verifier('Un MP4 remplacé à taille égale invalide la note',etatAnalyse(P,cible.video).etat==='rien');
   assert.throws(()=>E.lire_commentaires(cible),/changé/);verifier('Les retours de l’ancienne vidéo restent attachés à leur révision',E.lire_commentaires({video:cible.video,revision:S.lister_livraisons().donnees.videos.find(v=>v.nom===cible.video).revision}).donnees.length===0);
@@ -141,6 +282,16 @@ try {
     await assert.rejects(lancer(process.execPath,[commande,'ouvrir_projet'],opts));
     verifier('Le catalogue de la boîte ne propose pas de changer de projet',!JSON.parse((await lancer(process.execPath,[commande,'catalogue'],opts)).stdout).outils.some((x)=>x.name==='ouvrir_projet'));
   } finally {boite.fermer();}
+  // une demande que le système ne laisse pas retirer tout de suite (un antivirus) : son geste n'est joué qu'une fois
+  const joues=[], tenue=ouvrirGestesGemini(racine,async(nom)=>{joues.push(nom);return {content:[{type:'text',text:nom}]};});
+  const retirer=fs.promises.rm; let refusRestants=2;
+  fs.promises.rm=async(f,o)=>{if(/demande-/.test(String(f)) && refusRestants-->0)throw Object.assign(new Error('EPERM'),{code:'EPERM'});return retirer(f,o);};
+  try {
+    const reponse=JSON.parse((await lancer(process.execPath,[path.join(racine,'gestes-derush.mjs'),'lire_projet'],{cwd:racine,env:{...process.env,...tenue.env}})).stdout);
+    await new Promise((ok)=>setTimeout(ok,500));
+    verifier('Un geste dont la demande reste un instant dans la boîte de Gemini n’est joué qu’une fois',
+      reponse.content[0].text==='lire_projet' && joues.length===1 && refusRestants<=0 && !fs.readdirSync(tenue.env.DERUSH_GESTES_DOSSIER).some((x)=>x.startsWith('demande-')));
+  } finally {fs.promises.rm=retirer;tenue.fermer();}
   if(process.env.DERUSH_ESSAI_INTERVIEW) {
     const {sourceDemonstration,preparerDemonstration}=await import('../lib/demonstration.mjs');
     const {DOSSIER_SUPPORT}=await import('../lib/moteurs.mjs');

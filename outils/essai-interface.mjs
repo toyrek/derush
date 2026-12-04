@@ -2,8 +2,9 @@
 //
 // 1. Lance un serveur d'essai sur une copie de projet, sans toucher à la vraie installation :
 //      DERUSH_SUPPORT=<support d'essai> DERUSH_BIBLIOTHEQUE=<bibliothèque d'essai> DERUSH_SANS_NAVIGATEUR=1 DERUSH_SANS_MAJ=1 \
-//        node derush.mjs <projet> --port 4334
-//    (recents.json et la clé de la fenêtre se rangent dans le support d'essai, jamais dans le vrai dossier de Dérush)
+//        DERUSH_CLAUDE=sans DERUSH_CODEX=sans DERUSH_AGY=sans node derush.mjs <projet> --port 4334
+//    (recents.json et la clé de la fenêtre se rangent dans le support d'essai, jamais dans le vrai dossier de Dérush ; les
+//    trois commandes d'IA nommées, absentes, gardent celles de l'ordinateur hors de l'essai)
 // 2. node outils/essai-interface.mjs "http://127.0.0.1:4334/?c=<clé>" etapes.json [largeur] [hauteur]
 //    La page (et son jeton) n'est donnée qu'à l'adresse qui porte la clé de la fenêtre : le serveur l'écrit en démarrant
 //    (« Adresse de la fenêtre : … »), et la clé est rangée dans <support d'essai>/cle-fenetre. Sans « ?c=… » dans

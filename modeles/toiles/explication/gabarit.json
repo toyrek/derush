@@ -1,0 +1,9 @@
+{
+  "ordre": 10,
+  "titre": "Vidéo explicative",
+  "pour": "Un schéma animé avec Video Explainer et GSAP, synchronisé à la seconde avec la narration.",
+  "bibliotheques": [
+    "Video Explainer",
+    "gsap"
+  ]
+}

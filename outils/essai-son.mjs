@@ -8,11 +8,15 @@ import os from 'node:os';
 import path from 'node:path';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'derush-essai-son-'));
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const S = await import('../lib/son.mjs');
 const {FFMPEG, FFPROBE} = await import('../lib/outils.mjs');
+const {envPowerShell} = await import('../lib/plateforme.mjs');
 
 let ok = 0;
 let ko = 0;
@@ -51,7 +55,7 @@ if (say.status !== 0) {
   voixEssai = path.join(tmp, 'voix.wav');
   // Le modèle de parole prend un simple sinus pour du bruit. Utiliser une vraie synthèse vocale si elle est là.
   spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile($env:DERUSH_ESSAI_WAV); $s.Speak($env:DERUSH_ESSAI_PHRASE); $s.Dispose()'],
-    {env: {...process.env, DERUSH_ESSAI_WAV: voixEssai, DERUSH_ESSAI_PHRASE: phrase}, windowsHide: true});
+    {env: envPowerShell({...process.env, DERUSH_ESSAI_WAV: voixEssai, DERUSH_ESSAI_PHRASE: phrase}), windowsHide: true});
 }
 if (fs.existsSync(voixEssai)) ff(['-i', voixEssai, '-af', 'apad=pad_dur=1', '-ar', '48000', '-ac', '1', propre]);
 else ff(['-f', 'lavfi', '-i', 'sine=f=180:d=5', '-af', "volume='if(lt(mod(t,0.5),0.3),1,0)':eval=frame,apad=pad_dur=1", '-ar', '48000', '-ac', '1', propre]);
@@ -108,7 +112,12 @@ if (await S.echoPossible()) {
   const pe = spawnSync(PYTHON, [path.join(ICI, 'echo.py'), stereo, sansEcho], {encoding: 'utf8'});
   const secondes = (Date.now() - t0) / 1000;
   const canaux = (f) => Number(String(execFileSync(FFPROBE, ['-v', 'error', '-show_entries', 'stream=channels', '-of', 'csv=p=0', f])).trim());
-  essai('l’écho de 20 s de stéréo est réduit en moins de 10 s', pe.status === 0 && secondes < 10, `${secondes.toFixed(1)} s ${pe.stderr.slice(-200)}`);
+  // la limite : 10 s sur un Mac (une à deux mesurées), 20 s ailleurs. Sur un PC, le même calcul prend de 6 à 12 s selon
+  // ce qui tourne à côté (Core i7-12700KF, le 4 déc. 2026 : ni le nombre de fils, ni la taille des paquets, ni le
+  // rangement des tableaux n'y changent rien de net) ; écrit terme à terme, il en prendrait plus de 60. Dans les deux
+  // cas, l'écho est réduit plus vite que le son ne s'écoute.
+  const limite = process.platform === 'darwin' ? 10 : 20;
+  essai(`l’écho de 20 s de stéréo est réduit en moins de ${limite} s`, pe.status === 0 && secondes < limite, `${secondes.toFixed(1)} s ${pe.stderr.slice(-200)}`);
   essai('… deux canaux, la même durée, et la progression dite', pe.status === 0 && canaux(sansEcho) === 2 && Math.abs(duree(sansEcho) - duree(stereo)) < 0.002 && /progress=100%/.test(pe.stderr), `${duree(sansEcho)} contre ${duree(stereo)}`);
 } else console.log('  · (réduction d’écho non essayée : pas de Python avec numpy ici)');
 

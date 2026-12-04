@@ -1,7 +1,7 @@
 // Dérush — la porte des IA, côté fenêtre : les gestes d'une IA branchée sur Dérush (lib/porte-ia.mjs) sont joués ici,
 // sur le montage tel qu'il est à l'écran. Chacun passe par modifier() : un seul ⌘Z l'annule, comme un geste fait à la
 // main. Pendant qu'elle travaille, un curseur à son nom glisse sur la timeline et dit ce qu'elle fait.
-import {FORMATS, CADENCES, GENRES_BLOC, sequence, segmentA, surGrille, borner, arrondi, nouvelId, couleurPropre, couleurAuto, dureeLisible, REGLAGES_COULEUR, vitesseDe, sourceDe, fonduPropre, VITESSE_MIN, VITESSE_MAX, nomVitesse, transitionPropre, transitionsDuMontage, AMBIANCES} from '/commun.js';
+import {FORMATS, CADENCES, GENRES_BLOC, sequence, segmentA, surGrille, borner, arrondi, nouvelId, couleurPropre, couleurAuto, dureeLisible, REGLAGES_COULEUR, vitesseDe, sourceDe, fonduPropre, VITESSE_MIN, VITESSE_MAX, nomVitesse, transitionPropre, transitionsDuMontage, AMBIANCES, verifierProtections} from '/commun.js';
 import {CATALOGUE, LOOKS, POLICES, STYLES_SOUS_TITRES, styleComplet, reglagesDe, resumeEffet} from '/moteur.js';
 import {jpegMiniature} from './miniatures.js';
 import {PARAMETRES_CLES, clesPropres} from '/moteur.js';
@@ -37,6 +37,8 @@ export function creerPorte(c) {
   };
   const trouver = (id) => quoi(String(id ?? '')) ?? refus(`Élément inconnu : ${id}. lire_projet donne les identifiants.`);
   const segDe = (id) => seq().segs.find((s) => s.it.id === id) ?? null;
+  /** Une phrase d'échec, suivie de la raison pour laquelle la fenêtre n'a pas pu enregistrer (passage protégé, disque…). */
+  const nonEnregistre = (texte) => [texte, c.raisonNonEnregistre?.()].filter(Boolean).join(' ');
 
   // ——— la présence de l'IA : un curseur à son nom sur la timeline ———
   let curseur = null;
@@ -164,8 +166,9 @@ export function creerPorte(c) {
     if(cle!==cleProjet())return [];
     return [...new Map([...enMemoire,...gardes].map(j=>[j.id,j])).values()].sort((a,b)=>b.le-a.le).slice(0,100);
   }
-  async function simuler({gestes}, ia) {
-    if (!Array.isArray(gestes) || !gestes.length || gestes.length > 50) refus('Propose de 1 à 50 gestes de montage.');
+  /** `plafond` : une IA propose 50 gestes au plus ; un outil de l'Atelier (multicaméra, storyboard) fixe le sien. */
+  async function simuler({gestes}, ia, plafond = 50) {
+    if (!Array.isArray(gestes) || !gestes.length || gestes.length > plafond) refus(`Propose de 1 à ${plafond} gestes de montage.`);
     const p = P(), cle = cleProjet(), copie = structuredClone(p), avant = contenuMontage(p);
     const rev = await revisionMontage(copie, cle);
     const essai = creerPorte({...c, simulation: true, P: () => copie, media: (id) => copie.medias.find((m) => m.id === id),
@@ -175,24 +178,46 @@ export function creerPorte(c) {
       if (!GESTES_LOT.includes(g?.outil) || (g.outil === 'regler_son' && g.arguments?.version === 'clair')) refus('Ce geste nécessite un appel individuel : ' + g?.outil);
       resultats.push((await essai.jouer(g.outil, g.arguments ?? {}, ia)).donnees);
     }
+    // Le contrôle de la pose, dès la simulation : une proposition qui change un passage protégé est refusée ici, avec
+    // sa raison, au lieu d'être validée puis refusée au moment de l'appliquer. (Un effet qui suivrait son plan dans un
+    // passage protégé n'est jugé qu'à la pose : la simulation ne raccroche pas les effets.) Comme à la pose, rien n'est
+    // jugé tant que le serveur refuse déjà le montage : réparer est alors la façon d'en sortir.
+    if (c.gestesJuges?.() !== false) verifierProtections(p, copie);
     const token = crypto.randomUUID(), apres = contenuMontage(copie);
     propositions.set(token, {cle, rev, avant:JSON.stringify(avant), apres, applique: false});
     if (propositions.size > 40) propositions.delete(propositions.keys().next().value);
     return {donnees: {proposition: token, revision: rev, duree_avant: sequence(p).duree, duree_apres: sequence(copie).duree, changements: differences(avant, apres), resultats}};
   }
   const GESTES = {
-    preparer_multicam(a,ia) {return simuler({gestes:gestesMulticam(P(),a,sequence(P()).duree)},ia);},
+    async preparer_multicam(a, ia) {
+      const p = P(), gestes = gestesMulticam(p, a, sequence(p).duree);
+      const r = await simuler({gestes}, ia, gestes.length);
+      // filet : si la pose d'un plan arrondissait un jour autrement que le calcul des angles, l'image glisserait sur le son
+      const posee = r.donnees.duree_apres - r.donnees.duree_avant, prevue = gestes.at(-1).arguments.duree;
+      if (Math.abs(posee - prevue) > 0.5 / p.sortie.fps) refus('Cette pose décalerait l’image par rapport au son maître : rien n’est posé.');
+      return r;
+    },
     imbriquer_sequence(a){return c.changerSequence('/api/atelier-editorial/chapitre',a);},
     reporter_correction(a){return c.changerSequence('/api/atelier-editorial/report',a);},
     async reprendre_plans_variante(a){
       if(a.revision!==undefined)return c.changerSequence('/api/atelier-editorial/plans-variante',a);
-      if(await c.sauverMaintenant?.()===false)refus('La séquence ouverte doit être enregistrée.');
+      if(await c.sauverMaintenant?.()===false)refus(nonEnregistre('La séquence ouverte doit être enregistrée.'));
       const r=await c.api('POST','/api/atelier-editorial/plans-variante',a);return {donnees:r.resultat};
     },
-    async proteger_passage(a) { const p=P(); if(await c.sauverMaintenant?.()===false) refus('Enregistrement impossible.');
-      const r=await c.api('POST','/api/atelier-editorial/regler_protection',a);if(c.P()===p)p.protections=r.donnees;return r; },
+    async proteger_passage(a) {
+      const p = P(), retrait = a?.retirer !== undefined;
+      // Poser une protection demande un montage enregistré : elle garde ce que le serveur connaît. En retirer une reste
+      // toujours possible : c'est la sortie quand elle empêche justement d'enregistrer.
+      if (!retrait && await c.sauverMaintenant?.() === false) refus(nonEnregistre('Le montage doit être enregistré avant de protéger un passage.'));
+      const r = await c.api('POST', '/api/atelier-editorial/regler_protection', a);
+      if (c.P() !== p) return r;
+      p.protections = r.donnees;
+      // le passage libéré, ce qui attendait d'être enregistré peut l'être
+      if (retrait) await c.sauverMaintenant?.();
+      return r;
+    },
     lire_protections() { return {donnees:(P().protections ?? []).filter((x)=>x.sequence===P().sequence)}; },
-    async editer_sous_titres(a) { const p=P(),id=p.sequence; if(await c.sauverMaintenant?.()===false) refus('Enregistrement impossible.');
+    async editer_sous_titres(a) { const p=P(),id=p.sequence; if(await c.sauverMaintenant?.()===false) refus(nonEnregistre('Le montage doit être enregistré avant de régler les sous-titres.'));
       const r=await c.api('POST','/api/atelier-editorial/regler_sous_titres',a);
       if(c.P()===p){p.textes_par_sequence={...p.textes_par_sequence,[id]:r.donnees};c.rafraichirTexte?.();}return r; },
     regler_image_cle(args) {
@@ -214,8 +239,16 @@ export function creerPorte(c) {
       presence(ia,{id:x.it.id,texte:'remplace la prise'}); return {donnees:{id:x.it.id,media:m.id,entree:a,sortie:b}};
     },
     async monter_storyboard(_, ia) {
-      const {donnees} = await c.api('POST','/api/atelier-editorial/lire_storyboard',{});
-      return simuler({gestes:donnees.cartes.map((x) => x.manque?{outil:'ajouter_case',arguments:{genre:'scene',duree:x.a,titre:x.texte,consigne:x.texte}}:{outil:'ajouter_plan',arguments:{media:x.media,entree:x.de,duree:x.a-x.de,titre:x.texte}})},ia);
+      const {cartes} = (await c.api('POST', '/api/atelier-editorial/lire_storyboard', {})).donnees;
+      if (!cartes.length) refus('Le storyboard est vide : ajoute une carte avant de le poser.');
+      // une carte dont le rush a quitté le projet ferait échouer toute la pose sans dire laquelle
+      const orpheline = cartes.findIndex((x) => !x.manque && !c.media(x.media));
+      if (orpheline >= 0) refus(`La carte ${orpheline + 1} du storyboard montre un rush qui n’est plus dans le projet : retire-la ou refais-la.`);
+      const gestes = cartes.map((x) => (x.manque
+        ? {outil: 'ajouter_case', arguments: {genre: 'scene', duree: x.a, titre: x.texte, consigne: x.texte}}
+        : {outil: 'ajouter_plan', arguments: {media: x.media, entree: x.de, duree: x.a - x.de, titre: x.texte}}));
+      // autant de gestes que de cartes : le storyboard en garde jusqu'à 250, plus que le lot d'une IA
+      return simuler({gestes}, ia, gestes.length);
     },
     creer_variante(a) { return c.changerSequence('/api/sequences',{copier:a.sequence || P().sequence,nom:String(a.nom || '').slice(0,80),ouvrir:true}); },
     ouvrir_sequence(a) { return c.changerSequence('/api/sequences/activer',{id:a.sequence}); },
@@ -780,7 +813,7 @@ export function creerPorte(c) {
       if (!['annuler', 'retablir'].includes(args.action)) refus('« action » : annuler ou retablir.');
       const avant = c.historique();
       if ((args.action === 'annuler' ? avant.annuler : avant.refaire) === 0) refus(args.action === 'annuler' ? 'Rien à annuler.' : 'Rien à rétablir.');
-      if(c.annuler(args.action === 'annuler' ? 1 : -1)===false)refus('Une protection empêche cette modification.');
+      if (c.annuler(args.action === 'annuler' ? 1 : -1) === false) refus('Un passage protégé empêche ce pas d’historique : lire_protections le montre, proteger_passage (retirer) le libère.');
       presence(ia, {t: c.tete(), texte: args.action === 'annuler' ? 'annule' : 'rétablit'});
       return {texte: args.action === 'annuler' ? 'Dernier changement annulé.' : 'Changement rétabli.', donnees: c.historique()};
     },
@@ -795,7 +828,7 @@ export function creerPorte(c) {
       if (!f) throw new Error(`« ${appel.nom} » ne se joue pas dans la fenêtre.`);
       const resultat = await executer(appel.nom, appel.args ?? {}, appel.ia || 'Une IA');
       // enregistré avant la réponse : ce que l'IA demande ensuite au serveur (une image, la vidéo finale) est à jour
-      if (c.P() && await c.sauverMaintenant?.() === false) throw new Error('La fenêtre n’a pas pu enregistrer le montage.');
+      if (c.P() && await c.sauverMaintenant?.() === false) throw new Error(nonEnregistre('La fenêtre n’a pas pu enregistrer le montage.'));
       await c.api('POST', '/api/porte/reponse', {id: appel.id, resultat});
     } catch (e) {
       await c.api('POST', '/api/porte/reponse', {id: appel.id, erreur: String(e?.message ?? e)}).catch(() => {});

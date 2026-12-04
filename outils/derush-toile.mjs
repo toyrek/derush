@@ -11,7 +11,7 @@ const AIDE = `derush-toile — une page web qui se dessine, rendue image par ima
 tracent, encre, fumée, particules, motion design. Tout se fait sur cet ordinateur, sans Internet.
 
 Usage (depuis le dossier de travail) :
-  derush-toile gabarits                              les pages de départ (vide, croquis, particules, encre, tableau…)
+  derush-toile gabarits                              les 15 pages de départ (croquis, personnage, papier, pixel, icones, objet-3d…)
   derush-toile gabarit <nom> <dossier>               en copier une dans un dossier neuf (ex. : derush-toile gabarit croquis toile)
   derush-toile bibliotheques                         ce qu'une page peut importer, et la carte d'import à poser dedans
   derush-toile images <page.html> --instants 0.5,2,4.5 [-o dossier] [--planche planche.jpg]
@@ -34,7 +34,7 @@ Le contrat d'une toile (une page .html) :
     Dérush la rend alors dans l'ordre, sans jamais la couper en morceaux, et ton renderAt(t) repart de zéro si t recule.
   - Une boucle : rends les images 0 à N-1, jamais l'image N (ce serait la première une seconde fois). Dérush le fait.
   - Rien ne vient d'Internet : la page est servie depuis son dossier ; les bibliothèques du moteur de rendu sont sous
-    /lib/<nom>/ (three, three.quarks, roughjs, simplex-noise, gsap, animejs, regl, zdog, konva, planck, lottie-web) et
+    /lib/<nom>/ (three, roughjs, gsap, p5, kubai-icons…). Les ateliers installés sont sous /animations/<nom>/ et
     le moteur de dessin de la compétence tableaux-en-mouvement sous /tableaux/. Polices, images : dans le dossier.
   - Une page qui n'a pas ce contrat (animations CSS, GSAP qui joue, requestAnimationFrame) : « --horloge ». Dérush
     avance alors le temps du navigateur à la main, image par image. C'est juste, mais plus lent et sans --debut.
@@ -45,7 +45,8 @@ Les options de rendre :
   --flou 8             flou de mouvement : 8 images mélangées par image (obturateur à 180°) ; 8 fois plus long à rendre
   --transparent        fond transparent (sortie .mov ou .webm) : pour poser la toile par-dessus un plan filmé
   --son fichier        un son posé sous la vidéo (coupé à la durée de la vidéo)
-  --parametres "a=1&b=2"   ajoutés à l'adresse de la page (elle les lit avec URLSearchParams)
+  --parametres "a=1&b=2"   ajoutés à l'adresse de la page (elle les lit avec URLSearchParams). Un nom peut être rangé
+                       dans un dossier (« effet=ui/confetti ») ; jamais de « .. », de chemin complet ni d'adresse
   --racine dossier     le dossier servi, quand la page lit des fichiers au-dessus d'elle
   --gl logiciel        le dessin 3D calculé sans carte graphique (plus lent ; à essayer si l'image WebGL sort noire)
 
@@ -133,6 +134,8 @@ try {
     }
   } else if (commande === 'gabarit') {
     const [nom, dossier] = args;
+    const {ATELIERS, installerAtelier} = await import('../lib/ateliers-animation.mjs');
+    if (Object.hasOwn(ATELIERS, nom) && !ATELIERS[nom].prive && T.gabarits().some(g => g.nom === nom)) await installerAtelier(nom);
     const r = T.copierGabarit(nom, dossier);
     if (json) ecrire(JSON.stringify(r, null, 2));
     else {

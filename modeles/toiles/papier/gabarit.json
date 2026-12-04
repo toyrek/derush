@@ -1,0 +1,9 @@
+{
+  "ordre": 8,
+  "titre": "Décor en papier plié",
+  "pour": "Un paysage qui se déplie sur ses charnières en trois dimensions.",
+  "bibliotheques": [
+    "Papercraft",
+    "three"
+  ]
+}

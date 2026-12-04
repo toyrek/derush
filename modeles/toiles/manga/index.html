@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Impact d’anime</title>
+<script>
+// Pas encore prête. Et si le démarrage échoue (atelier absent), le rendu l'apprend tout de suite.
+window.__ready = false;
+addEventListener('error', (e) => { window.__bootFailed ??= e.error?.message || e.message || 'un fichier de la page n’a pas pu être chargé'; }, true);
+addEventListener('unhandledrejection', (e) => { window.__bootFailed ??= String(e.reason?.message ?? e.reason); });
+</script>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  iframe { display: block; width: 100%; height: 100%; border: 0; }
+</style>
+</head>
+<body>
+<iframe title="Effet"></iframe>
+<script type="module">
+// L'effet se compose dans impact.html (ses gestes, leurs instants, leurs tailles). Cette page le fait avancer à pas
+// fixes : Sakuga VFX est une simulation, qui repart de zéro (son cadre est rechargé) quand le temps recule.
+import {fenetre} from './toile.js';
+
+const DUREE = 1;     // seconde : la fumée a fini de se dissiper ; au-delà, l'image reste vide
+// la page remplit la fenêtre du rendu : 1920 × 1080, ou le format demandé (--largeur 1080 --hauteur 1920)
+const {L, H} = fenetre();
+const cadre = document.querySelector('iframe');
+let pas = 0;
+
+/** Recharge le cadre de l'effet : Sakuga VFX repart de son premier instant. */
+async function recommencer() {
+  await new Promise((ok, ko) => {
+    cadre.onload = ok;
+    cadre.onerror = ko;
+    cadre.src = './impact.html';
+  });
+  if (!cadre.contentWindow.SakugaFX) throw new Error('Sakuga VFX n’a pas démarré dans impact.html.');
+  pas = 0;
+}
+
+await recommencer();
+window.toile = {largeur: L, hauteur: H, fps: 30, duree: DUREE};
+window.renderAt = async (t) => {
+  const cible = Math.round(t * 60);
+  if (cible < pas) await recommencer();
+  const moteur = cadre.contentWindow.SakugaFX;
+  while (pas < cible) { moteur.advance(1 / 60); pas++; }
+};
+window.__ready = true;
+</script>
+</body>
+</html>

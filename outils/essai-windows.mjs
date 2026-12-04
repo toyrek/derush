@@ -7,14 +7,24 @@
 //   (« Settings file not found: …\Nouveau. ») ; ici, ce que Dérush tire des scripts de npm (le JavaScript, ou le
 //   claude.exe des versions récentes), et la ligne écrite pour cmd.exe, rejouée par un modèle de cmd.exe (les « ^ », les
 //   guillemets, la seconde lecture d'un script qui renvoie « %* ») puis par la découpe des arguments d'un programme
-//   Windows : chaque argument doit arriver intact.
+//   Windows : chaque argument doit arriver intact ;
+// - le cache des modules de PowerShell : avec un faux dossier personnel (celui des bancs d'essai), PowerShell le
+//   rangeait dans le dossier courant, et un dossier « Microsoft » apparaissait dans le dépôt ; ici, l'environnement que
+//   Dérush lui donne (envPowerShell), tous les lancements du code, et sous Windows un vrai PowerShell (seize secondes) ;
+// - les commandes d'IA des bancs : un banc qui démarrait Dérush sans nommer les siennes atteignait celles de l'ordinateur
+//   par une route du serveur (« --version » sur chacune ; et quand le Codex de l'ordinateur avait du retard, essai-serveur
+//   installait le dernier par npm, 460 Mo, à chaque passage) ; ici, chaque banc qui démarre Dérush nomme ses trois
+//   commandes (DERUSH_CLAUDE, DERUSH_CODEX, DERUSH_AGY).
 //   node outils/essai-windows.mjs [dossier où créer le dossier d'essai]
 // Aucune IA, aucun réseau. Le dossier d'essai est effacé à la fin, sauf en cas d'échec.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {spawnSync} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 if (/^-/.test(process.argv[2] ?? '')) { console.log(`Usage : node ${path.relative(process.cwd(), process.argv[1])} [dossier temporaire]`); process.exit(0); }
@@ -28,7 +38,7 @@ process.env.DERUSH_SANS_NAVIGATEUR = '1';
 const lib = (m) => import(pathToFileURL(path.join(D, 'lib', m)).href);
 const {cheminFiltre, filtreCube} = await lib('couleurs.mjs');
 const {FFMPEG} = await lib('outils.mjs');
-const {argumentPourCmd, ligneCmd, preparerLancement, copierDossier, WINDOWS} = await lib('plateforme.mjs');
+const {argumentPourCmd, ligneCmd, preparerLancement, copierDossier, envPowerShell, WINDOWS} = await lib('plateforme.mjs');
 const {cibleDuScript} = await lib('ia.mjs');
 
 let bons = 0;
@@ -182,6 +192,68 @@ try {
     if (/shell:\s*(true|!!shell|avecShell)/.test(t) || /avecShell\(/.test(t)) restes.push(f);
   }
   essai('plus aucun « shell: true » ni avecShell : tout passe par preparerLancement', restes.length === 0 || restes.every((f) => f.replace(/\\/g, '/') === 'outils/essai-windows.mjs'), restes);
+  // ——— 3. PowerShell et le faux dossier personnel ———
+  // Windows cherche le dossier local sous le dossier personnel (« AppData\Local »). Sans lui, PowerShell range son cache
+  // des modules dans le dossier courant : envPowerShell (lib/plateforme.mjs) coupe alors ce cache, et rien d'autre.
+  const maisonNue = path.join(T, 'maison nue');
+  const maisonComplete = path.join(T, 'maison complète');
+  fs.mkdirSync(maisonNue);
+  fs.mkdirSync(path.join(maisonComplete, 'AppData', 'Local'), {recursive: true});
+  const nue = {PATH: 'x', USERPROFILE: maisonNue};
+  const complete = {PATH: 'x', USERPROFILE: maisonComplete};
+  const corrige = envPowerShell(nue, true);
+  essai('PowerShell, dossier personnel sans dossier local : son cache des modules est coupé, le reste de l’environnement est gardé',
+    corrige.PSModuleAnalysisCachePath === 'nul' && corrige.PATH === 'x' && corrige.USERPROFILE === maisonNue && !('PSModuleAnalysisCachePath' in nue), corrige);
+  essai('PowerShell, vrai dossier personnel, cache déjà réglé ou autre système : l’environnement revient tel quel',
+    envPowerShell(complete, true) === complete && envPowerShell({...nue, PSModuleAnalysisCachePath: 'C:\\cache'}, true).PSModuleAnalysisCachePath === 'C:\\cache'
+    && envPowerShell(nue, false) === nue);
+  // dans le code (les commentaires mis à part), chaque lancement de PowerShell est accompagné d'un appel à envPowerShell
+  const sansEnv = [];
+  for (const f of sources) {
+    if (f.replace(/\\/g, '/') === 'outils/essai-windows.mjs') continue; // ce banc lance exprès un PowerShell sans la correction
+    const t = fs.readFileSync(path.join(D, f), 'utf8').split('\n').filter((x) => !/^\s*(\/\/|\*|\/\*\*)/.test(x)).join('\n');
+    const lancements = (t.match(/['"]powershell(?:\.exe)?['"]/g) ?? []).length;
+    const proteges = (t.match(/(?<!function )envPowerShell\(/g) ?? []).length;
+    if (lancements > proteges) sansEnv.push(`${f} : ${lancements} lancement(s) de PowerShell, ${proteges} avec envPowerShell`);
+  }
+  essai('chaque lancement de PowerShell prend son environnement à envPowerShell', sansEnv.length === 0, sansEnv);
+  if (!WINDOWS) console.log('· hors Windows : le vrai PowerShell n’est pas lancé');
+  else {
+    // Le vrai PowerShell, deux fois en même temps depuis un dossier vide, avec le faux dossier personnel : une fois tel
+    // quel (le témoin), une fois avec envPowerShell. Il n'écrit son cache que treize secondes après s'être servi d'un
+    // module (ici Add-Type, comme garderEveille) : il faut le laisser vivre jusque-là.
+    const commande = "Add-Type -Namespace DerushEssai -Name Horloge -MemberDefinition '[System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] public static extern uint GetTickCount();'; Start-Sleep -Seconds 16";
+    const laisse = (nom, env) => new Promise((ok) => {
+      const travail = path.join(T, nom);
+      fs.mkdirSync(travail);
+      let p;
+      try { p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', commande], {cwd: travail, env, stdio: 'ignore', windowsHide: true}); } catch { return ok(null); }
+      p.on('error', () => ok(null));
+      p.on('close', (code) => ok(code === 0 ? fs.readdirSync(travail) : null));
+    });
+    const env = {...process.env, HOME: maisonNue, USERPROFILE: maisonNue};
+    delete env.PSModuleAnalysisCachePath;
+    const [temoin, protege] = await Promise.all([laisse('powershell tel quel', env), laisse('powershell protégé', envPowerShell(env))]);
+    if (!temoin || !protege) console.log('· PowerShell ne s’est pas lancé ici : le vrai lancement est sauté');
+    else {
+      if (!temoin.includes('Microsoft')) console.log('· ici, PowerShell n’écrit rien dans le dossier courant même sans la correction : l’essai suivant ne prouve rien');
+      essai(`un vrai PowerShell lancé avec un faux dossier personnel ne laisse rien dans le dossier courant${temoin.includes('Microsoft') ? ' (sans la correction : un dossier « Microsoft »)' : ''}`,
+        protege.length === 0, protege);
+    }
+  }
+
+  // ——— 4. Les bancs et les IA de cet ordinateur ———
+  // Un banc qui démarre Dérush sur un dossier d'essai (DERUSH_SUPPORT) peut atteindre une IA sans l'appeler lui-même : une
+  // route du serveur (l'état de la colonne, Connexions, le catalogue des modèles) cherche claude, codex et agy. Sans
+  // commande nommée, ce sont celles de l'ordinateur, avec le vrai compte de la personne. Chaque banc les nomme donc toutes.
+  const sansNom = [];
+  for (const f of fs.readdirSync(path.join(D, 'outils')).filter((x) => /^essai-.*\.mjs$/.test(x) && x !== 'essai-interface.mjs')) {
+    const t = fs.readFileSync(path.join(D, 'outils', f), 'utf8').split('\n').filter((x) => !/^\s*(\/\/|\*|\/\*\*)/.test(x)).join('\n');
+    if (!t.includes('DERUSH_SUPPORT')) continue;
+    const manque = ['DERUSH_CLAUDE', 'DERUSH_CODEX', 'DERUSH_AGY'].filter((n) => !t.includes(n));
+    if (manque.length) sansNom.push(`${f} : ${manque.join(', ')}`);
+  }
+  essai('chaque banc qui démarre Dérush nomme ses commandes d’IA (jamais celles de l’ordinateur)', sansNom.length === 0, sansNom);
 } catch (e) {
   essai('les essais sont allés au bout', false, e.stack);
 } finally {

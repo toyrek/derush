@@ -11,12 +11,16 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 if (process.argv.includes('--help') || process.argv.includes('-h')) { console.log('node outils/essai-lien.mjs [dossier où créer le dossier d’essai]'); process.exit(0); }
 const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const base = process.argv[2] ? path.resolve(process.argv[2]) : os.tmpdir();
 fs.mkdirSync(base, {recursive: true});
 const tmp = fs.mkdtempSync(path.join(base, 'derush-essai-lien-'));
+const WIN = process.platform === 'win32';
 // un faux serveur de versions : le binaire et la liste des empreintes (juste, ou fausse sur demande)
 const binaire = Buffer.from('#!/bin/sh\necho 2026.10.26\n');
 let empreinte = crypto.createHash('sha256').update(binaire).digest('hex');
@@ -51,7 +55,8 @@ try { await L.installerYtdlp(); } catch (e) { refus = e.message; }
 essai('un téléchargeur qui ne correspond pas à son empreinte publiée : refusé, rien n’est gardé', /ne correspond pas/.test(refus ?? '') && !fs.existsSync(L.cheminYtdlp()) && !L.etatYtdlp().ok);
 empreinte = crypto.createHash('sha256').update(binaire).digest('hex');
 const e = await L.installerYtdlp();
-essai('la bonne empreinte : installé, exécutable, sa version notée', e.ok && (fs.statSync(L.cheminYtdlp()).mode & 0o111) !== 0 && e.version === L.VERSION_YTDLP);
+// « exécutable » : un droit d'Unix ; sous Windows, c'est le « .exe » du nom qui le dit
+essai('la bonne empreinte : installé, exécutable, sa version notée', e.ok && (WIN ? /\.exe$/i.test(L.cheminYtdlp()) : (fs.statSync(L.cheminYtdlp()).mode & 0o111) !== 0) && e.version === L.VERSION_YTDLP);
 
 console.log('Une vidéo jointe comme référence');
 const P = {racine: path.join(tmp, 'projet'), cache: path.join(tmp, 'projet', '.derush'), d: {medias: []}};
@@ -59,13 +64,16 @@ fs.mkdirSync(P.racine, {recursive: true});
 const video = path.join(tmp, 'source.mp4');
 spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=180x320:rate=25:duration=1', '-f', 'lavfi', '-i', 'sine=duration=1', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', video]);
 // un faux yt-dlp : il écrit la vidéo à l'adresse demandée (-o) et dit où, comme le vrai avec --print after_move:filepath
-const fauxYtdlp = path.join(tmp, 'faux-ytdlp');
-fs.writeFileSync(fauxYtdlp, `#!${process.execPath}
+// (un script Node lancé par son en-tête « #! » sur Mac et Linux ; sous Windows, le script et le « .cmd » qui le lance)
+const scriptYtdlp = path.join(tmp, WIN ? 'faux-ytdlp.cjs' : 'faux-ytdlp');
+const fauxYtdlp = WIN ? path.join(tmp, 'faux-ytdlp.cmd') : scriptYtdlp;
+if (WIN) fs.writeFileSync(fauxYtdlp, `@"${process.execPath}" "%~dp0faux-ytdlp.cjs" %*\r\n`);
+fs.writeFileSync(scriptYtdlp, `#!${process.execPath}
 const a = process.argv.slice(2); const fs = require('fs');
 if (a.at(-1).includes('prive')) { console.error('ERROR: [Instagram] Restricted Video: login required'); process.exit(1); }
 const sortie = a[a.indexOf('-o') + 1].replace('%(ext)s', 'mp4');
 fs.copyFileSync(${JSON.stringify(video)}, sortie); console.log(sortie);`);
-fs.chmodSync(fauxYtdlp, 0o755);
+fs.chmodSync(scriptYtdlp, 0o755);
 const y = await L.joindreReference(P, 'https://www.tiktok.com/@yabai/video/7', {lanceur: fauxYtdlp});
 const pj = listerPieces(P).find((x) => x.id === y.id);
 essai('téléchargée dans le projet, jointe à la conversation comme référence vidéo (« Comme cette vidéo »)', pj?.type === 'video' && pj.role === 'reference' && pj.message == null && pj.chemin.startsWith(path.join(P.racine, 'claude', 'references-liens')) && /reference-tiktok-/.test(pj.nom), JSON.stringify(pj));
@@ -78,5 +86,7 @@ essai('un lien d’un autre site : refusé avant tout téléchargement', /TikTok
 
 serveur.close();
 console.log(`\n${ok} essais réussis sur ${ok + ko}`);
-if (!ko) fs.rmSync(tmp, {recursive: true, force: true}); else console.log(`Dossier d’essai gardé : ${tmp}`);
+// la vidéo jointe peut être encore lue (sa vignette, son analyse) : sous Windows, un fichier ouvert ne s'efface pas tout
+// de suite. On réessaie, sans faire échouer la suite.
+if (!ko) { try { fs.rmSync(tmp, {recursive: true, force: true, maxRetries: 8, retryDelay: 200}); } catch { console.log(`Dossier d’essai pas tout à fait effacé : ${tmp}`); } } else console.log(`Dossier d’essai gardé : ${tmp}`);
 process.exit(ko ? 1 : 0);

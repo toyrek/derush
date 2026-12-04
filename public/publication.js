@@ -4,10 +4,15 @@
 //
 //   const pub = creerPublication({api, note, esc, ic, ill, logo, …});   // les outils de l'interface (voir app.js)
 //   pub.ouvrir(nom, 'analyse' | 'partage')    l'écran « Avant de publier » pour une vidéo finie
+//   pub.ouvrir(nom, 'analyse', {lancer: true})  le même, et l'analyse part tout de suite si la vidéo n'a pas de note
 //   pub.guideTreg()                            le guide « Relier mes réseaux », en trois gestes
 const RESEAUX = {tiktok: 'TikTok', instagram: 'Instagram Reels', youtube: 'YouTube Shorts', linkedin: 'LinkedIn'};
 const NOMS_COURTS = {tiktok: 'TikTok', instagram: 'Reels', youtube: 'Shorts', linkedin: 'LinkedIn'};
 const GAINS = {fort: 'Gros effet', moyen: 'Effet moyen', 'léger': 'Petit plus'};
+/** La couleur d'une note sur 10 : verte à partir de 8, braise à partir de 6, rouge en dessous. */
+export const couleurNote = (n) => (n == null ? 'gris' : n >= 8 ? 'vert' : n >= 6 ? 'braise' : 'rouge');
+/** Le mot d'une note sur 100 : le même ici et sur le bouton de note de la conversation (app.js). */
+export const motScore = (s) => (s >= 80 ? 'Prête à partir' : s >= 65 ? 'Bien partie' : s >= 50 ? 'À resserrer' : 'À retravailler');
 
 export function creerPublication(o) {
   const {api, note, esc, ic, ill, logo, JETON} = o;
@@ -16,8 +21,6 @@ export function creerPublication(o) {
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const virgule = (n) => String(n).replace('.', ',');
   const temps = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-  const couleurNote = (n) => (n == null ? 'gris' : n >= 8 ? 'vert' : n >= 6 ? 'braise' : 'rouge');
-  const motScore = (s) => (s >= 80 ? 'Prête à partir' : s >= 65 ? 'Bien partie' : s >= 50 ? 'À resserrer' : 'À retravailler');
   const ouvrirLien = (url) => { if (!/^https?:\/\//.test(url)) return; if (o.NATIF) o.natif('ouvrir', {url}); else window.open(url, '_blank', 'noopener'); };
   const hote = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
 
@@ -28,7 +31,7 @@ export function creerPublication(o) {
   const ecrire = (k, v) => o.prefs?.ecrire(k, v);
 
   // ——— ouverture, fermeture ———
-  async function ouvrir(nom = null, onglet = 'analyse') {
+  async function ouvrir(nom = null, onglet = 'analyse', {lancer: aussitot = false} = {}) {
     let videos;
     try { ({videos} = await api('GET', '/api/publication/videos')); } catch (e) { return note(e.message, true); }
     if (!videos.length) return note('Crée d’abord une vidéo : demande-la à ton IA, ou clique sur « Créer la vidéo ».', true);
@@ -46,7 +49,7 @@ export function creerPublication(o) {
         <button class="icone-btn" data-pa="fermer" title="Revenir au montage (Échap)">${ic('retour')}</button>
         <div class="pa-titre"><b>Avant de publier</b><span id="pa-video"></span></div>
         <span class="espace"></span>
-        <div class="segmente pa-onglets"><button data-onglet="analyse">${ic('eclair')}Analyse</button><button data-onglet="partage">${ic('publier')}Partage</button></div>
+        <div class="segmente pa-onglets"><button data-onglet="analyse">${ic('eclair')}Note</button><button data-onglet="partage">${ic('publier')}Partage</button></div>
         <button class="btn petit" data-pa="miniature">${ic('image')}Miniature</button>
         <span class="espace"></span>
         <button class="icone-btn" data-pa="fermer" title="Fermer (Échap)">${ic('fermer')}</button>
@@ -65,6 +68,9 @@ export function creerPublication(o) {
     });
     document.addEventListener('keydown', echap, true);
     await changerVideo(S.video);
+    // « Faire noter ma vidéo » : un clic suffit. L'analyse part dès l'ouverture, si cette vidéo n'en a pas encore
+    // et qu'une IA est branchée (sinon l'écran propose de la brancher).
+    if (aussitot && el && S.analyse?.etat === 'rien' && o.iaPrete?.()) await lancer('analyse');
   }
   function fermer(silence = false) {
     clearTimeout(S.minuterie);
@@ -157,7 +163,7 @@ export function creerPublication(o) {
   function htmlAnalyse() {
     const a = S.analyse;
     if (!a) return '';
-    if (a.etat === 'erreur') return `<div class="pa-vide">${ic('attention')}<h2>L’analyse n’a pas abouti</h2><p>${esc(a.erreur ?? '')}</p>${boutonIA('Réessayer', 'analyser')}</div>`;
+    if (a.etat === 'erreur') return `<div class="pa-vide">${ic('attention')}<h2>La note n’a pas abouti</h2><p>${esc(a.erreur ?? '')}</p>${boutonIA('Réessayer', 'analyser')}</div>`;
     if (a.etat === 'mesures' || a.etat === 'ia') {
       return `<div class="pa-travail"><div class="pa-bobine">${ill('bobine')}</div>
         <h2>${a.etat === 'mesures' ? 'Dérush mesure ta vidéo' : `${esc(a.nom_ia ?? o.nomIA())} regarde ta vidéo`}</h2>
@@ -169,10 +175,10 @@ export function creerPublication(o) {
     const r = a.resultat;
     if (!r) {
       return `<div class="pa-vide"><div class="pa-jauge demo" style="--p:72"><svg viewBox="0 0 120 120"><circle class="fond" cx="60" cy="60" r="52"/><circle class="arc" cx="60" cy="60" r="52"/></svg><div><b>?</b></div></div>
-        <h2>Fais-la analyser avant de la publier</h2>
-        <p>Ton IA regarde ta vidéo comme le ferait un monteur qui connaît les réseaux : l’accroche, le rythme, le son, les textes, la fin. Elle te dit quoi changer, dans l’ordre, et tu peux lui demander de le faire d’un clic.</p>
+        <h2>Fais noter ta vidéo avant de la publier</h2>
+        <p>Ton IA regarde ta vidéo comme le ferait un monteur qui connaît les réseaux : l’accroche, le rythme, le son, les textes, la fin. Elle lui donne une note sur 100, te dit quoi changer, dans l’ordre, et tu peux lui demander de le faire d’un clic.</p>
         <ul class="pa-promesses"><li>${ic('coche')}Des constats appuyés sur ta vidéo : des mesures, tes phrases, tes images</li><li>${ic('coche')}Des repères datés sur TikTok, Instagram et YouTube, et les tendances du moment</li><li>${ic('coche')}Une estimation honnête : personne ne peut promettre des vues</li></ul>
-        ${boutonIA('Analyser ma vidéo', 'analyser')}</div>`;
+        ${boutonIA('Faire noter ma vidéo', 'analyser')}</div>`;
     }
     const axes = a.axes.map((d) => ({...d, ...(r.axes.find((x) => x.id === d.id) ?? {})}));
     const demandes = r.priorites.filter((p) => p.demande);
@@ -196,7 +202,7 @@ export function creerPublication(o) {
       ${r.limites ? `<p class="pa-limites">${ic('aide')}<span><b>Ce que cette analyse ne sait pas.</b> ${esc(r.limites)}</span></p>` : ''}
       <footer class="pa-pied"><small>Analyse de ${esc({codex: 'Codex', gemini: 'Gemini'}[r.moteur] ?? 'Claude')}, ${new Date(r.cree_le).toLocaleString('fr-FR', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'})}. Une estimation pour améliorer ta vidéo, pas une promesse de vues.</small><span class="espace"></span>
         <button class="btn" data-pa="copier-rapport" title="Tout le rapport en texte : à garder, à envoyer, à coller où tu veux">${ic('copier')}Copier le rapport</button><button class="btn" data-pa="copier-agent" title="Un plan de travail prêt à coller à une autre IA : où est la vidéo, quoi changer, dans quel ordre">${ic('copier')}Pour une autre IA</button>
-        <button class="btn" data-pa="analyser" title="Après une retouche, ou pour un autre avis">Refaire l’analyse</button><button class="btn principal" data-onglet="partage">Passer au partage${ic('img-plus')}</button></footer>`;
+        <button class="btn" data-pa="analyser" title="Après une retouche, ou pour un autre avis">Refaire la note</button><button class="btn principal" data-onglet="partage">Passer au partage${ic('img-plus')}</button></footer>`;
   }
   /** L'avis sur un conseil : 👍 (utile), 👎 (pas d'accord), un mot. Gardé dans le carnet : l'IA s'en souvient. */
   function avisHtml(quoi) {

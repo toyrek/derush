@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Les ondes</title>
+<script>
+// Pas encore prête. Et si le démarrage échoue (p5 absent du moteur de rendu), le rendu l'apprend tout de suite.
+window.__ready = false;
+addEventListener('error', (e) => { window.__bootFailed ??= e.error?.message || e.message || 'un fichier de la page n’a pas pu être chargé'; }, true);
+addEventListener('unhandledrejection', (e) => { window.__bootFailed ??= String(e.reason?.message ?? e.reason); });
+</script>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  canvas { display: block; width: 100% !important; height: 100% !important; }
+</style>
+</head>
+<body>
+<script type="module">
+import {fenetre} from './toile.js';
+
+// ——— LA PARTITION ———
+const COULEURS = {fond: '#f5eddf', trait: '#2c514a', accent: '#b54e33'};
+const LIGNES = 18;   // le nombre d'ondes ; une sur quatre prend la couleur d'accent
+const DUREE = 4;     // secondes : chaque onde fait un tour complet, la boucle se referme
+
+// p5 garde ses messages d'aide dans la mémoire du navigateur, rangés sous son numéro de version. S'ils manquent, il
+// les demande à Internet (cdn.jsdelivr.net), que le rendu refuse : la page les lui donne vides, puis charge p5.
+const {version} = await (await fetch('/lib/p5/package.json')).json();
+const reserve = `${navigator.language}-${version}`;
+localStorage.setItem(reserve, localStorage.getItem(reserve) || '{}');
+await new Promise((ok, ko) => {
+  const balise = Object.assign(document.createElement('script'), {src: '/lib/p5/lib/p5.min.js', onload: ok, onerror: () => ko(new Error('p5.js manque dans le moteur de rendu.'))});
+  document.head.append(balise);
+});
+
+// la page remplit la fenêtre du rendu : 1920 × 1080, ou le format demandé (--largeur 1080 --hauteur 1920)
+const {L, H, net} = fenetre();
+window.toile = {largeur: L, hauteur: H, fps: 30, duree: DUREE, boucle: true};
+
+/** Dessine les ondes de l'instant t. Tout se compte en parts de la largeur et de la hauteur de l'image. */
+function dessiner(p, t) {
+  p.background(COULEURS.fond);
+  p.noFill();
+  p.strokeWeight(H / 270);
+  for (let j = 0; j < LIGNES; j++) {
+    const phase = 2 * Math.PI * t / DUREE + j * 0.11;
+    p.stroke(j % 4 === 0 ? COULEURS.accent : COULEURS.trait);
+    p.beginShape();
+    for (let i = 0; i <= 160; i++) {
+      const a = i / 160;   // de 0 (bord gauche) à 1 (bord droit) : l'onde s'éteint aux deux bords
+      p.vertex(a * L, H * (0.185 + j * 0.0315) + H * 0.078 * Math.sin(a * 7.1 + phase) * Math.sin(Math.PI * a));
+    }
+    p.endShape();
+  }
+}
+
+new window.p5((p) => {
+  p.setup = () => {
+    p.pixelDensity(net);   // autant de points que la vidéo en demande (--echelle)
+    p.createCanvas(L, H);
+    p.noLoop();            // p5 ne dessine pas tout seul : c'est le temps de la vidéo qui commande
+    window.renderAt = (t) => dessiner(p, t);
+    window.renderAt(0);
+    window.__ready = true;
+  };
+});
+</script>
+</body>
+</html>

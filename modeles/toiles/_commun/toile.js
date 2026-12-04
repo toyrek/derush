@@ -5,6 +5,16 @@
 
 /** Garde v entre min et max. */
 export const borne = (v, min = 0, max = 1) => Math.min(max, Math.max(min, v));
+
+/** Une simulation à pas fixe. Revenir à un instant passé reconstruit exactement la même scène. */
+export function parPas(frequence, recommencer, avancer) {
+  let pas = -1;
+  return t => {
+    const cible = Math.max(0, Math.round(t * frequence));
+    if (pas < 0 || cible < pas) { recommencer(); pas = 0; }
+    while (pas < cible) { pas++; avancer(1 / frequence, pas / frequence); }
+  };
+}
 /** Entre a et b, à la proportion p (0 donne a, 1 donne b). */
 export const melange = (a, b, p) => a + (b - a) * p;
 /** L'avancée, de 0 à 1, d'un geste qui part à `debut` et dure `duree` secondes. */
@@ -107,6 +117,20 @@ export function preparer({duree, fps = 30, largeur = 1920, hauteur = 1080, boucl
   canvas.height = hauteur;
   canvas.style.cssText = `display:block;width:${largeur}px;height:${hauteur}px`;
   return {toile: window.toile, canvas, ctx: contexte ? canvas.getContext(contexte) : null, L: largeur, H: hauteur};
+}
+/**
+ * Le format d'une page qui remplit la fenêtre du rendu, au lieu d'un canevas de taille fixe : {L, H, net}. La fenêtre
+ * fait 1920 × 1080 par défaut ; un autre format se demande au rendu (derush-toile … --largeur 1080 --hauteur 1920).
+ * `net` : le nombre de points par pixel (--echelle 2 en donne deux), à donner au canevas pour que l'image reste nette.
+ */
+export const fenetre = () => ({L: window.innerWidth, H: window.innerHeight, net: window.devicePixelRatio || 1});
+/**
+ * L'angle vertical d'une caméra 3D, en degrés, réglé pour une image 16:9. Dans une image plus étroite (verticale,
+ * carrée), il s'ouvre pour garder la même largeur de décor au lieu de la couper.
+ */
+export function champVertical(angle, forme, reference = 16 / 9) {
+  if (forme >= reference) return angle;
+  return 2 * Math.atan(Math.tan(angle * Math.PI / 360) * reference / forme) * 180 / Math.PI;
 }
 /** Charge une image du dossier de la page : `const photo = await image('fond.jpg')`. */
 export const image = (src) => new Promise((ok, ko) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ko(new Error(`image introuvable : ${src}`)); im.src = src; });

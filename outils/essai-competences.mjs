@@ -11,6 +11,9 @@ import os from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 if (/^-/.test(process.argv[2] ?? '')) { console.log(`Usage : node ${path.relative(process.cwd(), process.argv[1])} [dossier temporaire]`); process.exit(0); }
@@ -26,6 +29,8 @@ process.env.TMPDIR = path.join(T, 'tmp');
 fs.mkdirSync(process.env.TMPDIR, {recursive: true});
 fs.mkdirSync(SUPPORT, {recursive: true});
 fs.mkdirSync(process.env.DERUSH_BIBLIOTHEQUE, {recursive: true});
+// le tar du système, par son chemin : sous Windows, celui de Git Bash prend « C: » pour une machine distante
+const {TAR} = await import(pathToFileURL(path.join(D, 'lib', 'plateforme.mjs')).href);
 
 let bons = 0;
 let total = 0;
@@ -45,7 +50,7 @@ function fabriquerDepot(nom, sha, fichiers, liens = []) {
   for (const [rel, t, mode] of fichiers) ecrire(path.join(racine, rel), t, mode);
   for (const [rel, cible] of liens) { fs.mkdirSync(path.dirname(path.join(racine, rel)), {recursive: true}); fs.symlinkSync(cible, path.join(racine, rel)); }
   const archive = path.join(T, 'depots', `${nom}-${sha}.tar.gz`);
-  execFileSync('tar', ['-czf', archive, '-C', base, path.basename(racine)], {env: {...process.env, COPYFILE_DISABLE: '1'}}); // sans fichiers « ._ » du Mac
+  execFileSync(TAR, ['-czf', archive, '-C', base, path.basename(racine)], {env: {...process.env, COPYFILE_DISABLE: '1'}}); // sans fichiers « ._ » du Mac
   return archive;
 }
 const MIT = 'MIT License\n\nCopyright (c) 2026 Quelqu’un\n\nPermission is hereby granted, free of charge, to any person obtaining a copy…\n';
@@ -319,7 +324,7 @@ try {
   // ——— une archive qui gonfle une fois ouverte : arrêtée avant d'écrire au-delà de la borne ———
   const bombe = path.join(T, 'bombe');
   ecrire(path.join(bombe, 'src', 'zeros.bin'), Buffer.alloc(20 * 1024 * 1024));
-  execFileSync('tar', ['-czf', path.join(bombe, 'b.tar.gz'), '-C', path.join(bombe, 'src'), 'zeros.bin'], {env: {...process.env, COPYFILE_DISABLE: '1'}});
+  execFileSync(TAR, ['-czf', path.join(bombe, 'b.tar.gz'), '-C', path.join(bombe, 'src'), 'zeros.bin'], {env: {...process.env, COPYFILE_DISABLE: '1'}});
   fs.mkdirSync(path.join(bombe, 'ouvert'));
   err = await C.ouvrirArchive(fs.readFileSync(path.join(bombe, 'b.tar.gz')), path.join(bombe, 'ouvert'), {extrait: 1024 * 1024}).then(() => null, (e) => e.message);
   essai('archive qui gonfle (20 Mo de zéros, borne 1 Mo) : refusée, rien d’écrit', /trop gros/.test(err ?? '') && !fs.existsSync(path.join(bombe, 'ouvert', 'x', 'zeros.bin')) && !fs.existsSync(path.join(bombe, 'ouvert', 'depot.tar')), err);

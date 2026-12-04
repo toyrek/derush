@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Motion Canvas</title>
+<script>
+// Pas encore prête. Et si le démarrage échoue (atelier absent, faute dans scene.js), le rendu l'apprend tout de suite.
+window.__ready = false;
+addEventListener('error', (e) => { window.__bootFailed ??= e.error?.message || e.message || 'un fichier de la page n’a pas pu être chargé'; }, true);
+addEventListener('unhandledrejection', (e) => { window.__bootFailed ??= String(e.reason?.message ?? e.reason); });
+</script>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<script type="module">
+// La scène s'écrit dans scene.js (ses formes, ses couleurs, ses temps). Cette page branche le lecteur de Motion
+// Canvas sur le temps de la vidéo : chaque image demandée est cherchée par son numéro.
+import {PlaybackManager, PlaybackStatus, PlaybackState, Stage, Logger, SharedWebGLContext, Vector2, ReadOnlyTimeEvents} from '/animations/motion-canvas/moteur.js';
+import {fenetre} from './toile.js';
+import {description, FOND} from './scene.js';
+
+const FPS = 30;
+// la page remplit la fenêtre du rendu : 1920 × 1080, ou le format demandé (--largeur 1080 --hauteur 1920)
+const {L, H, net} = fenetre();
+const taille = new Vector2(L, H);
+
+const lecteur = new PlaybackManager();
+const journal = new Logger();
+lecteur.fps = FPS;
+lecteur.state = PlaybackState.Rendering;
+// une graine fixe : sans elle, le hasard d'une scène (useRandom) change à chaque ouverture de la page
+description.meta.seed.set(42);
+const scene = new description.klass({...description, name: 'Trajectoire', size: taille, resolutionScale: net,
+  playback: new PlaybackStatus(lecteur), logger: journal, timeEventsClass: ReadOnlyTimeEvents, sharedWebGLContext: new SharedWebGLContext(journal)});
+lecteur.setup([scene]);
+await lecteur.recalculate();
+await lecteur.reset();
+const ecran = new Stage();
+ecran.configure({size: taille, resolutionScale: net, background: FOND});   // « net » : les points de --echelle
+document.body.append(ecran.finalBuffer);
+
+window.toile = {largeur: L, hauteur: H, fps: FPS, duree: lecteur.duration / FPS};
+window.renderAt = async (t) => {
+  await lecteur.seek(Math.min(lecteur.duration - 1, Math.round(t * FPS)));
+  await ecran.render(lecteur.currentScene, lecteur.previousScene);
+};
+window.__ready = true;
+</script>
+</body>
+</html>

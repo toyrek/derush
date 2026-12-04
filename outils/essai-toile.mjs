@@ -5,7 +5,9 @@
 // départ, la mesure du mouvement, la commande et le relais. Avec un navigateur (ESSAI_TOILE_CHROME ou DERUSH_CHROME,
 // sinon Chrome, Edge ou Brave de l'ordinateur) : de vrais rendus, le contrat, l'horloge, la transparence, la boucle,
 // le fluide et le moteur de dessin. Les pages « croquis » et « particules » demandent leurs bibliothèques :
-// ESSAI_TOILE_LIBS=<un node_modules avec three, three.quarks, quarks.core et roughjs>.
+// ESSAI_TOILE_LIBS=<un node_modules avec three, three.quarks, quarks.core et roughjs>. Les dix pages des ateliers
+// d'animation demandent en plus leurs moteurs : ESSAI_TOILE_ATELIERS=<le dossier moteurs/animations d'une installation>
+// (ils sont copiés dans le dossier d'essai, l'installation n'est pas touchée).
 //   node outils/essai-toile.mjs [dossier où créer le dossier d'essai]
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,6 +16,9 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import {spawn, spawnSync} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 if (process.argv.includes('--help') || process.argv.includes('-h')) { console.log('node outils/essai-toile.mjs [dossier où créer le dossier d’essai]'); process.exit(0); }
 const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,7 +33,7 @@ fs.mkdirSync(process.env.DERUSH_SUPPORT, {recursive: true});
 const imp = (f) => import(pathToFileURL(path.join(D, 'lib', f)).href);
 const T = await imp('toile.mjs');
 const M = await imp('mouvement.mjs');
-const {FFMPEG, FFPROBE} = await imp('outils.mjs');
+const {FFMPEG, FFPROBE, effacer} = await imp('outils.mjs');
 const CMD = path.join(D, 'outils', 'derush-toile.mjs');
 
 let ok = 0;
@@ -49,6 +54,8 @@ const ecrire = (f, t) => { fs.mkdirSync(path.dirname(f), {recursive: true}); fs.
 const taillePng = (f) => { const b = fs.readFileSync(f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
 const sonde = (f) => { const r = spawnSync(FFPROBE, ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=codec_name,pix_fmt,width,height,color_space,color_range,nb_read_frames,r_frame_rate:stream_tags=alpha_mode', '-of', 'json', f], {encoding: 'utf8'}); try { return JSON.parse(r.stdout).streams[0]; } catch { return {}; } };
 const md5 = (f) => crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex');
+// deux rendus de la même image : au bit près, ou à un arrondi de la carte graphique près (lib/toile.mjs, memeRendu)
+const memesRendus = async (a, b) => md5(a) === md5(b) || T.memeRendu(await T.differenceImages(a, b));
 const demander = (url, {methode = 'GET', entetes = {}, corps = null} = {}) => new Promise((fin) => {
   const u = new URL(url);
   const r = http.request({host: u.hostname, port: u.port, path: u.pathname + u.search, method: methode, headers: entetes}, (res) => { const m = []; res.on('data', (d) => m.push(d)); res.on('end', () => fin({code: res.statusCode, entetes: res.headers, corps: Buffer.concat(m)})); });
@@ -70,7 +77,20 @@ console.log('Les chemins et les réglages');
 essai('un chemin reste dans son dossier ; « .. », un chemin codé, une barre oblique inverse ou un octet nul sont refusés',
   T.cheminDans(tmp, '/a/b.js') === path.join(tmp, 'a', 'b.js') && T.cheminDans(tmp, '/../x') === null && T.cheminDans(tmp, '/%2e%2e/x') === null && T.cheminDans(tmp, '/a\\..\\x') === null && T.cheminDans(tmp, '/a%00b') === null && T.cheminDans(tmp, '/%zz') === null);
 essai('les paramètres de la page : « film=gallery&w=1080 » passe ; une espace, un chevron ou un dièse sont refusés',
-  T.requeteSure('film=gallery&w=1080') === '&film=gallery&w=1080' && T.requeteSure('') === '' && T.requeteSure('?a=1') === '&a=1' && ['a=1 b', 'a=<x>', 'a=1#x', 'x'.repeat(700)].every((q) => /illisibles/.test(refus(() => T.requeteSure(q)) ?? '')));
+  T.requeteSure('film=gallery&w=1080') === '&film=gallery&w=1080' && T.requeteSure('') === '' && T.requeteSure('?a=1') === '&a=1' && ['a=1 b', 'a=<x>', 'a=1#x', 'a=x\\y', 'x'.repeat(700)].every((q) => /illisibles/.test(refus(() => T.requeteSure(q)) ?? '')));
+{
+  // un nom rangé dans un dossier doit passer (243 effets PixelFX s'écrivent « famille/nom ») ; en sortir, jamais
+  const ranges = ['effet=ui/confetti&graine=11', 'modele=objets/vase.ply', 'effet=ui%2Fconfetti', 'dossier=sous/dossier/', 'taille=50%25', 'taille=50%', 'titre=fin...', 'ratio=16:9', 'a=x..y'];
+  essai('un nom rangé dans un dossier passe (« effet=ui/confetti »), écrit tel quel ou codé', ranges.every((q) => T.requeteSure(q) === `&${q}`), ranges.filter((q) => refus(() => T.requeteSure(q))));
+  const sorties = ['a=../x', 'a=x/../y', 'a=x/..', 'a=..', 'a=b&c=../d', 'a=..%2Fx', 'a=%2e%2e/x', 'a=%2E%2E%2Fx', 'a=%252e%252e%252fx', 'a=%25252e%25252e%25252fx', 'a=x/..+/y', 'a=x/%20..%20/y',
+    'a=x%5Cy', 'a=x%255Cy', 'a=C:%5CWindows', 'a=C:/Windows', 'a=/etc/passwd', 'a=%2Fetc%2Fpasswd', '/a=1', 'a=http://exemple.fr/x', 'a=https:%2F%2Fexemple.fr', 'a=//exemple.fr/x', 'a=%2F%2Fexemple.fr', 'a=file:/x', 'a=data:text/html,x'];
+  const passees = sorties.filter((q) => !/hors du dossier prévu/.test(refus(() => T.requeteSure(q)) ?? ''));
+  essai('mais rien n’en sort : « .. », barre oblique inverse, chemin complet, lecteur ou adresse sont refusés, même codés plusieurs fois', passees.length === 0, passees);
+  // la page décode chaque « %xx » pour lui-même : un « % » isolé ailleurs dans le texte ne doit pas cacher les autres
+  const caches = ['taille=50%&a=%2e%2e/x', 'a=%2e%2e%2Fx&taille=50%', 'a=50%&b=x%5Cy', 'a=%&b=%252e%252e/x', 'a=%zz&b=%2Fetc'];
+  const vus = caches.filter((q) => /hors du dossier prévu/.test(refus(() => T.requeteSure(q)) ?? ''));
+  essai('… même à côté d’un « % » isolé (« taille=50% »), qui passe toujours avec un nom rangé dans un dossier', vus.length === caches.length && T.requeteSure('taille=50%&effet=ui%2Fconfetti') === '&taille=50%&effet=ui%2Fconfetti', caches.filter((q) => !vus.includes(q)));
+}
 const mp4 = T.argsEncodage('f.mp4', {fps: 30}).join(' ');
 essai('un MP4 : H.264, les couleurs de la vidéo HD étiquetées (BT.709, plage « tv »), prêt à être lu partout',
   /libx264/.test(mp4) && /out_color_matrix=bt709:out_range=tv/.test(mp4) && /setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709/.test(mp4) && /yuv420p/.test(mp4) && /\+faststart/.test(mp4) && /-an/.test(mp4), mp4);
@@ -79,6 +99,45 @@ essai('un fond transparent : refusé en MP4, ProRes 4444 en .mov, VP9 en .webm',
 const flou = T.argsEncodage('f.mp4', {fps: 30, flou: 8, son: 'm.mp3'}).join(' ');
 essai('le flou de mouvement mélange 8 images par image ; un son est posé et coupé à la durée de la vidéo', /-framerate 240/.test(flou) && /tmix=frames=8/.test(flou) && /-i m\.mp3/.test(flou) && /-shortest/.test(flou) && /-r 30/.test(flou), flou);
 essai('une sortie qui n’est ni .mp4, ni .mov, ni .webm est refusée', /\.mp4, un \.mov/.test(refus(() => T.argsEncodage('f.gif', {fps: 30})) ?? ''));
+{
+  // Deux rendus du même instant : la carte graphique ne donne pas toujours le même dernier bit à un point (sur un PC,
+  // le moteur de dessin en change une dizaine sur deux millions à chaque rendu). Des images faites au point près le disent.
+  const gris = (nom, rouge, taille = '200x100') => {
+    const fichier = path.join(tmp, 'ecarts', nom);
+    fs.mkdirSync(path.dirname(fichier), {recursive: true});
+    spawnSync(FFMPEG, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=s=${taille},format=gbrp,geq=r='${rouge}':g=128:b=128`, '-frames:v', '1', fichier]);
+    return fichier;
+  };
+  const uni = gris('uni.png', '128');
+  const ecart = (nom, rouge, taille) => T.differenceImages(uni, gris(nom, rouge, taille)).catch((e) => e.message);
+  const pareil = await ecart('pareil.png', '128');
+  const arrondi = await ecart('arrondi.png', '128+lt(X,3)*eq(Y,5)');
+  const franc = await ecart('franc.png', '128+3*eq(X,3)*eq(Y,5)');
+  const large = await ecart('large.png', '128+lt(X,20)*lt(Y,20)');
+  const autreTaille = await ecart('petit.png', '128', '100x100');
+  essai('ce qui sépare deux images est compté point par point : rien, 3 points de 1/255, 1 point de 3/255, 400 points de 1/255',
+    pareil.points === 0 && pareil.max === 0 && arrondi.points === 3 && arrondi.max === 1 && franc.points === 1 && franc.max === 3 && large.points === 400 && large.max === 1 && Math.abs(large.part - 0.02) < 1e-9, [pareil, arrondi, franc, large]);
+  essai('seul un arrondi de la carte graphique reste « la même image » : quelques points au dernier bit, ni un point franchement différent, ni trop de points',
+    T.memeRendu(pareil) && T.memeRendu(arrondi) && !T.memeRendu(franc) && !T.memeRendu(large) && /n’a pas pu comparer/.test(String(autreTaille)), [arrondi, franc, large, autreTaille]);
+}
+{
+  // Un rendu coupé net (Dérush fermé, panne de courant) laisse le profil du navigateur dans le dossier temporaire de
+  // l'ordinateur. Le rendu suivant retire ceux de plus d'un jour ; un profil récent sert peut-être encore.
+  const dossierDate = (prefixe, age) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), prefixe));
+    fs.writeFileSync(path.join(d, 'Local State'), '{}');
+    const quand = new Date(Date.now() - age);
+    fs.utimesSync(d, quand, quand);
+    return d;
+  };
+  const JOUR = 24 * 3600000;
+  const vieux = dossierDate('derush-toile-', 2 * JOUR), recent = dossierDate('derush-toile-', 3600000), autre = dossierDate('derush-autre-', 3 * JOUR);
+  const retires = T.menageProfils();
+  for (let k = 0; k < 50 && fs.existsSync(vieux); k++) await new Promise((ok) => setTimeout(ok, 100));
+  essai('un profil de navigateur resté plus d’un jour dans le dossier temporaire part au rendu suivant ; un profil récent et les autres dossiers restent ; une fois par heure au plus',
+    retires >= 1 && !fs.existsSync(vieux) && fs.existsSync(recent) && fs.existsSync(autre) && T.menageProfils() === 0, {retires, vieux: fs.existsSync(vieux), recent: fs.existsSync(recent), autre: fs.existsSync(autre)});
+  for (const d of [vieux, recent, autre]) fs.rmSync(d, {recursive: true, force: true});
+}
 
 console.log('Le serveur de la page');
 const site = path.join(tmp, 'site');
@@ -109,12 +168,16 @@ ecrire(path.join(fausses, 'three', 'build', 'three.module.js'), 'export const RE
   const morceau = await demander(`${s.origine}/index.html`, {entetes: {range: 'bytes=0-9'}});
   essai('un morceau de fichier (une vidéo lue dans la page)', morceau.code === 206 && morceau.corps.length === 10 && /^bytes 0-9\//.test(morceau.entetes['content-range']));
   essai('ce qui manque est noté, et dit en clair (une bibliothèque hors liste, un fichier oublié)', s.manquants.includes('/lib/lodash/lodash.js') && /n’est pas dans la liste/.test(T.direManquants(['/lib/lodash/lodash.js'], fausses)[0]) && /pas encore dans le moteur de rendu/.test(T.direManquants(['/lib/roughjs/bundled/rough.esm.js'], fausses)[0]) && /introuvable/.test(T.direManquants(['/fond.jpg'], fausses)[0]), s.manquants);
+  // une toile copiée d'un autre ordinateur demande un atelier qui n'est pas ici : la phrase donne la commande qui l'installe
+  const absents = T.direManquants(['/animations/pixel/src/core/index.js', '/animations/idol/idol/sdk.py', '/animations/aquarelle/x.js'], fausses);
+  essai('un atelier de dessin absent est nommé, avec la commande qui l’installe ; un moteur privé ou un nom inconnu ne propose rien',
+    /l’atelier PixelFX n’est pas installé sur cet ordinateur \(derush-animation installer pixel\)$/.test(absents[0]) && absents.slice(1).every((phrase) => / : introuvable$/.test(phrase)), absents);
   await s.fermer();
 }
 
 console.log('Les pages de départ');
 const gab = T.gabarits();
-essai('cinq pages de départ, dans l’ordre : vide, croquis, particules, encre, tableau', gab.map((g) => g.nom).join(',') === 'vide,croquis,particules,encre,tableau' && gab.every((g) => g.titre && g.pour), gab.map((g) => g.nom));
+essai('les quinze pages de départ gardent leur ordre et décrivent leur usage', gab.map((g) => g.nom).join(',') === 'vide,croquis,particules,encre,tableau,personnage,pixel,papier,manga,explication,esquisse,icones,dessin,motion-canvas,objet-3d' && gab.every((g) => g.titre && g.pour), gab.map((g) => g.nom));
 essai('les simulations le disent (particules, encre) ; chaque page nomme ses bibliothèques', gab.filter((g) => g.suite).map((g) => g.nom).join(',') === 'particules,encre' && gab.find((g) => g.nom === 'croquis').bibliotheques.includes('roughjs') && gab.find((g) => g.nom === 'particules').bibliotheques.includes('three.quarks'));
 const copie = T.copierGabarit('tableau', path.join(tmp, 'g-tableau'));
 essai('une page de départ se copie avec l’aide commune (toile.js), sans son fichier de description', copie.fichiers.join(',') === ['film.js', 'index.html', path.join('scenes', 'champ.js'), 'toile.js'].sort().join(',') && !fs.existsSync(path.join(tmp, 'g-tableau', 'gabarit.json')), copie.fichiers);
@@ -127,6 +190,11 @@ essai('jamais par-dessus des fichiers ; un nom inconnu donne la liste', /déjà 
     e(0) === 0 && e(1) === 1 && e(0.25) > 0.75 && Math.max(...r(1)) <= 1.0001 && Math.max(...r(0.5)) > 1.1 && Math.abs(r(0.5).at(-1) - 1) < 0.01 && Math.abs(r(1).at(-1) - 1) < 0.01);
   const a = aide.alea(42), b = aide.alea(42);
   essai('le hasard a une graine : la même suite à chaque fois', [a(), a(), a()].join() === [b(), b(), b()].join() && aide.hasard(3, 7) === aide.hasard(3, 7) && aide.hasard(3, 7) !== aide.hasard(3, 8) && aide.tenu(0.37, 30, 3) === 0.3 && aide.battements({bpm: 120, fps: 30}).images === 15);
+  // la largeur de scène que la caméra embrasse, pour un angle vertical (en degrés) et une forme d'image (largeur / hauteur)
+  const largeurVue = (angle, forme) => Math.tan(angle * Math.PI / 360) * forme;
+  const debout = aide.champVertical(33, 9 / 16);
+  essai('une caméra 3D dans une image verticale : elle s’ouvre pour garder toute la largeur de la scène ; en 16:9 ou plus large, rien ne change',
+    aide.champVertical(33, 16 / 9) === 33 && aide.champVertical(33, 2.39) === 33 && debout > 33 && debout < 180 && Math.abs(largeurVue(debout, 9 / 16) - largeurVue(33, 16 / 9)) < 1e-9, debout);
 }
 
 console.log('La commande');
@@ -246,6 +314,34 @@ else {
   ecrire(path.join(P, 'lente', 'index.html'), '<!doctype html><body><script>window.__ready = false; window.renderAt = () => {}; window.__bootFailed = "la police Titre est introuvable";</script>');
   const le = cmd(['images', 'pages/lente/index.html']);
   essai('une page qui dit qu’elle n’a pas pu démarrer : son message revient tel quel', le.code === 1 && /la police Titre est introuvable/.test(le.err), le.err);
+  // une page de départ dont l'atelier manque : son amorce le dit au rendu tout de suite, sans attendre les 45 s
+  T.copierGabarit('pixel', path.join(P, 'sans-atelier'));
+  const depart = Date.now();
+  const absent = cmd(['images', 'pages/sans-atelier/index.html', '--instants', '0.2']);
+  const attendu = Date.now() - depart;
+  essai('une page de départ sans son atelier : l’erreur arrive tout de suite, et dit quoi installer', absent.code === 1 && attendu < 20000 && /n’a pas pu démarrer/.test(absent.err) && /l’atelier PixelFX n’est pas installé sur cet ordinateur \(derush-animation installer pixel\)/.test(absent.err), [attendu, absent.err]);
+  // des bibliothèques (Sakuga VFX, Kubai) ne dessinent plus rien quand l'ordinateur demande « moins d'animations »
+  ecrire(path.join(P, 'calme', 'index.html'), PAGE('document.title = matchMedia("(prefers-reduced-motion: reduce)").matches ? "réduit" : "animé"; window.renderAt = (t) => { fond(); rond(80 + 240 * t); };'));
+  const calme = cmd(['images', 'pages/calme/index.html', '--instants', '0.5', '-o', 'pages/calme/images', '--json']);
+  const jc = (() => { try { return JSON.parse(calme.out); } catch { return {}; } })();
+  essai('le réglage « réduire les animations » de l’ordinateur n’entre pas dans le rendu : la page voit « pas de préférence »', calme.code === 0 && jc.infos?.titre === 'animé', calme.err || jc.infos);
+
+  // la page choisit son effet par un paramètre, comme la page « pixel » : le nom est rangé dans un dossier
+  ecrire(path.join(P, 'range', 'effets', 'ui', 'confetti.js'), 'export const couleur = "#3cff7a";');
+  ecrire(path.join(P, 'range', 'index.html'), `<!doctype html><meta charset="utf-8"><script>window.__ready = false;</script><body style="margin:0"><canvas id="c" width="640" height="360"></canvas><script type="module">
+window.toile = {duree: 1, fps: 30, largeur: 640, hauteur: 360};
+const nom = new URLSearchParams(location.search).get('effet');
+try {
+  const {couleur} = await import('./effets/' + nom + '.js');
+  const c = document.getElementById('c').getContext('2d');
+  window.renderAt = () => { c.fillStyle = couleur; c.fillRect(0, 0, 640, 360); };
+  window.__ready = true;
+} catch { window.__bootFailed = 'effet inconnu : ' + nom; }
+</script>`);
+  const range = cmd(['images', 'pages/range/index.html', '--parametres', 'effet=ui/confetti', '--instants', '0.5', '-o', 'pages/range/images']);
+  const sorti = cmd(['images', 'pages/range/index.html', '--parametres', 'effet=../../secret', '--instants', '0.5', '-o', 'pages/range/dehors']);
+  essai('un effet rangé dans un dossier (--parametres "effet=ui/confetti") arrive jusqu’à la page ; « ../ » est refusé avant d’ouvrir la page',
+    range.code === 0 && fs.existsSync(path.join(P, 'range', 'images', 't-0000.50.png')) && sorti.code === 1 && /hors du dossier prévu/.test(sorti.err) && !fs.existsSync(path.join(P, 'range', 'dehors')), [range.err, sorti.err]);
 
   console.log('Les pages de départ, rendues');
   cmd(['gabarit', 'vide', 'pages/vide']);
@@ -257,7 +353,7 @@ else {
   const ge2 = cmd(['images', 'pages/encre/index.html', '--instants', '1.5', '-o', 'pages/encre/b']);
   const fe = path.join(P, 'encre', 'a', 't-0001.50.png');
   const couleurs = ge.code === 0 ? spawnSync(FFMPEG, ['-v', 'error', '-i', fe, '-vf', 'scale=64:36,format=gray,entropy,metadata=print:key=lavfi.entropy.normalized_entropy.normal.Y:file=-', '-f', 'null', '-'], {encoding: 'utf8'}).stdout : '';
-  essai('« encre » : le fluide est calculé (l’image n’est pas un aplat), et deux fois de suite il donne la même image', ge.code === 0 && ge2.code === 0 && Number(/=([0-9.]+)/.exec(couleurs)?.[1] ?? 0) > 0.1 && md5(fe) === md5(path.join(P, 'encre', 'b', 't-0001.50.png')), [ge.err, couleurs]);
+  essai('« encre » : le fluide est calculé (l’image n’est pas un aplat), et deux fois de suite il donne la même image', ge.code === 0 && ge2.code === 0 && Number(/=([0-9.]+)/.exec(couleurs)?.[1] ?? 0) > 0.1 && await memesRendus(fe, path.join(P, 'encre', 'b', 't-0001.50.png')), [ge.err, couleurs]);
   cmd(['gabarit', 'tableau', 'pages/tableau']);
   const gt = cmd(['verifier', 'pages/tableau/index.html']);
   const git = cmd(['images', 'pages/tableau/index.html', '--instants', '1,5.5', '-o', 'pages/tableau/images', '--json']);
@@ -273,8 +369,35 @@ else {
     cmd(['gabarit', 'particules', 'pages/particules']);
     const gp = cmd(['images', 'pages/particules/index.html', '--instants', '3.2', '-o', 'pages/particules/a']);
     const gp2 = cmd(['images', 'pages/particules/index.html', '--instants', '3.2', '-o', 'pages/particules/b']);
-    essai('« particules » : three.js et three.quarks dessinent, et deux fois de suite donnent la même image (hasard à graine)', gp.code === 0 && gp2.code === 0 && !/Introuvable|Erreurs/.test(gp.out) && md5(path.join(P, 'particules', 'a', 't-0003.20.png')) === md5(path.join(P, 'particules', 'b', 't-0003.20.png')), [gp.out, gp.err]);
+    essai('« particules » : three.js et three.quarks dessinent, et deux fois de suite donnent la même image (hasard à graine)', gp.code === 0 && gp2.code === 0 && !/Introuvable|Erreurs/.test(gp.out) && await memesRendus(path.join(P, 'particules', 'a', 't-0003.20.png'), path.join(P, 'particules', 'b', 't-0003.20.png')), [gp.out, gp.err]);
   } else console.log('  (les pages « croquis » et « particules » ne sont pas essayées : ESSAI_TOILE_LIBS=<node_modules avec three, three.quarks, quarks.core, roughjs>)');
+
+  // les dix pages des ateliers d'animation : leurs moteurs se téléchargent, l'essai prend ceux d'une installation
+  const installes = process.env.ESSAI_TOILE_ATELIERS;
+  if (installes && libs) {
+    console.log('Les pages des ateliers d’animation, rendues');
+    const {ATELIERS, dossierAtelier} = await imp('ateliers-animation.mjs');
+    // une copie dans le dossier d'essai : rien n'est écrit dans l'installation
+    for (const id of Object.keys(ATELIERS).filter((a) => !ATELIERS[a].prive)) {
+      const source = path.join(installes, path.basename(dossierAtelier(id)));
+      // le filtre n'écarte rien : sans lui, Node 22 s'arrête net sur un chemin de Windows à lettre accentuée
+      if (fs.existsSync(source)) fs.cpSync(source, dossierAtelier(id), {recursive: true, filter: () => true});
+    }
+    // ces pages remplissent l'image demandée ; « pixel », « icones » et « dessin » gardent leur propre cadre
+    const pleines = ['personnage', 'papier', 'esquisse', 'manga', 'explication', 'motion-canvas', 'objet-3d'];
+    for (const nom of [...pleines, 'pixel', 'icones', 'dessin']) {
+      const dossier = path.join(P, `atelier-${nom}`);
+      T.copierGabarit(nom, dossier);
+      const page = `pages/atelier-${nom}/index.html`;
+      const contrat = cmd(['verifier', page]);
+      const paysage = cmd(['images', page, '--instants', '0.5', '-o', `pages/atelier-${nom}/paysage`]);
+      const vertical = cmd(['images', page, '--instants', '0.5', '-o', `pages/atelier-${nom}/vertical`, '--largeur', '1080', '--hauteur', '1920']);
+      const taille = (format) => { try { return taillePng(path.join(dossier, format, 't-0000.50.png')).join('x'); } catch { return null; } };
+      essai(`« ${nom} » : le contrat tient, rien ne manque, et l’image verticale sort en 1080 × 1920${pleines.includes(nom) ? ' (1920 × 1080 sans rien dire)' : ''}`,
+        contrat.code === 0 && paysage.code === 0 && vertical.code === 0 && taille('vertical') === '1080x1920' && (!pleines.includes(nom) || taille('paysage') === '1920x1080') && !/Introuvable|Refusé|Erreurs/.test(paysage.out + vertical.out),
+        [contrat.out || contrat.err, taille('paysage'), taille('vertical'), paysage.out, paysage.err, vertical.err]);
+    }
+  } else console.log('  (les dix pages des ateliers d’animation ne sont pas rendues : ESSAI_TOILE_ATELIERS=<le dossier moteurs/animations d’une installation>, avec ESSAI_TOILE_LIBS)');
 
   console.log('Par le relais, un vrai rendu');
   const rr = await viaRelais({args: ['images', 'toile/index.html', '--instants', '1', '-o', 'rendu/controle/images', '--planche', 'rendu/controle/planche.jpg'], cwd: '.'});
@@ -286,5 +409,6 @@ else {
 await relais.fermer();
 
 console.log(`\n${ok} essais réussis sur ${ok + ko}`);
-if (!ko) fs.rmSync(tmp, {recursive: true, force: true}); else console.log(`Dossier d’essai gardé : ${tmp}`);
+// le dernier rendu finit de lâcher son dossier : le ménage insiste, et un reste ne fait pas échouer des essais réussis
+if (!ko) await effacer(tmp); else console.log(`Dossier d’essai gardé : ${tmp}`);
 process.exit(ko ? 1 : 0);

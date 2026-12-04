@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Dessin Kubai</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  /* l'icône tient au centre, sur les trois quarts du petit côté de l'image */
+  body { display: grid; place-items: center; }
+  svg { width: 76vmin; height: 76vmin; }
+</style>
+</head>
+<body>
+<script type="module">
+import {parPas} from './toile.js';
+
+// Le moteur de Kubai anime un survol avec sa propre horloge (requestAnimationFrame, performance.now). Dans ce cadre,
+// et dans lui seul, cette horloge est remplacée par une horloge à pas fixes : le même instant donne la même image.
+const rappels = new Map();
+let numero = 0, maintenant = 0;
+window.requestAnimationFrame = (fn) => { rappels.set(++numero, fn); return numero; };
+window.cancelAnimationFrame = (id) => rappels.delete(id);
+Object.defineProperty(performance, 'now', {value: () => maintenant});
+
+const STYLES = {calques: 'icons', trait: 'line/icons', bicolore: 'duotone/icons'};
+const SURVOL = {debut: 170, fin: 1050};   // millisecondes : l'icône s'anime comme sous une souris, de l'un à l'autre
+
+window.dessinPret = (async () => {
+  const options = new URLSearchParams(location.search);
+  const nom = options.get('icone'), style = options.get('style'), couleur = options.get('couleur') ?? '316695';
+  if (!Object.hasOwn(STYLES, style) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(nom)) throw new Error('Choisis un nom et un style d’icône du catalogue Kubai (derush-animation icones).');
+  if (!/^[0-9a-f]{6}$/i.test(couleur)) throw new Error('La couleur de l’icône s’écrit en six chiffres, sans « # » : couleur=316695.');
+  const {default: icone} = await import(`/lib/kubai-icons/dist/${STYLES[style]}/${nom}.js`).catch(() => { throw new Error(`Icône Kubai introuvable : ${nom} (${style}). Cherche son nom avec « derush-animation icones ».`); });
+  const {toSvg} = await import('/lib/kubai-icons/dist/icon.js');
+  const {animate} = await import('/lib/kubai-icons/dist/runtime.js');
+  let controle;
+  window.dessiner = parPas(60, () => {
+    controle?.destroy();
+    rappels.clear();
+    maintenant = 0;
+    document.body.innerHTML = toSvg(icone, {id: 'dessin', color: `#${couleur}`, title: nom});
+    controle = animate(document.querySelector('svg'), icone);
+  }, (dt) => {
+    maintenant += dt * 1000;
+    controle.hover(maintenant >= SURVOL.debut && maintenant < SURVOL.fin);
+    const attente = [...rappels.values()];
+    rappels.clear();
+    for (const fn of attente) fn(maintenant);
+  });
+})();
+</script>
+</body>
+</html>

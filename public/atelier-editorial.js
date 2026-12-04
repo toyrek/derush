@@ -1,6 +1,7 @@
 import {instantCommun} from './correspondance.js';
 import {tourner} from './atelier-tournage.js';
 import {relireLivraison} from './atelier-livraisons.js';
+import {PISTES_PROTEGEES} from '/commun.js';
 
 const familles = [
   {nom:'Préparer', icone:'dossier', outils:[['Storyboard','Storyboard'],['Chutiers','Chutiers'],['Prises','Chercher une prise'],['Collecte','Collecte de rushs'],['Texte seul','Avis sur un texte']]},
@@ -10,7 +11,8 @@ const familles = [
 ];
 const icone = nom => '<svg class="ic" aria-hidden="true"><use href="#i-'+nom+'"/></svg>';
 
-export async function ouvrirAtelier({api,feuille,fermerFeuille,esc,projet,porte,temps,selection,urlVideo,urlMedia,aller,note,viser,styleVignette,premier='Storyboard'}) {
+/** `avis` : une phrase à montrer sous le premier outil ouvert (pourquoi l'atelier s'ouvre là). */
+export async function ouvrirAtelier({api,feuille,fermerFeuille,esc,projet,porte,temps,selection,urlVideo,urlMedia,aller,note,viser,styleVignette,premier='Storyboard',avis=''}) {
   const commande = async (nom,a={}) => (await api('POST','/api/atelier-editorial/'+nom,a)).donnees;
   const geste = async (nom,a={}) => (await porte.jouer(nom,a,'Montage')).donnees;
   const f = feuille(`<section class="at-studio" role="dialog" aria-modal="true" aria-labelledby="titre-atelier">
@@ -22,13 +24,14 @@ export async function ouvrirAtelier({api,feuille,fermerFeuille,esc,projet,porte,
   f.classList.add('feuille-atelier');
   const zone = f.querySelector('[data-corps]'), info = f.querySelector('[data-info]');
   const select = (nom, valeurs) => '<select aria-label="'+esc(nom)+'" data-'+nom+'>'+valeurs.map(([val,lib]) => '<option value="'+esc(val)+'">'+esc(lib)+'</option>').join('')+'</select>';
-  const bouton = (act,lib) => '<button class="btn petit" type="button" data-action="'+act+'">'+esc(lib)+'</button>';
+  // le nom de l'action vient parfois d'un nom donné par la personne (un chutier, une prise) : il est échappé comme le reste
+  const bouton = (act,lib) => '<button class="btn petit" type="button" data-action="'+esc(act)+'">'+esc(lib)+'</button>';
   const el = (s) => zone.querySelector(s);
   const nav = f.querySelector('[data-onglets]'), etapes = f.querySelector('[data-familles]');
   const derniers = new Map();
   etapes.innerHTML = familles.map(g=>'<button type="button" data-famille="'+g.nom+'">'+icone(g.icone)+g.nom+'</button>').join('');
   nav.innerHTML = familles.map(g=>'<div data-groupe="'+g.nom+'">'+g.outils.map(([cle,titre])=>bouton(cle,titre)).join('')+'</div>').join('');
-  let page=0, outilOuvert, nettoyer=()=>{};
+  let page=0, outilOuvert, nettoyer=()=>{}, rushCredite=null;
   f.avantFermeture = () => { page++; nettoyer(); };
   f.querySelector('[data-fermer]').onclick = fermerFeuille;
   etapes.onclick = e => {
@@ -58,7 +61,8 @@ export async function ouvrirAtelier({api,feuille,fermerFeuille,esc,projet,porte,
       if(['Contrôle','Rétention'].includes(nom)){await relireLivraison(nom,contexte);return;}
       if(nom==='Séquences'){
         const choix=await commande('lister_sequences');if(n!==page)return;
-        zone.innerHTML=select('sequence',choix.map(s=>[s.id,s.nom+(s.variante_de?' · variante de '+s.variante_de:'')]))+' '+bouton('ouvrir','Ouvrir')+' '+bouton('chapitre','Insérer comme chapitre')+'<label>Nom du nouvel essai <input data-nom></label>'+bouton('variante','Dupliquer en variante')+'<label>Plan source '+select('origine',p.montage.filter(x=>x.type==='plan').map(x=>[x.id,x.id+' · '+(x.titre||x.media)]))+'</label>'+select('champ',['titre','notes','entree','sortie','son','couleur'].map(s=>[s,s]))+' '+bouton('reporter','Reporter ce réglage dans la variante choisie');
+        const nomDe=(id)=>choix.find(s=>s.id===id)?.nom ?? id;
+        zone.innerHTML=select('sequence',choix.map(s=>[s.id,s.nom+(s.variante_de?' · variante de '+nomDe(s.variante_de):'')]))+' '+bouton('ouvrir','Ouvrir')+' '+bouton('chapitre','Insérer comme chapitre')+'<label>Nom du nouvel essai <input data-nom></label>'+bouton('variante','Dupliquer en variante')+'<label>Plan source '+select('origine',p.montage.filter(x=>x.type==='plan').map(x=>[x.id,x.id+' · '+(x.titre||x.media)]))+'</label>'+select('champ',['titre','notes','entree','sortie','son','couleur'].map(s=>[s,s]))+' '+bouton('reporter','Reporter ce réglage dans la variante choisie');
         const rang=(cle,lib)=>'<label>'+lib+' <input data-'+cle+' type="number" step="1" min="1" value="1"></label>';
         zone.insertAdjacentHTML('beforeend','<h4>Reprendre des plans dans la vidéo ouverte</h4>'
           +rang('de-source','Premier plan de la séquence choisie')+rang('a-source','Dernier plan à reprendre')
@@ -79,7 +83,14 @@ export async function ouvrirAtelier({api,feuille,fermerFeuille,esc,projet,porte,
         actions.ouvrir=async()=>{await geste('ouvrir_sequence',{sequence:seq.value});await montrer(nom);};
         actions.variante=async()=>{const nom=el('[data-nom]').value.trim();if(!nom)throw new Error('Donne un nom à la variante.');await geste('creer_variante',{sequence:seq.value,nom});await montrer('Séquences');};
         actions.chapitre=async()=>{await geste('imbriquer_sequence',{sequence:seq.value});await montrer(nom);};
-        actions.reporter=async()=>{await geste('reporter_correction',{sequence:seq.value,plan:el('[data-origine]').value,champ:el('[data-champ]').value});await montrer(nom);};return;
+        // Le réglage part d'un plan de la vidéo d'origine, ouverte, vers sa copie dans la variante choisie. Hors de cette
+        // position, le serveur répondait à côté (« le plan source ou sa copie a été retiré ») : on dit quoi ouvrir ou choisir.
+        actions.reporter=async()=>{
+          const origine=choix.find(s=>s.id===seq.value)?.variante_de;
+          if(!origine)throw new Error('« '+nomDe(seq.value)+' » n’est pas une variante. Choisis dans la liste la variante qui doit recevoir le réglage.');
+          if(origine!==p.sequence)throw new Error('Ouvre d’abord « '+nomDe(origine)+' » : le réglage part d’un de ses plans vers la variante choisie.');
+          await geste('reporter_correction',{sequence:seq.value,plan:el('[data-origine]').value,champ:el('[data-champ]').value});await montrer(nom);
+        };return;
       }
       if (nom === 'Passages' || nom === 'Retours') {
         const {videos} = await api('GET','/api/publication/videos'); if (n!==page) return;
@@ -135,8 +146,17 @@ export async function ouvrirAtelier({api,feuille,fermerFeuille,esc,projet,porte,
         el('[data-media]').insertAdjacentHTML('beforeend','<option value="">Scène à tourner</option>');
         el('[data-cartes]').innerHTML=cartes.map((x,i)=>{const m=p.medias.find(m=>m.id===x.media);return '<p>'+(m?.vignettes?'<span class="at-vignette" style="'+esc(styleVignette(m,x.de,34))+'"></span>':'')+esc((i+1)+'. '+(x.texte || x.media)+' · '+(m?.nom??'À tourner')+' · '+x.de+'–'+x.a+' s')+' '+bouton('haut'+i,'Monter')+' '+bouton('bas'+i,'Descendre')+' '+bouton('retirer'+i,'Retirer')+'</p>';}).join('');
         cartes.forEach((_,i)=>{for(const [k,d] of [['haut',-1],['bas',1]])actions[k+i]=()=>{const c=cartes.slice(),j=i+d;if(j<0||j>=c.length)return;[c[i],c[j]]=[c[j],c[i]];return sauver(c);};actions['retirer'+i]=()=>sauver(cartes.filter((_,k)=>k!==i));});
-        actions.ajouter=()=>sauver([...cartes,{media:el('[data-media]').value,manque:!el('[data-media]').value,de:Number(el('[data-de]').value),a:Number(el('[data-fin]').value),texte:el('[data-phrase]').value}]);
-        actions.monter=async()=>{const r=await geste('monter_storyboard');await geste('appliquer_gestes',r);note('Cartes ajoutées au montage.');};return;
+        // « Fin » laissée vide : le plan va jusqu'au bout du rush choisi (avant, la carte était refusée « en dehors du rush »)
+        const finDuRush=()=>{const m=p.medias.find(x=>x.id===el('[data-media]').value);return m?Math.floor(m.duree*100)/100:null;};
+        const montrerFin=()=>{el('[data-fin]').placeholder=finDuRush()??'';};
+        el('[data-media]').onchange=montrerFin;montrerFin();
+        const finChoisie=()=>{const saisie=el('[data-fin]').value;return saisie==='' && finDuRush()!==null?finDuRush():Number(saisie);};
+        actions.ajouter=()=>sauver([...cartes,{media:el('[data-media]').value,manque:!el('[data-media]').value,de:Number(el('[data-de]').value),a:finChoisie(),texte:el('[data-phrase]').value}]);
+        // un second clic reposerait toutes les cartes à la suite des premières
+        let posees=false;
+        actions.monter=async()=>{
+          if(posees)throw new Error('Ces cartes viennent d’être posées dans le montage. Annule la pose ou change le storyboard avant de les poser de nouveau.');
+          const r=await geste('monter_storyboard');await geste('appliquer_gestes',r);posees=true;note('Cartes ajoutées au montage.');};return;
       }
       if(nom==='Prises'){
         zone.innerHTML='<label class="champ"><span>Réplique</span><input data-phrase></label>'+bouton('chercher','Chercher les prises')+'<div data-resultats></div><video data-lecture controls hidden></video>';
@@ -153,7 +173,9 @@ export async function ouvrirAtelier({api,feuille,fermerFeuille,esc,projet,porte,
           +select('jour',[['','Tous les jours de tournage'],...jours.map(j=>[j,j])])+' '
           +select('cadrage',[['','Tous les cadrages'],['large','Plan large'],['moyen','Plan moyen'],['rapproche','Plan rapproché']])
           +' <label><input data-inutilise type="checkbox"> Rushes inutilisés</label> <label><input data-son type="checkbox"> Son à reprendre</label> '
-          +bouton('garder','Enregistrer la règle')+liste.map((r)=>'<h4>'+esc(r.nom)+'</h4><p>'+esc(r.medias.map((m)=>m.nom).join(', ') || 'Aucun rush')+'</p>').join('');
+          +bouton('garder','Enregistrer la règle')+liste.map((r,i)=>'<h4>'+esc(r.nom)+' '+bouton('supprimer'+i,'Supprimer')+'</h4><p>'+esc(r.medias.map((m)=>m.nom).join(', ') || 'Aucun rush')+'</p>').join('');
+        // un chutier se retire (seule sa règle part, jamais un rush) : avant, une règle enregistrée restait pour toujours
+        liste.forEach((r,i)=>{actions['supprimer'+i]=async()=>{await commande('supprimer_chutier',{nom:r.nom});await montrer(nom);};});
         actions.garder=async()=>{
           const regle={texte:el('[data-texte]').value,inutilise:el('[data-inutilise]').checked,son_a_refaire:el('[data-son]').checked};
           for(const cle of ['genre','jour','cadrage'])if(el('[data-'+cle+']').value)regle[cle]=el('[data-'+cle+']').value;
@@ -162,19 +184,23 @@ export async function ouvrirAtelier({api,feuille,fermerFeuille,esc,projet,porte,
       }
       if(nom==='Images clés'){
         const plans=[...p.montage,...p.superpositions].filter((x)=>x.media);
-        zone.innerHTML=select('plan',plans.map((x)=>[x.id,x.id+' · '+(x.titre||x.media)]))+select('parametre',[['gain','Volume (dB)'],['zoom','Zoom (1 = taille initiale)'],['x','Position X (%)'],['y','Position Y (%)'],['opacite','Opacité (0–1)']])+'<svg class="at-curve" data-graph viewBox="0 0 600 120" preserveAspectRatio="none" aria-label="Courbe réglable à la souris"></svg><label>Temps dans le plan (s) <input data-temps type="number" step=".01" min="0" value="0"></label><label>Valeur <input data-valeur type="number" step=".1" value="0"></label>'+select('courbe',[['lineaire','Linéaire'],['douce','Douce']])+' '+bouton('point','Poser le point')+'<div data-points></div>';
+        zone.innerHTML=select('plan',plans.map((x)=>[x.id,x.id+' · '+(x.titre||x.media)]))+select('parametre',[['gain','Volume (dB)'],['zoom','Zoom (1 = taille initiale)'],['x','Position X (%)'],['y','Position Y (%)'],['opacite','Opacité (0–1)']])+'<svg class="at-curve" data-graph viewBox="0 0 600 120" preserveAspectRatio="none" aria-label="Courbe réglable à la souris"></svg><small>Double-clique sur la courbe pour poser un point ; fais glisser un point pour le déplacer.</small><label>Temps dans le plan (s)<input data-temps type="number" step=".01" min="0" value="0"></label><label>Valeur <input data-valeur type="number" step=".1" value="0"></label>'+select('courbe',[['lineaire','Linéaire'],['douce','Douce']])+' '+bouton('point','Poser le point')+'<div data-points></div>';
         const id=el('[data-plan]'); if(plans.some((x)=>x.id===selection()))id.value=selection();
+        const {PARAMETRES_CLES,valeurCle}=await import('./moteur.js');if(n!==page)return;
+        // La valeur proposée est celle qui ne change rien (zoom 1, opacité 1, le volume du plan). Avec le 0 d'avant,
+        // « Poser le point » rendait le plan invisible (opacité) ou était refusé (zoom).
+        const proposerValeur=()=>{
+          const parametre=el('[data-parametre]').value,it=plans.find(x=>x.id===id.value),[bas,haut,neutre]=PARAMETRES_CLES[parametre],champ=el('[data-valeur]');
+          champ.min=bas;champ.max=haut;champ.value=parametre==='gain'?(it?.son?.gain_db??neutre):neutre;
+        };
         const afficher=async()=>{if(!id.value)return;const cles=await geste('lire_images_cles',{id:id.value});if(n!==page)return;
           const parametre=el('[data-parametre]').value,graph=el('[data-graph]'),it=plans.find(x=>x.id===id.value);
-          const {PARAMETRES_CLES,valeurCle}=await import('./moteur.js');if(n!==page)return;
           const [bas,haut]=PARAMETRES_CLES[parametre],duree=(it.sortie-it.entree)/(it.vitesse||1),points=cles[parametre]??[];
           const y=v=>120-120*(v-bas)/(haut-bas);
           const trace=Array.from({length:101},(_,i)=>6*i+','+y(valeurCle(cles,parametre,duree*i/100,parametre==='gain'?(it.son?.gain_db??0):undefined)).toFixed(2)).join(' ');
           graph.innerHTML='<polyline fill="none" stroke="currentColor" stroke-width="2" points="'+trace+'"/>'+points.map((v,i)=>'<circle data-point="'+i+'" r="6" cx="'+600*v.temps/duree+'" cy="'+y(v.valeur)+'"/>').join('');
-          let depart=null;
-          graph.onpointerdown=ev=>{depart=ev.target.dataset.point===undefined?-1:Number(ev.target.dataset.point);graph.setPointerCapture(ev.pointerId);};
-          graph.onpointercancel=()=>{depart=null;};
-          graph.onpointerup=async(ev)=>{if(depart===null)return;const ancien=points[depart];depart=null;
+          // Pose un point là où est la souris ; `ancien` : le point qu'on vient de faire glisser, qui change de place.
+          const poser=async(ev,ancien)=>{
             try {const b=graph.getBoundingClientRect(),t=Math.round(Math.max(0,Math.min(1,(ev.clientX-b.left)/b.width))*duree*100)/100;
               const v=Math.round((haut-Math.max(0,Math.min(1,(ev.clientY-b.top)/b.height))*(haut-bas))*100)/100;
               const args={id:id.value,parametre}, gestes=[];
@@ -182,20 +208,43 @@ export async function ouvrirAtelier({api,feuille,fermerFeuille,esc,projet,porte,
               gestes.push({outil:'regler_image_cle',arguments:{...args,temps:Math.min(duree,t),valeur:v,courbe:ancien?.courbe??el('[data-courbe]').value}});
               const r=await geste('simuler_gestes',{gestes});await geste('appliquer_gestes',r);await afficher();
             }catch(e){if(n===page)info.textContent=e.message;}};
+          // Un point se déplace en le faisant glisser ; un nouveau se pose d'un double-clic sur la courbe. Un simple clic
+          // ne pose plus rien : il changeait le film sans qu'on l'ait voulu, et reposait de travers le point cliqué.
+          let saisi=null;
+          // La courbe n'est pas du texte. Sans cela, le double-clic sélectionnait la ligne d'aide, et faire glisser un
+          // point devenait un glisser-déposer du navigateur, qui annulait le geste.
+          graph.onselectstart=graph.ondragstart=ev=>ev.preventDefault();
+          graph.onpointerdown=ev=>{if(ev.target.dataset.point===undefined)return;
+            saisi={point:points[Number(ev.target.dataset.point)],x:ev.clientX,y:ev.clientY};graph.setPointerCapture(ev.pointerId);};
+          graph.onpointercancel=()=>{saisi=null;};
+          graph.onpointerup=ev=>{const s=saisi;saisi=null;if(s && Math.hypot(ev.clientX-s.x,ev.clientY-s.y)>=3)void poser(ev,s.point);};
+          graph.ondblclick=ev=>{if(ev.target.dataset.point===undefined)void poser(ev,null);};
           el('[data-points]').innerHTML=Object.entries(cles).flatMap(([k,points])=>points.map((q,i)=>{const a=k+i;actions[a]=async()=>{await geste('regler_image_cle',{id:id.value,parametre:k,temps:q.temps,retirer:true});await afficher();};
             return '<p>'+esc(k+' · '+q.temps+' s · '+q.valeur)+' '+bouton(a,'Retirer')+'</p>';})).join('');};
-        id.onchange=el('[data-parametre]').onchange=afficher;actions.point=async()=>{await geste('regler_image_cle',{id:id.value,parametre:el('[data-parametre]').value,temps:Number(el('[data-temps]').value),valeur:Number(el('[data-valeur]').value),courbe:el('[data-courbe]').value});await afficher();};await afficher();return;
+        id.onchange=el('[data-parametre]').onchange=()=>{proposerValeur();afficher().catch((e)=>{if(n===page)info.textContent=e.message;});};
+        proposerValeur();actions.point=async()=>{await geste('regler_image_cle',{id:id.value,parametre:el('[data-parametre]').value,temps:Number(el('[data-temps]').value),valeur:Number(el('[data-valeur]').value),courbe:el('[data-courbe]').value});await afficher();};await afficher();return;
       }
       if(nom==='Protections'){
         const protections=await geste('lire_protections'); if(n!==page)return;
-        zone.innerHTML=select('piste',[['montage','Montage'],['superpositions','Par-dessus'],['indications','Titres et effets']])+'<label>De <input data-de type="number" min="0" step=".01" value="'+Number(temps()).toFixed(2)+'"></label><label> à <input data-fin type="number" step=".01"></label> '+bouton('proteger','Protéger')+protections.map((r)=>'<p>'+esc(r.piste+' · '+r.debut+'–'+r.fin+' s')+' '+bouton(r.id,'Libérer')+'</p>').join('');
-        el('[data-piste]').insertAdjacentHTML('afterend',select('portee',[['tout','Tout le passage'],['son','Le son'],['image','L’image']]));
-        actions.proteger=async()=>{await geste('proteger_passage',{piste:el('[data-piste]').value,portee:el('[data-portee]').value,debut:Number(el('[data-de]').value),fin:Number(el('[data-fin]').value)});await montrer(nom);};
-        for(const r of protections)actions[r.id]=async()=>{await geste('proteger_passage',{retirer:r.id});await montrer(nom);};return;
+        const portees={tout:'Tout le passage',son:'Le son',image:'L’image'};
+        // chaque passage protégé se lit en clair (sa piste, ce qu'il garde, son intervalle) et se libère d'un clic
+        const ligne=(r)=>'<p>'+esc((PISTES_PROTEGEES[r.piste]??r.piste)+' · '+(portees[r.portee]??portees.tout)+' · de '+r.debut+' à '+r.fin+' s')+' '+bouton(r.id,'Libérer')+'</p>';
+        zone.innerHTML=select('piste',Object.entries(PISTES_PROTEGEES))+select('portee',Object.entries(portees))
+          +'<label>De <input data-de type="number" min="0" step=".01" value="'+Number(temps()).toFixed(2)+'"></label><label> à <input data-fin type="number" min="0" step=".01"></label> '
+          +bouton('proteger','Protéger')+protections.map(ligne).join('');
+        actions.proteger=async()=>{
+          await geste('proteger_passage',{piste:el('[data-piste]').value,portee:el('[data-portee]').value,debut:Number(el('[data-de]').value),fin:Number(el('[data-fin]').value)});
+          await montrer(nom);
+        };
+        for(const r of protections)actions[r.id]=async()=>{await geste('proteger_passage',{retirer:r.id});await montrer(nom);};
+        return;
       }
       if(nom==='Sous-titres'){
         const etat=await commande('lire_pistes_texte');if(n!==page)return;
-        zone.innerHTML='<label>Langue <input data-langue value="'+esc(etat.active||'fr')+'" list="at-langues"><datalist id="at-langues">'+Object.keys(etat.langues).map(k=>'<option>'+esc(k)+'</option>').join('')+'</datalist></label><div data-lignes></div>'+bouton('ligne','Ajouter une réplique')+' <label>Glossaire, une correction par ligne (mot = orthographe) <textarea data-glossaire></textarea></label>'+bouton('garder','Utiliser cette piste')+' '+bouton('auto','Utiliser la transcription');
+        // les répliques portent des temps du film : après une coupe, la piste écrite ne tombe plus sur les paroles
+        const alerte=etat.montage_change?'<p data-alerte><strong>Le montage a changé depuis l’écriture de cette piste.</strong> Ses répliques ont gardé leurs temps : relis-les, puis choisis « Utiliser cette piste ».</p>':'';
+        zone.innerHTML=alerte+'<label>Langue <input data-langue value="'+esc(etat.active||'fr')+'" list="at-langues"><datalist id="at-langues">'+Object.keys(etat.langues).map(k=>'<option>'+esc(k)+'</option>').join('')+'</datalist></label><div data-lignes></div>'+bouton('ligne','Ajouter une réplique')
+          +' <label>Glossaire de la piste écrite, une correction par ligne (mot = orthographe) <textarea data-glossaire></textarea></label>'+bouton('garder','Utiliser cette piste')+' '+bouton('auto','Utiliser la transcription');
         const ajouter=(x={debut:0,fin:1,texte:''})=>{const r=document.createElement('div');r.className='rangee';r.innerHTML='<input aria-label="Début en secondes" type="number" step=".01"><input aria-label="Fin en secondes" type="number" step=".01"><input aria-label="Sous-titre"><button class="btn petit">Retirer</button>';
           const [a,b,t]=r.querySelectorAll('input');a.value=x.debut;b.value=x.fin;t.value=x.texte;r.querySelector('button').onclick=()=>r.remove();el('[data-lignes]').append(r);};
         const charger=()=>{el('[data-lignes]').replaceChildren();for(const x of etat.langues[el('[data-langue]').value]??[])ajouter(x);};
@@ -205,8 +254,18 @@ export async function ouvrirAtelier({api,feuille,fermerFeuille,esc,projet,porte,
         actions.lexique=async()=>{const l=await commande('lire_glossaire_client');if(n===page)el('[data-glossaire]').value=l.map(x=>x.de+' = '+x.vers).join('\n');};
         actions.memoriser=async()=>{await commande('enregistrer_glossaire_client',{glossaire:lexique()});info.textContent='Lexique enregistré dans cet espace.';};
         actions.ligne=()=>ajouter({debut:temps(),fin:temps()+1,texte:''});
-        actions.garder=async()=>{const repliques=[...el('[data-lignes]').children].map(r=>{const [a,b,t]=r.querySelectorAll('input');return {debut:Number(a.value),fin:Number(b.value),texte:t.value};});
-          await geste('editer_sous_titres',{langue:el('[data-langue]').value,repliques,glossaire:lexique()});info.textContent='Piste active. Le choix d’affichage des sous-titres se trouve dans Habiller.';};
+        const repliquesSaisies=()=>[...el('[data-lignes]').children].map(r=>{const [a,b,t]=r.querySelectorAll('input');return {debut:Number(a.value),fin:Number(b.value),texte:t.value};});
+        actions.garder=async()=>{
+          const repliques=repliquesSaisies();
+          if(!repliques.length){
+            // sans réplique, seul le glossaire est gardé : une piste vide prendrait la place de tous les sous-titres
+            await geste('editer_sous_titres',{glossaire:lexique()});
+            info.textContent='Glossaire gardé. Ajoute au moins une réplique pour utiliser une piste écrite : la vidéo garde ses sous-titres actuels.';return;
+          }
+          await geste('editer_sous_titres',{langue:el('[data-langue]').value,repliques,glossaire:lexique()});
+          el('[data-alerte]')?.remove();
+          info.textContent='Piste active. Elle garde ses temps si le montage change ensuite : relis-la après une coupe. Le choix d’affichage des sous-titres se trouve dans Habiller.';
+        };
         actions.auto=async()=>{await geste('editer_sous_titres',{automatique:true});await montrer(nom);};return;
       }
       if(nom==='Texte seul'){
@@ -217,10 +276,27 @@ export async function ouvrirAtelier({api,feuille,fermerFeuille,esc,projet,porte,
       }
       const credits=await commande('lire_credits'); if(n!==page)return;
       zone.innerHTML=select('media',p.medias.map((m)=>[m.id,m.nom]))+' <input data-auteur placeholder="Auteur"> <input data-source placeholder="Source"> <input data-licence placeholder="Licence ou autorisation"> '+bouton('credit','Garder le crédit')+credits.map((x)=>'<p>'+esc(x.plan+' · '+x.nom+' · '+(x.auteur || '')+' · '+(x.licence || 'Droits à compléter'))+'</p>').join('');
-      actions.credit=async()=>{await commande('crediter_media',{media:el('[data-media]').value,auteur:el('[data-auteur]').value,source:el('[data-source]').value,licence:el('[data-licence]').value});await montrer(nom);};
+      // Les trois champs montrent le crédit déjà gardé pour le rush choisi : vides, ils partaient tous les trois, et
+      // corriger la seule licence effaçait l'auteur et la source.
+      const montrerCredit=async()=>{
+        const media=el('[data-media]').value;if(!media)return;
+        const garde=await commande('lire_credit_media',{media});
+        if(n!==page || el('[data-media]').value!==media)return;
+        for(const champ of ['auteur','source','licence'])el('[data-'+champ+']').value=garde[champ]??'';
+      };
+      // le panneau reste sur le rush dont on vient de garder le crédit (il revenait au premier de la liste)
+      if(p.medias.some((m)=>m.id===rushCredite))el('[data-media]').value=rushCredite;
+      el('[data-media]').onchange=()=>montrerCredit().catch((e)=>{if(n===page)info.textContent=e.message;});
+      actions.credit=async()=>{
+        rushCredite=el('[data-media]').value;
+        await commande('crediter_media',{media:rushCredite,auteur:el('[data-auteur]').value,source:el('[data-source]').value,licence:el('[data-licence]').value});
+        await montrer(nom);
+      };
+      await montrerCredit();
     } catch (err) { if(n===page)info.textContent=err.message; }
   }
   const ouverture = montrer(premier);
   etapes.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
   await ouverture;
+  if (avis && !info.textContent) info.textContent = avis;
 }

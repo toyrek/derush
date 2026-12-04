@@ -132,11 +132,11 @@ function ecranRelier({etat = 'saisie', nom = null, nombre = null, message = null
       <div class="m-ondes${attente ? ' actives' : ''}" aria-hidden="true"><i></i><i></i><i></i><span>${ic('telephone')}</span></div>
       ${attente ? `
         <h1 class="m-titre">Presque relié</h1>
-        ${nombre ? `<p class="m-texte">Ton ordinateur doit afficher le même nombre :</p><p class="m-nombre" aria-label="Le nombre à comparer">${esc(nombre)}</p><p class="m-texte">Si c’est bien lui, clique là-bas sur <b>Relier ce téléphone</b>.</p>` : '<p class="m-texte">Dérush prévient ton ordinateur…</p>'}
+        ${nombre ? `<p class="m-texte">Ton ordinateur doit afficher le même nombre&nbsp;:</p><p class="m-nombre" aria-label="Le nombre à comparer">${esc(nombre)}</p><p class="m-texte">Si c’est bien lui, clique là-bas sur <b>Relier ce téléphone</b>.</p>` : '<p class="m-texte">Dérush prévient ton ordinateur…</p>'}
         ${nom ? `<p class="m-appareil">${ic('telephone')}<span>Ce téléphone s’appelle <b>${esc(nom)}</b> dans Dérush.</span></p>` : ''}
       ` : `
         <h1 class="m-titre">${etat === 'refuse' ? 'Demande refusée' : 'Relie ton téléphone'}</h1>
-        <p class="m-texte">${esc(message ?? (aDistance ? 'Dans Dérush sur le PC, ouvre le téléphone puis « À distance · 5G ». Scanne le code ou ouvre le lien d’invitation sur ce téléphone.' : 'Sur ton ordinateur, ouvre Dérush et clique sur le téléphone, en haut. Scanne le code avec ton appareil photo, ou tape ici les six chiffres affichés.'))}</p>
+        <p class="m-texte">${esc(message ?? (aDistance ? 'Sur ton PC, ouvre Dérush, clique sur le téléphone en haut, puis choisis « À distance ». Scanne le code affiché, ou ouvre le lien d’invitation sur ce téléphone.' : 'Sur ton ordinateur, ouvre Dérush et clique sur le téléphone, en haut. Scanne le code avec ton appareil photo, ou tape ici les six chiffres affichés.'))}</p>
         <form class="m-chiffres" id="m-chiffres" autocomplete="off" ${aDistance ? 'hidden' : ''}>
           <input id="m-code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" placeholder="000 000" aria-label="Le code à six chiffres" autocomplete="one-time-code">
           <button class="m-bouton" id="m-relier">Relier</button>
@@ -171,7 +171,7 @@ async function relier({code = null, chiffres = null} = {}) {
     try { r = await appel('POST', '/api/jumeler', {code, chiffres, moi: moi()}); echecs = 0; } catch (e) {
       if (tour !== jumelageEnCours) return;
       if (e.code === 429) return ecranRelier({message: 'Trop d’essais depuis ce téléphone. Attends quelques minutes, puis recommence.'});
-      if (++echecs >= 4) return ecranRelier({message: aDistance ? 'Dérush ne répond pas. Vérifie que le PC est éveillé et que l’accès 5G est ouvert.' : 'Dérush ne répond pas. Vérifie que ton téléphone est sur le même Wi-Fi que ton ordinateur, puis recommence.'});
+      if (++echecs >= 4) return ecranRelier({message: aDistance ? 'Dérush ne répond pas. Ce lien ne vaut que tant que l’accès à distance reste ouvert sur le PC : s’il a été fermé puis rouvert, le lien a changé. Scanne le nouveau code affiché sur le PC.' : 'Dérush ne répond pas. Vérifie que ton téléphone est sur le même Wi-Fi que ton ordinateur, puis recommence.'});
       await new Promise((ok) => setTimeout(ok, 1500));
       continue;
     }
@@ -196,7 +196,7 @@ async function relier({code = null, chiffres = null} = {}) {
     if (r.etat === 'occupe') return ecranRelier({message: 'D’autres téléphones attendent déjà une réponse. Réponds-leur sur l’ordinateur, puis recommence.'});
     // sans code du tout (une page rechargée dont la demande n'est plus là) : l'écran de départ
     if (!depart.code && !depart.chiffres) return ecranRelier();
-    if (aDistance) return ecranRelier({message:'Cette invitation a expiré ou a déjà servi. Sur le PC, crée une invitation dans « À distance · 5G ».'});
+    if (aDistance) return ecranRelier({message: 'Cette invitation a expiré ou a déjà servi. Sur le PC, ouvre « Suivre sur mon téléphone », puis « À distance », et crée une invitation.'});
     return ecranRelier({message: r.etat === 'perime' || depart.code ? 'Ce code ne vaut plus : il dure dix minutes et ne sert qu’une fois. Rouvre « Suivre sur mon téléphone » sur ton ordinateur, puis scanne le nouveau code ou tape ses six chiffres.' : 'Ce n’est pas le bon code. Regarde les six chiffres affichés sur ton ordinateur.'});
   }
 }
@@ -448,7 +448,7 @@ async function choisirProjet() {
 }
 
 /** Le jeton ne vaut plus (téléphone retiré sur l'ordinateur) : retour à « Relie ton téléphone ». */
-function perdu(message = aDistance ? 'Ce téléphone a été déconnecté. Sur le PC, crée une invitation dans « À distance · 5G ».' : 'Ce téléphone n’est plus relié à Dérush. Rouvre « Suivre sur mon téléphone » sur ton ordinateur, puis scanne le code ou tape ses six chiffres.') {
+function perdu(message = aDistance ? 'Ce téléphone a été déconnecté. Sur le PC, ouvre « Suivre sur mon téléphone », puis « À distance », et crée une invitation.' : 'Ce téléphone n’est plus relié à Dérush. Rouvre « Suivre sur mon téléphone » sur ton ordinateur, puis scanne le code ou tape ses six chiffres.') {
   for(const d of document.querySelectorAll('dialog.vg-fenetre[open]'))d.close();
   jeton = null;
   garde.retirer(CLE_JETON);
@@ -725,7 +725,10 @@ async function relire(toutDeSuite = false) {
     if (echecs >= 2) {
       $('#m-hors').hidden = false;
       APP.classList.add('hors');
-      $('#m-hors-detail').textContent = e.code === 429 ? 'Trop de demandes : nouvel essai dans un instant.' : echecs > 5 ? 'Vérifie la connexion du téléphone et que Dérush est ouvert sur le PC.' : 'Nouvel essai…';
+      $('#m-hors-detail').textContent = e.code === 429 ? 'Trop de demandes : nouvel essai dans un instant.' : echecs <= 5 ? 'Nouvel essai…'
+        // à distance, un lien fermé sur le PC ne revient jamais : le suivant aura une autre adresse
+        : aDistance ? 'Vérifie la connexion du téléphone. Si l’accès à distance a été fermé sur le PC, ce lien ne marche plus : rouvre-le là-bas et scanne le nouveau code.'
+          : 'Vérifie que le téléphone est sur le même Wi-Fi que l’ordinateur, et que Dérush y est ouvert.';
     }
     pause = Math.min(8000, 1500 + echecs * 700);
   } finally {

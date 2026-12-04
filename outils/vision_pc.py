@@ -439,6 +439,43 @@ def ocr():
     return _OCR
 
 
+def mots_de_la_ligne(texte, morceaux):
+    """Les mots d'une ligne lue : [(texte, x0, x1)], à partir des morceaux que rend RapidOCR. Il commence un mot dès que
+    deux lettres sont à plus de 5 colonnes l'une de l'autre : dans une police large ou grasse, une lettre ronde se
+    retrouve seule (« MIZUN » + « O », « EK » + « O »), et le contrôle des textes ne reconnaît plus les mots du montage.
+    Les espaces du texte lu sont plus sûres (une espace ne pèse qu'une colonne et demie) : les morceaux d'un même mot du
+    texte sont recollés, comme chez Apple Vision. Si les morceaux ne suivent pas le texte, ils sont rendus tels quels."""
+    res, i = [], 0
+    for mot in str(texte).split():
+        if any("一" <= c <= "鿿" for c in mot):
+            return morceaux  # du chinois : RapidOCR rend chaque signe à part, on n'y touche pas
+        reste, x0, x1 = mot, None, None
+        while reste and i < len(morceaux) and reste.startswith(morceaux[i][0]):
+            t, a, b = morceaux[i]
+            reste, x0, x1 = reste[len(t):], (a if x0 is None else min(x0, a)), (b if x1 is None else max(x1, b))
+            i += 1
+        if reste or x0 is None:
+            return morceaux
+        res.append((mot, x0, x1))
+    return res if i == len(morceaux) else morceaux
+
+
+def jusqu_au_bord(mots, x0, x1, largeur):
+    """Un texte coupé au bord de l'image : la boîte de la ligne va jusqu'au bord (le reste de la lettre coupée s'y
+    trouve), mais cette lettre n'est pas lue, et le premier mot lu commence un peu plus loin. Apple Vision rend ce mot
+    depuis le bord : on fait de même, tant qu'il manque moins d'une lettre du mot. Pareil à droite."""
+    if not mots:
+        return mots
+    bord = 0.004 * largeur  # le bord, pour le contrôle des textes (lib/controle.mjs)
+    t, a, b = mots[0]
+    if x0 <= bord and 0 < a - x0 < (b - a) / max(1, len(t)):
+        mots[0] = (t, x0, b)
+    t, a, b = mots[-1]
+    if x1 >= largeur - bord and 0 < x1 - b < (b - a) / max(1, len(t)):
+        mots[-1] = (t, a, x1)
+    return mots
+
+
 def lire_texte(chemin_image):
     """Les lignes de texte d'une image : [{t, confiance, x, y, l, h, mots: [{t, x, y, l, h}]}] (comme controle.py)."""
     img = lire_image(chemin_image)
@@ -453,14 +490,15 @@ def lire_texte(chemin_image):
     for b, t, sc, mots in zip(r.boxes, r.txts, r.scores, mots_lignes):
         b = np.asarray(b, np.float32)
         x0, y0, x1, y1 = b[:, 0].min(), b[:, 1].min(), b[:, 0].max(), b[:, 1].max()
-        m = []
+        morceaux = []
         for mot in mots or ():
             texte, _, mb = mot
             mb = np.asarray(mb, np.float32)
             if not str(texte).strip():
                 continue
-            mx0, mx1 = mb[:, 0].min(), mb[:, 0].max()
-            m.append({"t": str(texte), "x": round(float(mx0 / W), 4), "y": round(float(y0 / H), 4), "l": round(float((mx1 - mx0) / W), 4), "h": round(float((y1 - y0) / H), 4)})
+            morceaux.append((str(texte), float(mb[:, 0].min()), float(mb[:, 0].max())))
+        m = [{"t": texte, "x": round(float(mx0 / W), 4), "y": round(float(y0 / H), 4), "l": round(float((mx1 - mx0) / W), 4), "h": round(float((y1 - y0) / H), 4)}
+             for texte, mx0, mx1 in jusqu_au_bord(mots_de_la_ligne(t, morceaux), float(x0), float(x1), W)]
         lignes.append({"t": str(t), "confiance": round(float(sc), 2), "x": round(float(x0 / W), 4), "y": round(float(y0 / H), 4),
                        "l": round(float((x1 - x0) / W), 4), "h": round(float((y1 - y0) / H), 4), "mots": m})
     return lignes

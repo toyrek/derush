@@ -6,6 +6,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'derush-essai-couleurs-'));
 process.env.DERUSH_SUPPORT = tmp;
@@ -100,8 +103,9 @@ essai('le filtre FFmpeg désigne le LUT calculé', C.filtreLut({id: 'M1', couleu
 {
   // un LUT rangé dans un dossier au nom difficile : une apostrophe (« LUT d'usine »), le « : » d'un disque Windows
   // (« C:/… »), une virgule, des crochets, un point-virgule. FFmpeg doit lire le bon fichier, dans -vf comme dans
-  // -filter_complex (entre guillemets, l'apostrophe fermait le texte et le « : » coupait l'option en deux)
-  const dur = path.join(tmp, 'LUT d’usine', "LUT d'usine, C: [Sony];1");
+  // -filter_complex (entre guillemets, l'apostrophe fermait le texte et le « : » coupait l'option en deux). Sous Windows,
+  // un nom de dossier ne peut pas contenir « : » : le « C: » du disque, en tête du chemin, en tient lieu
+  const dur = path.join(tmp, 'LUT d’usine', process.platform === 'win32' ? "LUT d'usine, [Sony];1" : "LUT d'usine, C: [Sony];1");
   fs.mkdirSync(dur, {recursive: true});
   const lutDur = path.join(dur, 'slog3.cube');
   fs.copyFileSync(f, lutDur);
@@ -110,7 +114,7 @@ essai('le filtre FFmpeg désigne le LUT calculé', C.filtreLut({id: 'M1', couleu
   essai('un chemin avec apostrophe, « : », « , », crochets et « ; » : lu par FFmpeg (-vf)', r1 === '', r1);
   const r2 = lit(['-filter_complex', `[0:v]${C.filtreCube(lutDur)},split[a][b];[a][b]hstack[s]`, '-map', '[s]']);
   essai('… et dans un graphe de filtres (-filter_complex)', r2 === '', r2);
-  const police = ['/System/Library/Fonts/Supplemental/Arial Bold.ttf', '/Library/Fonts/Arial Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/TTF/DejaVuSans-Bold.ttf'].find((x) => fs.existsSync(x));
+  const police = ['/System/Library/Fonts/Supplemental/Arial Bold.ttf', '/Library/Fonts/Arial Bold.ttf', 'C:/Windows/Fonts/arialbd.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/TTF/DejaVuSans-Bold.ttf'].find((x) => fs.existsSync(x));
   if (police) {
     // la police de Windows est « C:/Windows/Fonts/arialbd.ttf » : le même « : » dans un drawtext
     const policeDure = path.join(dur, 'arialbd.ttf');

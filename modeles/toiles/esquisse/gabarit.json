@@ -1,0 +1,8 @@
+{
+  "ordre": 11,
+  "titre": "Croquis génératif p5.js",
+  "pour": "Une esquisse p5.js dont chaque trait se calcule au temps de la vidéo.",
+  "bibliotheques": [
+    "p5.js"
+  ]
+}

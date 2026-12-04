@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Le marcheur</title>
+<script>
+// Pas encore prête. Et si le démarrage échoue (atelier absent), le rendu l'apprend tout de suite.
+window.__ready = false;
+addEventListener('error', (e) => { window.__bootFailed ??= e.error?.message || e.message || 'un fichier de la page n’a pas pu être chargé'; }, true);
+addEventListener('unhandledrejection', (e) => { window.__bootFailed ??= String(e.reason?.message ?? e.reason); });
+</script>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  body { background: #fdfcf8; }
+  /* le dessin est fait de traits, pas de points : il remplit la fenêtre sans se déformer, net à toute taille */
+  #stage, #stage svg { width: 100%; height: 100%; display: block; }
+  #stage .pp { fill: #fdfcf8; }
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script type="module">
+// Cette page joue tel quel l'exemple « walker » de Line Art Animation : un homme à la mallette traverse la rue. Son
+// personnage et son décor sont ceux de l'exemple ; ici se règlent seulement la durée et le format.
+// Pour un autre personnage, écris ta propre scène avec les briques du même atelier :
+//   import {ink, gait, motion, daynight} from '/animations/personnage/personnages.js';
+// (ink trace les traits et les membres, gait donne les poses de la marche, motion les ressorts et les pendules,
+// daynight les couleurs du jour et de la nuit).
+import {initialiser} from '/animations/personnage/marcheur.js';
+import {parPas, fenetre} from './toile.js';
+
+// ——— LA PARTITION ———
+const DUREE = 4;   // secondes de marche
+const {L, H} = fenetre();
+
+// l'exemple ne donne son avance pas à pas (window.__step) qu'avec « ?debug » dans l'adresse
+history.replaceState(null, '', '?debug');
+window.toile = {largeur: L, hauteur: H, fps: 30, duree: DUREE};
+window.renderAt = parPas(60, () => {
+  document.querySelector('#stage').replaceChildren();
+  initialiser();
+}, (dt) => window.__step(dt));
+window.renderAt(0);
+window.__ready = true;
+</script>
+</body>
+</html>

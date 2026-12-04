@@ -30,6 +30,8 @@
       <h1 id="titre-attente" tabindex="-1">Ouvrir la séance</h1>
       <p id="message" role="status">Connexion au studio…</p>
       <button id="recharger" class="secondaire" hidden>Réessayer</button>
+      <!-- Sans script, ou sur un navigateur trop ancien, la page n’ira pas plus loin : cette aide paraît seule après quelques secondes. -->
+      <p id="aide-depart">Rien ne se passe ? Ce navigateur est peut-être trop ancien, ou limité par une messagerie. Ouvre le lien reçu dans Safari ou Chrome, sur un téléphone à jour.</p>
     </section>
     <section id="lecture" aria-labelledby="titre" hidden>
       <div class="seance">
@@ -45,6 +47,7 @@
             <button id="apres" class="fleche suivante" aria-label="Phrase suivante"><svg class="ic" aria-hidden="true"><use href="#i-retour"/></svg></button>
           </nav>
         </div>
+        <p id="rappel" role="status" hidden></p>
         <h2 id="phrase" tabindex="-1"></h2>
         <dl id="direction">
           <div id="bloc-ton"><dt>Ton</dt><dd id="ton"></dd></div>
@@ -65,10 +68,16 @@
         <div class="actions">
           <button id="garder" class="valider" hidden><svg class="ic" aria-hidden="true"><use href="#i-coche"/></svg>Garder cette prise</button>
           <button id="terminer" class="principal" hidden>Envoyer ma voix off à Dérush</button>
+          <p id="note-envoi" class="note" hidden>Après l’envoi, tu ne pourras plus changer tes prises.</p>
           <button id="micro" class="principal"><span class="signe-micro" aria-hidden="true"><svg class="ic"><use href="#i-micro"/></svg></span><span id="lib-micro">Enregistrer ma voix</span></button>
           <button id="jeter" class="secondaire" hidden>Abandonner cette prise</button>
         </div>
-        <label id="secours" hidden>Choisir une prise audio sur ce téléphone<input id="fichier" type="file" accept="audio/*,.m4a,.webm,.ogg,.wav" capture="user"></label>
+        <label id="secours" hidden>Choisir une prise audio sur ce téléphone<input id="fichier" type="file" accept="audio/*,.m4a,.webm,.ogg,.wav"></label>
+        <div id="aide-micro" class="aide" hidden>
+          <p>Le micro reste bloqué ? Une messagerie ouvre parfois le lien dans sa propre fenêtre, sans micro. Copie ton lien, puis ouvre-le dans Safari ou Chrome.</p>
+          <button id="copier-lien" class="secondaire" type="button">Copier mon lien</button>
+          <input id="lien-prive" type="text" readonly hidden aria-label="Ton lien privé, à copier">
+        </div>
       </section>
       <p id="etat" role="status" aria-live="polite" aria-atomic="true"></p>
     </section>

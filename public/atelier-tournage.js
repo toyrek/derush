@@ -35,22 +35,43 @@ export async function tourner(nom, contexte) {
     const maitre=el('[data-maitre]').value,ids=[maitre,...[...zone.querySelectorAll('[data-angle]:checked')].map((b)=>b.dataset.angle).filter((id)=>id!==maitre)];
     const r=await commande('synchroniser_cameras',{medias:ids});if(!actif())return;
     const reference=videos.find((m)=>m.id===maitre);
-    el('[data-mosaique]').innerHTML='<div class="at-angles">'+r.map((v,i)=>'<div><video data-v="'+i+'" playsinline muted preload="metadata"></video>'+bouton('angle'+i,(i+1)+' · '+v.nom)+'<label>Décalage (s) <input data-offset="'+i+'" type="number" step=".01" value="'+v.decalage+'"></label><label>Dérive (ms/min) <input data-derive="'+i+'" type="number" value="0"></label><small>'+esc(v.fiable?'Son synchronisé':'Décalage à vérifier à l’écoute')+'</small></div>').join('')+'</div><label>Instant du son maître <input data-t type="range" min="0" max="'+reference.duree+'" value="0" step=".02"></label><label>Durée à monter (s) <input type="number" data-duree value="'+reference.duree+'" min=".1" step=".01"></label><p data-coupes></p>'+bouton('jouer','Lire / pause')+' '+bouton('monter','Poser les angles au montage');
+    el('[data-mosaique]').innerHTML='<div class="at-angles">'+r.map((v,i)=>'<div><video data-v="'+i+'" playsinline muted preload="metadata"></video>'+bouton('angle'+i,(i+1)+' · '+v.nom)+'<label>Décalage (s) <input data-offset="'+i+'" type="number" step=".01" value="'+v.decalage+'"></label><label>Dérive (ms/min) <input data-derive="'+i+'" type="number" value="0"></label><small>'+esc(v.fiable?'Son synchronisé':'Décalage à vérifier à l’écoute')+'</small></div>').join('')+'</div><label>Instant du son maître <input data-t type="range" min="0" max="'+reference.duree+'" value="0" step="'+1/p.sortie.fps+'"></label><label>Durée à monter (s) <input type="number" data-duree value="'+reference.duree+'" min=".1" step=".01"></label><p data-coupes></p>'+bouton('jouer','Lire / pause')+' '+bouton('monter','Poser les angles au montage');
     const ecran=r.map((v,i)=>{const a=el('[data-v="'+i+'"]');a.src=urlMedia(v.media,'lecture');return a;});
     ecran[0].muted=false;
     const curseur=el('[data-t]'),coupes=new Map([[0,maitre]]);
     const angles=()=>r.map((v,i)=>({media:v.media,decalage:i?Number(el('[data-offset="'+i+'"]').value):0,derive_ms_min:i?Number(el('[data-derive="'+i+'"]').value):0}));
+    // une caméra partie après le son maître, ou arrêtée avant lui, n'a pas d'image à tous les instants
+    const sansImage=(a,ts)=>ts<0 || ts>=videos.find((m)=>m.id===a.media).duree;
     const caler=()=>{const t=Number(curseur.value);angles().forEach((a,i)=>{const taux=1+a.derive_ms_min/60000,ts=(t-a.decalage)*taux,v=ecran[i];
       if(!Number.isFinite(taux)||taux<.95||taux>1.05)return;
-      v.style.visibility=ts<0 || ts>=videos.find((m)=>m.id===a.media).duree?'hidden':'visible';
+      v.style.visibility=sansImage(a,ts)?'hidden':'visible';
       v.playbackRate=taux;if(Math.abs(v.currentTime-Math.max(0,ts))>.1)v.currentTime=Math.max(0,ts);});};
     curseur.oninput=caler;ecran[0].ontimeupdate=()=>{if(!ecran[0].paused){curseur.value=ecran[0].currentTime;caler();}};
     actions.jouer=()=>{if(!ecran[0].paused){ecran.forEach(v=>v.pause());return;}return Promise.all(ecran.map(v=>v.play()));};
-    const afficher=()=>{el('[data-coupes]').textContent=[...coupes].sort((a,b)=>a[0]-b[0]).map(([t,id])=>t.toFixed(2)+' s · '+videos.find((m)=>m.id===id).nom).join(' / ');};
-    r.forEach((v,i)=>{actions['angle'+i]=()=>{coupes.set(Number(curseur.value),v.media);afficher();};});
-    zone.tabIndex=0;zone.onkeydown=(e)=>{if(!actif() || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;const i=Number(e.key)-1;if(r[i]){e.preventDefault();actions['angle'+i]();}};
+    const enOrdre=()=>[...coupes].sort((a,b)=>a[0]-b[0]);
+    // chaque coupe se retire d'un clic, sauf la première : la prise commence toujours par une caméra
+    const afficher=()=>{el('[data-coupes]').innerHTML=enOrdre().map(([t,id],i)=>{
+      const texte=t.toFixed(2)+' s · '+videos.find((m)=>m.id===id).nom;
+      if(!i)return esc(texte);
+      actions['coupe'+i]=()=>{coupes.delete(t);afficher();};
+      return bouton('coupe'+i,texte+' · retirer');
+    }).join(' / ');};
+    r.forEach((v,i)=>{actions['angle'+i]=()=>{
+      const t=Number(curseur.value),a=angles()[i];
+      if(sansImage(a,(t-a.decalage)*(1+a.derive_ms_min/60000)))throw new Error(v.nom+' n’a pas d’image à cet instant : choisis une autre caméra, ou corrige son décalage.');
+      coupes.set(t,v.media);afficher();
+    };});
+    zone.tabIndex=0;zone.onkeydown=(e)=>{if(!actif() || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;const i=Number(e.key)-1;if(!r[i])return;
+      e.preventDefault();try{actions['angle'+i]();}catch(err){info.textContent=err.message;}};
     el('[data-mosaique]').onchange=caler;afficher();zone.focus();
-    actions.monter=async()=>{const q=await geste('preparer_multicam',{maitre,duree:Number(el('[data-duree]').value),angles:angles(),coupes:[...coupes].sort((a,b)=>a[0]-b[0]).map(([temps,media])=>({temps,media}))});
-      await geste('appliquer_gestes',q);info.textContent='Angles posés. Le son maître reste continu.';};
+    let pose=null; // la prise qui vient d'être posée : un second clic ne doit pas en poser une deuxième copie
+    actions.monter=async()=>{
+      const demande={maitre,duree:Number(el('[data-duree]').value),angles:angles(),coupes:enOrdre().map(([temps,media])=>({temps,media}))};
+      const dejaPosee=pose && pose.demande===JSON.stringify(demande) && pose.plans===p.montage.length;
+      if(dejaPosee)throw new Error('Ces angles sont déjà posés au montage. Change une coupe ou un réglage pour les poser encore.');
+      await geste('appliquer_gestes',await geste('preparer_multicam',demande));
+      pose={demande:JSON.stringify(demande),plans:p.montage.length};
+      info.textContent='Angles posés. Le son maître reste continu.';
+    };
   };
 }

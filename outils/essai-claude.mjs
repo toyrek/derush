@@ -22,6 +22,9 @@ import os from 'node:os';
 import path from 'node:path';
 import {register} from 'node:module';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais ») ; ce banc nomme lui-même les autres
+Object.assign(process.env, {DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 if (/^-/.test(process.argv[2] ?? '')) { console.log(`Usage : node ${path.relative(process.cwd(), process.argv[1])} [dossier temporaire]`); process.exit(0); }
@@ -771,8 +774,11 @@ console.log('\n— Le téléphone : écrire à l’IA, la suivre, l’arrêter �
 
 // la fin : seul le dossier que cet essai a créé est effacé (gardé si un essai a échoué, pour regarder)
 const tousBons = resultats.every(Boolean);
+// Ce qui était là au début. Dans le dossier temporaire de l'ordinateur, d'autres programmes retirent leurs propres fichiers
+// pendant l'essai : là, seul ce qui est encore présent juste avant d'effacer est suivi. Un dossier donné, lui, ne doit rien perdre.
+const aGarder = process.argv[2] ? dejaLa : dejaLa.filter((n) => fs.existsSync(path.join(parent, n)));
 if (tousBons) fs.rmSync(T, {recursive: true, force: true});
-await essai('le dossier donné n’a rien perdu : seul le dossier d’essai créé dedans est effacé', () => path.dirname(T) === parent && dejaLa.every((n) => fs.existsSync(path.join(parent, n))) && (!tousBons || !fs.existsSync(T)));
+await essai('le dossier donné n’a rien perdu : seul le dossier d’essai créé dedans est effacé', () => path.dirname(T) === parent && aGarder.every((n) => fs.existsSync(path.join(parent, n))) && (!tousBons || !fs.existsSync(T)));
 console.log(`\n${resultats.filter(Boolean).length} essais réussis sur ${resultats.length}`);
 if (!resultats.every(Boolean)) console.log(`Dossier d’essai gardé : ${T}`);
 process.exit(resultats.every(Boolean) ? 0 : 1);

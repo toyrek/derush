@@ -1,7 +1,8 @@
 // Dérush — essais du contrôle des textes à l'écran (lib/controle.mjs, outils/derush-controle.mjs) : le vocabulaire du
 // montage, les mots collés (« cettecollection »), le texte coupé au bord (« DEKO » pour « HIDEKO »), le texte caché
 // par le réseau, et ce qui ne doit PAS être signalé (« qu'une », un vrai mot, un texte filmé qui bouge, une lecture
-// sans le point d'un « MIZUNO · AKATA »). Puis, sur Mac, une vraie vidéo fabriquée exprès, lue par Apple Vision.
+// sans le point d'un « MIZUNO · AKATA »). Puis une vraie vidéo fabriquée exprès, lue par l'ordinateur (Apple Vision sur
+// Mac, le moteur Vision PC ailleurs), et les mots que rend le lecteur du PC.
 //   node outils/essai-controle.mjs
 // Aucun réseau, aucune IA. Tout est écrit dans un dossier temporaire.
 import fs from 'node:fs';
@@ -82,7 +83,7 @@ essai('… mais un titre du montage coupé au bord le reste (« DEKO »)', avec.
 const ph = C.phrases(j);
 essai('les phrases disent quoi, où et quand', ph.some((x) => /^Mots collés : « cettecollection » à 0 s/.test(x)) && ph.some((x) => /« hideko » coupé au bord gauche/.test(x)), JSON.stringify(ph));
 
-console.log('Une vraie vidéo, lue par Apple Vision');
+console.log('Une vraie vidéo, lue par l’ordinateur (Apple Vision sur Mac, le moteur Vision PC ailleurs)');
 const possible = await C.controlePossible();
 if (!possible.ok) console.log(`  · (non essayé ici : ${possible.pourquoi})`);
 else {
@@ -90,10 +91,14 @@ else {
   const images = path.join(tmp, 'images');
   fs.mkdirSync(images);
   const dessin = path.join(tmp, 'dessiner.py');
-  fs.writeFileSync(dessin, `import sys
+  // une grande police grasse du système (Mac, Windows, Linux) : avec la police de secours de Pillow, le texte sortait
+  // minuscule hors du Mac, et rien n'était lu
+  fs.writeFileSync(dessin, `import os, sys
 from PIL import Image, ImageDraw, ImageFont
 def police(t):
-    for f in ("/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/System/Library/Fonts/Helvetica.ttc"):
+    fenetres = os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts")
+    for f in ("/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/System/Library/Fonts/Helvetica.ttc", os.path.join(fenetres, "arialbd.ttf"), os.path.join(fenetres, "segoeuib.ttf"),
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"):
         try: return ImageFont.truetype(f, t)
         except Exception: pass
     return ImageFont.load_default()
@@ -119,6 +124,33 @@ for n, (txt, x) in enumerate([("J'ai reçu la", 200), ("cettecollection", 220), 
   try { jc = JSON.parse(c.stdout); } catch { /* pas du JSON */ }
   essai('derush-controle répond en JSON, code 2 tant qu’il reste un problème', c.status === 2 && jc?.problemes?.length >= 2, `${c.status} ${c.stdout.slice(0, 200)}`);
   essai('… avec la planche de toute la vidéo pour le second regard (jusqu’à 8 sur 10)', !!jc?.second_regard?.planche && fs.existsSync(jc.second_regard.planche) && /8/.test(jc.second_regard.consigne), JSON.stringify(jc?.second_regard ?? null));
+}
+console.log('Hors du Mac : les mots que rend le lecteur (outils/vision_pc.py)');
+// RapidOCR coupe un mot dès qu'une lettre est large (« W » + « OW ») et ne rend pas la lettre coupée au bord : ces deux
+// fonctions recollent les mots d'après les espaces du texte lu, et font partir le premier mot du bord. Aucun modèle.
+const mp = fs.existsSync(PYTHON) ? spawnSync(PYTHON, ['-X', 'utf8', '-c', `import json, sys
+sys.path.insert(0, sys.argv[1])
+import vision_pc as v
+print(json.dumps({
+    "recolles": v.mots_de_la_ligne("WOW MOMO", [("W", 0, 10), ("OW", 14, 40), ("M", 60, 70), ("OM", 74, 100), ("O", 104, 114)]),
+    "entiers": v.mots_de_la_ligne("cette collection", [("cette", 0, 50), ("collection", 60, 160)]),
+    "autre_texte": v.mots_de_la_ligne("AB CD", [("AB", 0, 10), ("XY", 20, 30)]),
+    "du_bord": v.jusqu_au_bord([("EKO", 20, 209), ("MIZUNO", 259, 608)], 2, 627, 1080),
+    "au_bord_droit": v.jusqu_au_bord([("HIDE", 800, 1040)], 780, 1080, 1080),
+    "loin_du_bord": v.jusqu_au_bord([("EKO", 220, 409)], 200, 420, 1080),
+    "trop_loin": v.jusqu_au_bord([("EKO", 100, 289)], 0, 300, 1080),
+}))`, ICI], {encoding: 'utf8'}) : null;
+if (!mp || (mp.status !== 0 && /No module named/.test(mp.stderr))) console.log('  · (non essayé ici : il faut le Python de Dérush, avec numpy)');
+else {
+  let m = {};
+  try { m = JSON.parse(mp.stdout); } catch { /* pas du JSON */ }
+  const egal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  essai('les morceaux d’un même mot sont recollés (« W » + « OW » → « WOW »)', egal(m.recolles, [['WOW', 0, 40], ['MOMO', 60, 114]]), `${JSON.stringify(m.recolles)} ${mp.stderr.slice(-200)}`);
+  essai('des mots entiers ne changent pas', egal(m.entiers, [['cette', 0, 50], ['collection', 60, 160]]), JSON.stringify(m.entiers));
+  essai('des morceaux qui ne suivent pas le texte sont rendus tels quels', egal(m.autre_texte, [['AB', 0, 10], ['XY', 20, 30]]), JSON.stringify(m.autre_texte));
+  essai('une ligne qui touche le bord gauche : son premier mot part du bord', egal(m.du_bord, [['EKO', 2, 209], ['MIZUNO', 259, 608]]), JSON.stringify(m.du_bord));
+  essai('… et son dernier mot va jusqu’au bord droit', egal(m.au_bord_droit, [['HIDE', 800, 1080]]), JSON.stringify(m.au_bord_droit));
+  essai('loin du bord, ou à plus d’une lettre du bord, rien ne bouge', egal(m.loin_du_bord, [['EKO', 220, 409]]) && egal(m.trop_loin, [['EKO', 100, 289]]), `${JSON.stringify(m.loin_du_bord)} ${JSON.stringify(m.trop_loin)}`);
 }
 console.log('Le second regard : toute la vidéo sur une planche');
 const courte = path.join(tmp, 'courte.mp4');

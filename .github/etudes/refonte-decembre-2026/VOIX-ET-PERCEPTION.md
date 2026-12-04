@@ -1,0 +1,73 @@
+# Récupérer une voix filmée de loin et aider Hollywood à lire les rushes
+
+Étude du 2 décembre 2026. Poste vérifié sous Windows avec Dérush 12.3.0, une GeForce RTX 3090 Ti de 24 Go et le pilote 621.40. Earshot et ses modèles CLAP et AST sont présents. Les entrées d’installation Windows et le dossier usuel de NVIDIA ne montrent aucune installation de Broadcast. Les mesures de cette étude portent sur Earshot. La qualité de restauration sur les rushes du créateur et la vitesse de Gemma sur cette carte restent à mesurer.
+
+## 1. Récupérer une interview tournée avec le micro du téléphone ou de la caméra
+
+**Le premier essai à faire est NVIDIA Broadcast 2.3.** Son mode *File Processor* applique les effets à des enregistrements existants. Un serveur MCP local peut soumettre un fichier et rendre l’avancement et le chemin du résultat. *Studio Voice* prend en charge les RTX de bureau à partir de la 3060. La 3090 Ti entre dans cette gamme. La documentation répertorie aussi deux réglages distincts de réduction du bruit et de la réverbération. Studio Voice et la réduction du bruit du micro sont des variantes à comparer séparément. [Notes NVIDIA en français](https://www.nvidia.com/fr-fr/geforce/broadcasting/broadcast-app/release-notes/) · [Guide de Broadcast](https://www.nvidia.com/en-us/geforce/guides/broadcast-app-setup-guide/) · [Effets exposés aux applications](https://github.com/NVIDIA/skills/blob/main/skills/nvidia-broadcast/references/effects.md)
+
+**Dans Dérush**, je placerais **Améliorer la voix** dans la fiche du rush. Le bouton préparerait dix secondes du passage choisi. On écouterait, au même volume, **Original**, **Voix claire** de Dérush et **Studio Voice**. Pour une salle qui résonne, on pourrait auditionner la réduction d’écho seule. Un curseur permettrait de remettre de l’ambiance. Le choix conserverait la piste originale et pourrait s’appliquer aux prises enregistrées dans la même pièce. Une syllabe entièrement couverte par le vent mérite un repère **Reprendre au prompteur**. Un timbre plus agréable ne prouve pas quel mot a été prononcé.
+
+Dérush sait déjà mesurer le fond sonore, nettoyer avec FFmpeg ou DeepFilterNet, réduire la réverbération avec WPE et compenser le retard. Demucs sait aussi séparer les voix de leur accompagnement. Dérush pourrait extraire un WAV de travail limité au passage, demander son traitement, puis replacer le son sur les images d’origine. Cela couvre aussi les sources vidéo dont Broadcast ne lit pas le codec et permet de garder les autres canaux d’une prise multicanale. Broadcast accepte notamment le WAV et limite son entrée à deux canaux. Comme son interface accepte des chemins de sortie absolus et sait aussi piloter la caméra et le micro, je donnerais au monteur la possibilité de traiter un passage du projet et de lire le résultat. Le relais de Dérush choisirait les chemins d’entrée et de sortie. [Traitement audio de Dérush](../../../lib/son.mjs) · [Pistes d’un média](../../../lib/medias.mjs) · [FAQ Broadcast](https://www.nvidia.com/fr-fr/geforce/broadcasting/broadcast-app/faq/) · [Traitement de fichiers par MCP](https://github.com/NVIDIA/skills/blob/main/skills/nvidia-broadcast/references/file-processing.md)
+
+**Pour la voix off en parallèle**, le prompteur de Dérush propose déjà le choix du micro. Après installation de Broadcast, son micro virtuel est donc un choix naturel pour une prise en direct. Broadcast suspend cependant ses effets en direct pendant le traitement d’un fichier. Je donnerais la priorité à l’enregistrement au prompteur. Les travaux Broadcast attendraient la fin de la prise, ou la prise utiliserait le micro physique avant un nettoyage ultérieur. Il faut aussi écouter le micro virtuel avec les traitements automatiques du navigateur désactivés pour cette entrée. Dérush demande aujourd’hui la réduction du bruit, l’annulation d’écho et le gain automatique à chaque capture. [Enregistreur de Dérush](../../../public/enregistrer.js) · [Fonctionnement du direct et du mode fichiers](https://www.nvidia.com/en-us/geforce/guides/broadcast-app-setup-guide/)
+
+### Deux autres pistes de restauration
+
+| Piste | Usage dans Dérush | Point à vérifier |
+|---|---|---|
+| **NVIDIA Maxine Audio Effects SDK** | Construire un traitement par lots qui maîtrise lui-même sa file et le recalage. NVIDIA documente *Studio Voice High Quality* pour la postproduction à 16 ou 48 kHz, et une variante à faible latence pour le direct. Le SDK propose aussi le traitement combiné du bruit et de la réverbération. | La fiche NGC de **Studio Voice** indique un usage non commercial pour le modèle proposé. Clarifier les droits de ce composant avant de le livrer pour des projets clients. **Speaker Focus**, qui cherche à conserver la voix principale, relève de l’accès anticipé. Ces points concernent le SDK et ses modèles. [SDK Windows](https://docs.nvidia.com/maxine/afx/latest/WindowsAFXSDK/InstallTheAFXSDK.html) · [Studio Voice HQ et direct](https://docs.nvidia.com/maxine/afx/latest/AboutTheEffects/AboutStudioVoiceEffect.html) · [Conditions du modèle](https://catalog.ngc.nvidia.com/orgs/nvidia/maxine/collections/maxine_afx_studio_voice) · [Speaker Focus](https://docs.nvidia.com/maxine/afx/latest/AboutTheEffects/AboutSpeakerFocusEffect.html) |
+| **ClearerVoice-Studio** | Comparer son nettoyeur **MossFormer2 48 kHz** sur une interview bruyante. Son deuxième modèle pourrait proposer **Garder la voix de cette personne**. On clique sur un visage dans l’aperçu et le modèle s’aide du mouvement des lèvres pour extraire cette voix du mélange. | Les auteurs publient les deux jeux de poids sous Apache 2.0. Le modèle guidé par le visage produit du 16 kHz. Tester les profils, les bouches cachées, les changements de plan et les voix qui se chevauchent. Un résultat étouffé peut rester utile pour retrouver la phrase. [Nettoyage 48 kHz](https://huggingface.co/alibabasglab/MossFormer2_SE_48K) · [Extraction guidée par le visage](https://huggingface.co/alibabasglab/AV_MossFormer2_TSE_16K) · [Exemples des auteurs](https://github.com/modelscope/ClearerVoice-Studio) |
+
+## 2. Donner des repères de scène à Claude, ChatGPT et au prompteur
+
+**Je commencerais par Google Gemma 4 E4B en local.** Cette variante accepte le son et les images et produit du texte. Google publie ses poids sous Apache 2.0. La fiche documente 30 s d’audio par entrée et jusqu’à 60 s de vidéo échantillonnée à une image par seconde. Google estime à 4,5 Go les poids de l’E4B en 4 bits. Le contexte, le moteur d’inférence et le travail audiovisuel ajoutent leur propre consommation. Le 12B comprend aussi l’audio et pourrait servir de deuxième lecture. Les 26B et 31B de cette famille traitent l’image et le texte mais leur entrée audio est absente. [Fiche Gemma 4 de Google](https://huggingface.co/google/gemma-4-E4B-it) · [Tailles et mémoire](https://gemma.ai/models/gemma-4/)
+
+Je passerais des fenêtres de 10 à 20 secondes avec l’audio d’origine, les images du même intervalle et les mots horodatés de Whisper. Une fiche pourrait par exemple afficher **« M07 · 12–16 s · La personne ouvre le paquet, puis le groupe applaudit. »** Un clic joue le passage. Claude peut s’en servir pour choisir son point de coupe. Le prompteur peut proposer de laisser entendre la réaction avant la phrase suivante. Une observation incertaine garde sa mention **à vérifier**. Un petit mouvement rapide mérite une seconde lecture avec davantage d’images sur cet instant. Les temps de coupe fins restent rattachés au média source. [Analyse existante des rushes](../../../lib/analyse.mjs) · [Assistant de voix off](../../../lib/voix-off.mjs)
+
+**Pour brancher nos propres modèles**, je proposerais dans Hollywood un seul réglage **Analyse locale des rushes** avec un modèle conseillé et **Ajouter mon modèle**. Le second choix pourrait accepter un moteur sur l’ordinateur ou un serveur sur `127.0.0.1`. À la connexion, Dérush vérifie ce qu’il reçoit vraiment avec une image, un son hors champ et un petit extrait associant les deux. Chaque fiche conserve le média, l’intervalle, la provenance de l’observation et un accès à l’extrait. Le résultat est mis en cache et arrive dès le premier rush prêt. La lecture et la prise de voix passent avant une nouvelle analyse lourde. Si l’utilisateur choisit des rushes locaux et un monteur en ligne, seules les fiches autorisées partent vers ce monteur. L’envoi des extraits à Gemini pour son second regard reste un choix distinct. [Équipe Hollywood](../../../lib/equipe.mjs)
+
+### Autres modèles qui changeraient un geste de montage
+
+| Besoin | Candidat et décision |
+|---|---|
+| Distinguer une réponse de la question posée hors champ | **pyannote Community-1** étiquette les tours de parole par personne et par temps. Cela complète le recadrage sur les lèvres quand le cadreur parle derrière la caméra. Le modèle s’utilise hors ligne après le premier accès sur Hugging Face, soumis à acceptation des conditions, et demande l’attribution CC BY 4.0. [Fiche officielle](https://huggingface.co/pyannote/speaker-diarization-community-1) |
+| Récupérer un son réel pour un raccord | **Meta SAM Audio** permet de désigner un bruit par des mots, une plage de temps ou l’objet visible. On pourrait isoler le déclic d’un appareil photo sous les conversations pour le prolonger sur le plan suivant. Poids sous licence SAM propre à Meta, moteur optionnel dont la mémoire et le rendu sur cette RTX restent à vérifier. [Modèle de Meta](https://huggingface.co/facebook/sam-audio-small) · [Licence](https://github.com/facebookresearch/sam-audio/blob/main/LICENSE) |
+| Vérifier le mot qui change le sens d’une phrase | **NVIDIA Parakeet TDT 0.6B v3** reconnaît le français et fournit des temps par mot. Utilisé en deuxième avis sur un passage douteux, son désaccord avec Whisper donnerait un repère de réécoute avant d’incruster les sous-titres ou de citer quelqu’un. Poids CC BY 4.0. [Fiche NVIDIA](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) |
+| Comparer deux assistants audiovisuels | **Qwen2.5-Omni-7B** synchronise les entrées vidéo et audio et peut produire uniquement du texte. Sa fiche indique toutefois un minimum théorique de 31,11 Go pour 15 s en BF16 dans la configuration publiée. Une version quantifiée demande son propre essai sur 24 Go. Les poids du 7B sont Apache 2.0 et ceux du 3B ont une licence de recherche distincte. **NVIDIA Nemotron 3 Nano Omni**, dans le format NVFP4 officiel, donne comme minimum côté GeForce une RTX 5090 de 32 Go. Je réserverais le premier essai sur ce PC à Gemma. [Qwen 7B](https://huggingface.co/Qwen/Qwen2.5-Omni-7B) · [Qwen 3B](https://huggingface.co/Qwen/Qwen2.5-Omni-3B) · [Fiche NVIDIA Nemotron](https://huggingface.co/nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-NVFP4) |
+
+## 3. Essai sur ce poste avec l’oreille déjà disponible
+
+J’ai demandé à la version d’Earshot fournie par Dérush de repérer la pluie, des applaudissements, des coups frappés à une porte, des rires, des aboiements et une sirène. J’ai assemblé deux pistes de 30 secondes, chacune avec six enregistrements publics distincts de 5 secondes. Chaque recherche désignait l’un des six intervalles. Les bornes étaient connues et les noms des fichiers fournis à Earshot étaient neutres. Le calcul a tourné **sur le processeur, hors ligne**, avec les poids CLAP déjà présents. [Version d’Earshot utilisée par Dérush](https://github.com/Leonxlnx/earshot/blob/4ac3d2ac2b151e1c23376f9ce7f3047a17050013/README.md) · [Corpus ESC-50 de Karol J. Piczak](https://github.com/karolpiczak/ESC-50)
+
+| Demande et bande-son | Bon intervalle en premier | Classé au moins « plausible » parmi les bonnes réponses |
+|---|---:|---:|
+| Demande en français, sons seuls | 8/12 | 4/8 |
+| Demande équivalente en anglais, sons seuls | 12/12 | 12/12 |
+| Demande en anglais, sons sous une narration française | 12/12 | 6/12 |
+
+La demande témoin « un bébé qui pleure » a obtenu deux réponses fortes sur les deux passages étiquetés **rires**. « Une guitare acoustique » n’a obtenu de réponse forte sur aucune piste. Dans Dérush, j’essaierais une reformulation anglaise interne, un résultat en français et un bouton de lecture sur le passage proposé. Ce petit essai mesure le classement dans six fenêtres connues. Une journée de tournage contient des sons superposés, parfois absents, et des événements dont il faut aussi trouver les bornes.
+
+Pour reproduire l’essai, prendre le premier nom de fichier par ordre alphabétique dans les groupes 1 et 2 d’ESC-50 pour chacune des six catégories. La première piste suit l’ordre pluie, applaudissements, porte, rires, chien, sirène. La seconde suit l’ordre sirène, chien, rires, pluie, applaudissements, porte. Utiliser `earshot find` avec des fenêtres et un pas de 5 s, `--kind texture --top 1`. Pour le troisième essai, la voix française de synthèse Hortense lisait un récit de journée et chaque son était placé 12 dB sous elle en niveau RMS sur sa fenêtre de 5 s.
+
+<details>
+<summary>Formulations utilisées pour la recherche</summary>
+
+| Français | Anglais |
+|---|---|
+| le bruit de la pluie | the sound of falling rain |
+| des gens qui applaudissent | people clapping their hands |
+| quelqu'un frappe à une porte | someone knocking on a wooden door |
+| des gens qui rient | people laughing |
+| un chien qui aboie | a dog barking |
+| une sirène de secours | an emergency siren |
+| une guitare acoustique | an acoustic guitar |
+| un bébé qui pleure | a baby crying |
+
+</details>
+
+## Ordre des essais pour décider quoi intégrer
+
+1. **Voix sur un vrai tournage.** Comparer en aveugle l’original, la Voix claire actuelle et Broadcast sur de courts passages en français. Inclure une voix lointaine dans une salle, du vent sur le téléphone, une foule, de la musique sous une interview et une prise déjà propre. Égaliser le volume du dialogue, conserver une écoute stéréo de l’ambiance, et relever les mots compris, le timbre et le décalage entre les lèvres et la voix. Mesurer aussi la durée du traitement et l’attente du prompteur.
+2. **Premier repère utile pour la voix off.** Sur une journée annotée à la main, mesurer le temps entre l’import et le premier passage utilisable, les scènes retrouvées, les sons annoncés à tort et la mémoire vidéo maximale pendant le montage. Comparer les fiches actuelles de Dérush, Earshot seul et Earshot associé à Gemma. Le coût intéressant est celui du premier texte que le créateur peut effectivement enregistrer.
+3. **Isoler quelqu’un au milieu des autres.** Essayer ClearerVoice sur deux interlocuteurs qui se coupent la parole et sur une personne de profil. Écouter l’intelligibilité de la voix retenue, les fuites de l’autre voix et la perte d’ambiance avant de proposer le bouton dans un projet.

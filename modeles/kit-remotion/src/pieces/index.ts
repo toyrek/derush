@@ -1,6 +1,7 @@
 // Dérush — les pièces du kit, prêtes et vérifiées : importe-les depuis tes scènes (import {TitreGeant} from './pieces').
 // Le mode d'emploi, avec un exemple pour chacune, est dans LISEZMOI.md (à côté).
 export {TitreGeant} from './TitreGeant';
+export {IconeAnimee} from './IconeAnimee';
 export {PersonneDevant} from './PersonneDevant';
 export {SousTitres, blocsDeMots} from './SousTitres';
 export {Etiquette} from './Etiquette';

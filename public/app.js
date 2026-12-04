@@ -12,7 +12,7 @@ import {
   CATALOGUE, CATEGORIES, LOOKS, PLATEFORMES, POLICES_TITRES, STYLES_SOUS_TITRES, creerHabillage, decoupeA, preparerEtat, reglagesDe, resumeEffet, styleComplet,
   niveauFondu, valeurCle,
 } from '/moteur.js';
-import {creerPublication} from '/publication.js';
+import {creerPublication, couleurNote, motScore} from '/publication.js';
 import {creerAtelierMiniatures, souhaitMiniature} from '/miniatures.js';
 import {creerTutoriel} from '/tuto.js';
 import {creerCreateur} from '/createur.js';
@@ -27,8 +27,9 @@ import {creerSequences} from '/sequences.js';
 import {creerAsso} from '/asso.js';
 import {creerTelephone} from '/telephone.js';
 import {creerPorte} from '/porte.js';
-import {verifierProtections} from '/commun.js';
+import {verifierProtections, verifierChapitre} from '/commun.js';
 import {motsDePiste} from './pistes-texte.js';
+import {dire} from '/clavier.js';
 
 const JETON = document.querySelector('meta[name="derush-jeton"]').content;
 // Chaque fenêtre a son identifiant : le serveur sait laquelle est la principale, et quand la dernière se ferme.
@@ -85,8 +86,9 @@ async function api(methode, url, corps, {signal} = {}) {
   // Au premier démarrage, seule la lecture de /api/etat désigne la nouvelle fenêtre.
   if ((r.status === 409 || (url === '/api/signe' && SRV.ne)) && j?.remplacee) mettreEnPause();
   else if (r.status === 403 && /jeton/i.test(j.erreur ?? '')) voileArret('relance'); // Dérush a redémarré entre-temps
-  // une erreur peut dire comment faire autrement (« repli » : une adresse où écrire, une page où aller)
-  if (!r.ok) throw Object.assign(new Error(j.erreur || `Erreur ${r.status}`), j.repli ? {repli: j.repli} : {});
+  // une erreur peut dire comment faire autrement (« repli » : une adresse où écrire, une page où aller), ou quel passage
+  // protégé a refusé l'enregistrement (« protection »)
+  if (!r.ok) throw Object.assign(new Error(j.erreur || `Erreur ${r.status}`), j.repli ? {repli: j.repli} : {}, j.protection ? {protection: j.protection} : {});
   return j;
 }
 
@@ -196,6 +198,9 @@ const ratioSortie = () => P.sortie.largeur / P.sortie.hauteur;
 
 // ——— Petites aides ———
 function note(texte, erreur = false, fete = false) {
+  // redit tout de suite avec les touches du clavier (« ⌘Z » → « Ctrl+Z » sur un PC) : la même phrase déjà affichée,
+  // que clavier.js a redite, se reconnaît ainsi plus bas et ne s'empile pas une seconde fois
+  texte = dire(texte);
   const n = document.createElement('div');
   n.className = `note${erreur ? ' erreur' : ''}${fete ? ' fete' : ''}`;
   n.innerHTML = `${ic(erreur ? 'attention' : fete ? 'etincelle' : 'ok', fete ? 'plein' : '')}<span>${esc(texte)}</span>`;
@@ -543,6 +548,8 @@ const dossierTropLarge = (d) => !d.parent || (d.raccourcis ?? []).some((r) => r.
 const MOT_DOSSIER_TROP_LARGE = 'Choisis un dossier à l’intérieur, ou un dossier vide : Dérush ne fait pas un projet de ton Bureau, de tes Documents ou de ton dossier personnel.';
 async function ouvrirProjet(dossier) {
   try {
+    // un projet déjà ouvert cède la place : ses dernières retouches sont enregistrées d'abord
+    if (!await enregistrerAvantDeFermer()) return false;
     await api('POST', '/api/projets/ouvrir', {dossier});
     await demarrerEditeur();
     return SRV.mode === 'projet' && SRV.racine === dossier;
@@ -653,6 +660,8 @@ async function feuilleNouveauProjet({espace: voulu = null, serie: serieVoulue = 
       let pourQui = espace;
       try { pourQui = choix?.valeur?.() || espace; } catch { /* le dernier choix connu */ }
       try {
+        // un projet ouvert derrière cette feuille cède la place : ses dernières retouches sont enregistrées d'abord
+        if (!await enregistrerAvantDeFermer()) { bouton.disabled = false; return; }
         const r = await api('POST', '/api/projets', {titre: champ.value.trim() || serie?.nom || TITRES_MODE[mode], espace: pourQui, serie: serie ? {id: serie.id} : null});
         // un épisode d'une série : le serveur a déjà posé ses réglages (mode, format, brief, style) ; on n'y touche pas
         if (!r.serie) {
@@ -685,7 +694,11 @@ async function quitterProjetPourIA() {
   if (feuilleOuverte()) fermerFeuille();
   if (feuilleOuverte()) throw new Error('Une fenêtre de Dérush demande une réponse à la personne : elle doit la fermer d’abord.');
   if (!P) return;
-  await sauver(true);
+  // la lecture d'abord : sa boucle tourne à chaque image et lirait un projet qui n'est plus là
+  arreterLecture();
+  // un projet qui ne s'enregistre pas reste ouvert : le fermer perdrait ses dernières retouches sans que personne le
+  // sache. L'IA peut les annuler (historique) ou libérer le passage protégé (proteger_passage), puis recommencer.
+  if (!await sauver(true)) throw new Error(`Le projet ouvert n’a pas pu être enregistré : il reste ouvert. ${nonEnregistre?.message ?? ''}`.trim());
   await api('POST', '/api/projets/fermer').catch(() => {});
   P = null;
   VO.oublier();
@@ -697,7 +710,7 @@ async function quitter() {
   let occupe = !!(SRV.file?.en_cours || SRV.file?.attente?.length || ui.claude?.en_cours);
   try { occupe = !!(await fetch('/api/ping').then((r) => r.json())).occupe; } catch { /* serveur arrêté : on garde ce qu'on sait */ }
   if (occupe && !confirm('Dérush travaille encore (ton IA qui monte, un rendu…). Quitter maintenant arrête ce travail. Quitter quand même ?')) return;
-  try { await sauver(true); } catch { /* rien */ }
+  if (!await enregistrerAvantDeFermer('Quitter Dérush quand même ?')) return;
   await api('POST', '/api/quitter').catch(() => {});
   document.body.innerHTML = '<div style="height:100%;display:grid;place-items:center;color:#a1a1a8;font:15px -apple-system,system-ui">Dérush est fermé. Tu peux fermer cette fenêtre.</div>';
   setTimeout(() => window.close(), 400);
@@ -729,6 +742,7 @@ async function demarrerEditeur() {
   ui.sel = null;
   ui.annuler = [];
   ui.refaire = [];
+  nonEnregistre = null;
   ui.src = {id: null, entree: null, sortie: null, vue0: 0, vue1: 1};
   // la sélection multiple et le presse-papiers parlent des plans du projet précédent (ses P1, M1… ne sont pas ceux-ci)
   Object.assign(ui, {multi: new Set(), pressePapiers: null, blocIA: null, reglagesIA: [], claude: null, vue: 'montage', versionVue: null, videoVue: 0, depart: null, brouillon: '', clipsVus: null, clEchanges: null, directAuto: null, studio: null, studioForm: {}, studioType: prefs.lire('studio.type', 'musique'), voix: null, ecoute: null, notes: null, espace: null, espaces: null, driveCarte: null, driveDeja: new Set(), apresDrive: false, tetes: new Map()});
@@ -840,10 +854,32 @@ $('#vide').addEventListener('click', (e) => {
 
 // ——— Sauvegarde et annulation ———
 let minuterie = null;
-function etatSauvegarde(t, erreur = false) {
+/**
+ * Pourquoi le dernier enregistrement a échoué ({message, protection}) ; null quand le montage est enregistré. Tant qu'un
+ * passage protégé le refuse (`protection`), revenir en arrière et libérer ce passage restent toujours possibles.
+ */
+let nonEnregistre = null;
+function etatSauvegarde(t, erreur = false, detail = '') {
   const s = $('#sauvegarde');
   s.textContent = t;
+  s.title = detail;
   s.classList.toggle('erreur', erreur);
+}
+/** L'enregistrement a échoué : la raison reste affichée ; un passage protégé dit, une fois, comment en sortir. */
+function direNonEnregistre(e) {
+  const dejaDit = !!e.protection && nonEnregistre?.protection?.id === e.protection.id;
+  nonEnregistre = {message: e.message, protection: e.protection ?? null};
+  if (!e.protection) return etatSauvegarde(`Non enregistré : ${e.message}`, true);
+  etatSauvegarde('Non enregistré : passage protégé', true, e.message);
+  if (!dejaDit) note(`Non enregistré. ${e.message}`, true);
+}
+/**
+ * Le serveur a retiré le lien de chapitres que cette vidéo ne peut pas contenir (elle-même, une vidéo qui la contient) :
+ * la timeline fait de même, pour ne pas le renvoyer à chaque enregistrement, et la personne l'apprend.
+ */
+function oublierChapitres(ids) {
+  for (const it of P.montage) if (ids.includes(it.id)) delete it.sequence_liee;
+  note('Une vidéo ne peut pas se contenir elle-même comme chapitre : le bloc posé reste, comme une case ordinaire.', true);
 }
 /**
  * Enregistre le projet ouvert (tout de suite, ou un peu après la dernière retouche). `sauver(true)` rend vrai si la vidéo
@@ -863,13 +899,18 @@ function sauver(immediat = false) {
         await relireProjet();
         return false;
       }
+      if (r.chapitres_delies?.length && P === pour) oublierChapitres(r.chapitres_delies);
+      nonEnregistre = null;
       etatSauvegarde('Enregistré');
       if (ui.claude?.atelier && !ui.claude.en_cours) chargerClaude();
       // une voix off posée (ou retirée) : le micro et la carte de la voix off le savent
       VO.surSauvegarde(P);
       return true;
     } catch (e) {
-      etatSauvegarde(`Non enregistré : ${e.message}`, true);
+      // la timeline montre encore ce montage : sa raison est retenue (un refus arrivé après un changement de vidéo ne
+      // parle plus de celle qui est à l'écran)
+      if (P === pour) direNonEnregistre(e);
+      else etatSauvegarde(`Non enregistré : ${e.message}`, true);
       return false;
     }
   };
@@ -877,6 +918,15 @@ function sauver(immediat = false) {
   etatSauvegarde('Enregistrement…');
   minuterie = setTimeout(go, 450);
   return Promise.resolve();
+}
+/**
+ * Avant de fermer le projet ouvert : il est enregistré, ou la personne choisit de partir sans ses dernières retouches. Un
+ * enregistrement refusé (passage protégé, disque plein, serveur arrêté) ne les perd plus sans un mot.
+ */
+async function enregistrerAvantDeFermer(question = 'Fermer ce projet quand même ?') {
+  if (!P || await sauver(true)) return true;
+  const raison = nonEnregistre?.message ? `\n\n${nonEnregistre.message}` : '';
+  return confirm(`Tes dernières retouches ne sont pas enregistrées.${raison}\n\n${question} Elles seront perdues.`);
 }
 /**
  * Une autre vidéo du projet arrive dans la timeline (un onglet, « + », une vidéo livrée par l'IA : public/sequences.js).
@@ -898,6 +948,7 @@ function poserVideo(projet) {
   ui.annuler = [];
   ui.refaire = [];
   derniereModif = {cle: null, t: 0};
+  nonEnregistre = null; // ce qui arrive vient du serveur : c'est ce qu'il a enregistré
   ui.clipsVus = null; // ses plans arrivent ensemble, sans l'animation d'un plan neuf
   ui.blocIA = null;
   if (ui.motsChoisis) effacerMotsChoisis();
@@ -944,15 +995,87 @@ function memoriser(cle = null) {
   }
   derniereModif = {cle, t};
 }
+/** Ce que seul le serveur garde de la vidéo ouverte, et qu'un retour en arrière de la fenêtre ne sait pas défaire. */
+const horsHistorique = () => JSON.stringify([P.textes_par_sequence?.[P.sequence] ?? null, P.parentes ?? null]);
+/** La vidéo ouverte et son historique, juste avant un geste joué par le serveur (un chapitre inséré, des plans repris). */
+const avantGesteServeur = () => ({video: P.sequence, etat: instantane(), reste: horsHistorique(), annuler: ui.annuler, refaire: ui.refaire});
+/**
+ * Après un geste joué par le serveur, poserVideo() a vidé l'historique. Si la timeline montre toujours la même vidéo,
+ * il lui est rendu : avant, ⌘Z répondait « Rien à annuler » et toutes les étapes précédentes étaient perdues. Le geste
+ * lui-même s'annule d'un ⌘Z s'il n'a changé que ce que l'historique sait défaire. S'il a aussi changé ce que seul le
+ * serveur garde (une piste de sous-titres recalée, le suivi d'une variante), l'historique reste vide, comme avant : un
+ * retour en arrière ne déferait que la moitié du geste.
+ */
+function rendreHistorique(avant) {
+  if (P.sequence !== avant.video) return;
+  // la vidéo ouverte n'a pas bougé (le geste concernait une autre vidéo) : ses étapes restent toutes valables
+  if (instantane() === avant.etat) return void Object.assign(ui, {annuler: avant.annuler, refaire: avant.refaire});
+  if (horsHistorique() !== avant.reste) return;
+  ui.annuler = avant.annuler;
+  ui.annuler.push(avant.etat);
+  if (ui.annuler.length > 300) ui.annuler.shift();
+}
+// ——— Les passages protégés (Atelier de montage, onglet Protections) ———
+// Le serveur refuse tout enregistrement qui change un passage protégé (lib/projet.mjs). La fenêtre applique la même règle
+// au moment du geste, une fois les effets raccrochés à leurs plans : un geste refusé est défait tout de suite, et la
+// timeline ne s'écarte pas de ce que le serveur peut enregistrer.
+/**
+ * Faut-il juger les gestes ? Oui si la vidéo ouverte a un passage protégé. Non si le serveur refuse déjà ce montage :
+ * revenir en arrière, ou le réparer à la main, est alors la façon d'en sortir, et c'est le serveur qui juge le résultat.
+ */
+const gestesJuges = () => !nonEnregistre?.protection && !!P?.protections?.some((x) => x.sequence === P.sequence);
+/**
+ * Le montage, tel qu'il est maintenant, change-t-il un passage protégé par rapport à `avant` (un instantané) ? Rend
+ * l'erreur à montrer, ou null. Les effets sont d'abord raccrochés à leurs plans, comme avant chaque enregistrement.
+ */
+function refusProtege(avant) {
+  seq = sequence(P);
+  reancrer();
+  try { verifierProtections({...P, ...JSON.parse(avant)}, P); } catch (e) { if (e.protection) return e; throw e; }
+  return null;
+}
+/**
+ * La fin d'un geste fait à la souris (le montage a déjà bougé) : s'il touche un passage protégé, le montage reprend
+ * `avant` et la personne sait pourquoi. Rend vrai quand le geste est refusé.
+ */
+function gesteRefuse(avant) {
+  const refus = gestesJuges() ? refusProtege(avant) : null;
+  if (!refus) return false;
+  Object.assign(P, JSON.parse(avant));
+  apresModif();
+  note(refus.message, true);
+  return true;
+}
 /** Toute modification du montage passe par ici : annulable, enregistrée, réaffichée. */
 function modifier(fn, {cle = null, inspecteur = true} = {}) {
-  const avant=P?.protections?.some((x)=>x.sequence===P.sequence) ? structuredClone(P) : null;
-  const historique=avant ? {annuler:ui.annuler.slice(),refaire:ui.refaire.slice(),precedente:derniereModif} : null;
+  // un passage protégé : l'état d'avant le geste, pour le juger puis le défaire s'il est refusé
+  const garde = gestesJuges() ? {avant: instantane(), annuler: ui.annuler.slice(), refaire: ui.refaire.slice(), precedente: derniereModif} : null;
   memoriser(cle);
   fn();
-  if(avant)try{verifierProtections(avant,P);}catch(e){Object.assign(P,avant);ui.annuler=historique.annuler;ui.refaire=historique.refaire;derniereModif=historique.precedente;apresModif();note(e.message,true);throw e;}
+  const refus = garde ? refusProtege(garde.avant) : null;
+  if (refus) {
+    Object.assign(P, JSON.parse(garde.avant));
+    Object.assign(ui, {annuler: garde.annuler, refaire: garde.refaire});
+    derniereModif = garde.precedente;
+    apresModif();
+    note(refus.message, true);
+    // l'erreur arrête le geste en cours (une IA la reçoit en réponse) ; `dite` : la personne vient de la lire
+    throw Object.assign(refus, {dite: true});
+  }
   apresModif(inspecteur);
 }
+/**
+ * Un geste refusé, lancé d'un clic ou d'une touche, remonte jusqu'à la fenêtre comme une erreur que personne n'attrape.
+ * La personne a déjà lu pourquoi (`dite`) : ce n'est pas une panne, elle ne part pas au journal des erreurs.
+ */
+function taireRefusDit(evenement, erreur) {
+  if (!erreur?.dite) return;
+  evenement.preventDefault();
+  evenement.stopImmediatePropagation();
+}
+// en capture : avant l'écoute qui envoie les erreurs de la fenêtre au journal (public/asso.js)
+window.addEventListener('error', (e) => taireRefusDit(e, e.error), true);
+window.addEventListener('unhandledrejection', (e) => taireRefusDit(e, e.reason), true);
 function apresModif(inspecteur = true) {
   seq = sequence(P);
   reancrer();
@@ -976,11 +1099,19 @@ function annuler(sens = 1) {
   const vers = sens > 0 ? ui.refaire : ui.annuler;
   const s = de.at(-1);
   if (!s) return note(sens > 0 ? 'Rien à annuler.' : 'Rien à rétablir.');
-  const contenu=JSON.parse(s);
-  try{verifierProtections(P,{...P,...contenu});}catch(e){note(e.message,true);return false;}
+  const avant = instantane();
+  Object.assign(P, JSON.parse(s));
+  // un passage protégé ne se change pas non plus par l'historique : le pas est jugé comme un geste, puis défait s'il est
+  // refusé (rien n'a encore été réaffiché)
+  const refus = gestesJuges() ? refusProtege(avant) : null;
+  if (refus) {
+    Object.assign(P, JSON.parse(avant));
+    seq = sequence(P);
+    note(refus.message, true);
+    return false;
+  }
   de.pop();
-  vers.push(instantane());
-  Object.assign(P, contenu);
+  vers.push(avant);
   derniereModif = {cle: null, t: 0};
   apresModif();
 }
@@ -2979,6 +3110,8 @@ function demarrerSegment(s, decalage) {
 }
 function boucleProg() {
   if (!prog.lecture) return;
+  // le projet s'est fermé pendant la lecture (une IA en a ouvert un autre) : la boucle s'éteint, elle ne lit plus rien
+  if (!P || !prog.seg) return progPause();
   const s = prog.seg;
   if (s.it.type === 'plan' && !estFixe(s.it)) {
     const v = PV[prog.actif];
@@ -3524,6 +3657,7 @@ function rogner(e, id, cote) {
     bulleCacher();
     cacherGuide();
     if (!change) return;
+    if (gesteRefuse(avant)) return; // un passage protégé : le plan reprend sa place
     ui.annuler.push(avant);
     ui.refaire = [];
     derniereModif = {cle: null, t: 0};
@@ -3632,9 +3766,10 @@ function bougerLibre(e, type, id, mode) {
       progPositionner(x.debut);
       return;
     }
+    if (type === 'indic' && estEffet(x)) { recaler(x); ancrer(x); }
+    if (gesteRefuse(avant)) return; // un passage protégé : l'élément reprend sa place
     ui.annuler.push(avant);
     ui.refaire = [];
-    if (type === 'indic' && estEffet(x)) { recaler(x); ancrer(x); }
     apresModif();
   };
   window.addEventListener('pointermove', bouger);
@@ -3785,11 +3920,19 @@ function dupliquer() {
   const k = Math.max(...ids.map((id) => P.montage.findIndex((it) => it.id === id))) + 1;
   inserer(P.montage.filter((it) => ids.includes(it.id)), k);
 }
+/** Pourquoi la vidéo ouverte ne peut pas contenir ce chapitre (une autre vidéo du projet), ou null si elle le peut. */
+function refusChapitre(id) {
+  try { verifierChapitre(P, P.sequence, id); return null; } catch (e) { return e.message; }
+}
 /** Insère des copies d'éléments (copier-coller, dupliquer) à la position k. */
 function inserer(elements, k) {
   // un plan dont le rush n'est plus dans le projet ne se colle pas (il serait invisible et allongerait le montage)
   elements = elements.filter((it) => it.type !== 'plan' || media(it.media));
   if (!elements.length) return note('Ces plans viennent d’un rush qui n’est plus dans le projet.', true);
+  // un chapitre collé dans sa propre vidéo (le presse-papiers passe d'une vidéo à l'autre) : ni elle ni les vidéos qui
+  // l'utilisent ne pourraient plus être rendues
+  const chapitre = elements.find((it) => it.sequence_liee && refusChapitre(it.sequence_liee));
+  if (chapitre) return note(`Le chapitre « ${chapitre.titre || 'sans titre'} » ne peut pas être collé dans cette vidéo. ${refusChapitre(chapitre.sequence_liee)}`, true);
   let dernier = null;
   modifier(() => {
     for (const it of elements) {
@@ -5082,7 +5225,8 @@ document.addEventListener('click', (e) => {
 $('#b-biblio').addEventListener('click', async () => {
   // fermer le projet pendant un enregistrement (le menu Bibliothèque passe aussi par ici) : la prise n'aurait plus où aller
   if (ENR.actif()) return note('Un enregistrement est ouvert : arrête-le ou ferme-le d’abord.', true);
-  await sauver(true);
+  arreterLecture();
+  if (!await enregistrerAvantDeFermer()) return;
   await api('POST', '/api/projets/fermer').catch(() => {});
   P = null;
   VO.oublier();
@@ -5093,9 +5237,17 @@ $('#b-espace').addEventListener('click', () => changerEspaceProjet());
 $('#b-tableau').addEventListener('click', () => TB.ouvrir({espace: ui.espace?.id ?? P?.espace ?? null}));
 $('#b-exporter').addEventListener('click', () => feuilleExporter());
 async function atelierDeMontage(premier='Storyboard'){
-  if(!P || !await sauver(true)) return;
+  if(!P) return;
+  let avis='';
+  if(!await sauver(true)){
+    // les outils de l'atelier lisent le montage enregistré : sans lui, ils parleraient d'une autre version
+    if(!nonEnregistre?.protection) return note(`L’atelier attend que le montage soit enregistré. ${nonEnregistre?.message ?? ''}`.trim(), true);
+    // sauf si c'est un passage protégé qui refuse l'enregistrement : il se libère justement ici
+    premier='Protections';
+    avis='Ce montage n’est pas enregistré : il change un passage protégé. Libère ce passage ici, ou ferme l’atelier et annule tes dernières retouches.';
+  }
   const {ouvrirAtelier}=await import('./atelier-editorial.js');
-  await ouvrirAtelier({api,feuille,fermerFeuille,esc,premier,projet:()=>P,porte:PORTE,temps:()=>prog.t,selection:()=>ui.sel?.id,urlVideo,urlMedia,aller:progPositionner,note,styleVignette,
+  await ouvrirAtelier({api,feuille,fermerFeuille,esc,premier,avis,projet:()=>P,porte:PORTE,temps:()=>prog.t,selection:()=>ui.sel?.id,urlVideo,urlMedia,aller:progPositionner,note,styleVignette,
     viser:(v)=>{if(!v)return;progPause();progPositionner(v.temps);selectionner({type:v.type,id:v.id});rendreTimeline();rendreInspecteur();}});
 }
 $('#b-atelier-montage').addEventListener('click',()=>atelierDeMontage());
@@ -5151,7 +5303,12 @@ document.addEventListener('keydown', (e) => {
     return selectionner(null);
   }
   const cmd = e.metaKey || e.ctrlKey;
-  if (cmd && e.key.toLowerCase() === 's') { e.preventDefault(); sauver(true); return note('Enregistré.'); }
+  if (cmd && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    // « Enregistré. » seulement si c'est vrai : un enregistrement refusé (passage protégé, disque) dit pourquoi
+    sauver(true).then((ok) => note(ok ? 'Enregistré.' : `Non enregistré. ${nonEnregistre?.message ?? ''}`.trim(), !ok));
+    return;
+  }
   if (champ || ecranOuvert() || outilsEditeur.open) return;
   // La barre d’espace active le bouton atteint au clavier, même quand le lecteur est ouvert.
   if (e.key === ' ' && e.target.closest?.('button:focus-visible, summary')) return;
@@ -5989,8 +6146,8 @@ function afficherRendu(t, {retour = null} = {}) {
       <div class="verifs" style="margin:0">${r.controles.map((c) => `<div class="verif petit ${c.ok ? (c.info ? 'info' : 'ok') : 'attention'}">${ic(c.ok ? 'ok' : 'attention')}<div class="espace">${esc(c.t)}${c.d ? `<small>${esc(c.d)}</small>` : ''}</div></div>`).join('')}
       ${(r.avertissements ?? []).map((a) => `<div class="verif petit attention">${ic('attention')}<div class="espace">${esc(a)}</div></div>`).join('')}
       ${r.copies?.length ? `<div class="verif petit info">${ic('dupliquer')}<div class="espace">Une copie par réseau : ${esc(r.copies.map((c) => NOMS_COPIES[c.reseau] ?? c.reseau).join(', '))}<small>Dans « vidéos / par réseau ».</small></div></div>` : ''}</div></div>
-    <div class="apres-rendu"><div><b>Et maintenant ?</b><small>Avant de la publier, fais-la analyser : ton IA te dit ce qui retient les gens et ce qui les fait partir. Puis partage-la avec les bonnes légendes et les bons hashtags.</small></div>
-      <button class="btn" data-miniature>${ic('image')}Miniature</button><button class="btn" data-analyser>${ic('eclair')}Analyser</button><button class="btn claude" data-partager>${ic('publier')}<span>Partager</span></button></div>
+    <div class="apres-rendu">${boutonNote(r.nom, {grand: true})}
+      <div class="ar-suite"><button class="btn" data-miniature title="Composer la miniature de cette vidéo">${ic('image')}Miniature</button><button class="btn" data-partager title="Légendes, hashtags, bon moment et publication">${ic('publier')}Partager</button></div></div>
     <div class="pied">${retour ? `<button class="btn" data-retour>${ic('retour')}Toutes les vidéos</button>` : ''}<button class="btn" data-finder>${ic('finder')}Afficher dans le dossier</button><span class="espace"></span><button class="btn" data-ia>${ic('etincelle', 'plein')}Aller plus loin avec l’IA</button><button class="btn principal" data-fermer>OK</button></div>`, true);
   const vid = f.querySelector('video');
   if (retour) f.querySelector('[data-retour]').onclick = () => { vid.pause(); retour(); };
@@ -5998,7 +6155,9 @@ function afficherRendu(t, {retour = null} = {}) {
   f.querySelector('[data-fermer]').onclick = fermerFeuille;
   f.querySelector('[data-finder]').onclick = () => api('POST', '/api/ouvrir', {chemin: r.video}).catch((e) => note(e.message, true));
   f.querySelector('[data-ia]').onclick = () => { fermerFeuille(); montrerClaude(true); };
-  f.querySelector('[data-analyser]').onclick = () => { vid.pause(); fermerFeuille(); PUB.ouvrir(r.nom, 'analyse'); };
+  // le bouton de note est redessiné quand la note arrive : le clic s'écoute sur ce qui l'entoure
+  f.querySelector('.apres-rendu').addEventListener('click', (e) => { if (e.target.closest('.note-video')) { vid.pause(); fermerFeuille(); noterVideo(r.nom); } });
+  relireNotes();
   f.querySelector('[data-miniature]').onclick = () => { vid.pause(); miniatures(r.nom); };
   f.querySelector('[data-partager]').onclick = () => { vid.pause(); fermerFeuille(); PUB.ouvrir(r.nom, 'partage'); };
 }
@@ -6259,6 +6418,9 @@ function versionsSures(c) {
 function apresClaude(avant) {
   const c = ui.claude;
   if (!c) return;
+  // la note des vidéos livrées se relit dès que leur liste change (une nouvelle version, un autre projet)
+  const livrees = `${ui.cleProjet}\n${c.versions.flatMap((v) => v.videos.map((x) => x.nom)).join('\n')}`;
+  if (livrees !== NOTES.livrees) { NOTES.livrees = livrees; relireNotes(); }
   if (!c.en_cours?.ecoute) ui.apresTravail = false;
   clearTimeout(minuterieClaude);
   // pendant le travail on suit de près (encore plus pendant un rendu), et tant que des pièces jointes se préparent
@@ -6481,7 +6643,10 @@ function voirPiece(id) {
 /** La petite bande d'images d'une vidéo livrée (survolée, elle défile). */
 function vignetteVideo(x, H) {
   const s = x.vignettes;
-  if (!s) return `<span class="vig vide" style="height:${H}px;width:${Math.round((H * 9) / 16)}px">${ic('film')}</span>`;
+  // sans bande d'images (pas encore faite), une case vide au format de la vidéo : la place qu'aura la bande, et une
+  // vidéo en 16/9 ne s'annonce plus en vertical
+  const ratio = x.largeur > 0 && x.hauteur > 0 ? x.largeur / x.hauteur : 9 / 16;
+  if (!s) return `<span class="vig vide" style="height:${H}px;width:${Math.round(H * ratio)}px">${ic('film')}</span>`;
   const w = Math.round((H * s.l) / s.h);
   const k = Math.floor(s.n / 3);
   return `<span class="vig" data-n="${s.n}" data-w="${w}" style="width:${w}px;height:${H}px;background-image:url('${urlVideo(x.nom.replace(/\.mp4$/, '.vignettes.jpg'))}');background-size:${s.n * w}px ${H}px;background-position:-${k * w}px 0"><i>${ic('lire', 'plein')}</i></span>`;
@@ -6621,6 +6786,71 @@ function avisGeminiHtml(x, v, k) {
     ${(a.remarques ?? []).length ? `<ul>${a.remarques.map((r) => `<li class="${r.gravite}">${r.a != null ? `<button class="cl-temps" data-cl="gemini-temps" data-t="${r.a}" data-version="${v.n}" data-video="${k}" title="Voir ce moment">${temps(r.a)}</button>` : '<span class="cl-temps vide">—</span>'}<span><b>${esc(r.quoi)}</b>${r.conseil ? `<small>${esc(r.conseil)}</small>` : ''}</span></li>`).join('')}</ul>` : '<p class="dim">Rien à signaler.</p>'}
     <small class="dim">Ses temps sont des repères (une image par seconde). Demande à ton IA de corriger ce qui te parle.</small></details>`;
 }
+// ——— La note d'une vidéo finie : un bouton qui dit ce qu'il fait, puis la note elle-même ———
+/** Les notes des vidéos finies du projet ouvert, telles que le serveur les donne : {nom: {score, en_cours, erreur}}. */
+const NOTES = {par: {}, projet: null, livrees: '', minuterie: 0, lecture: null, encore: false};
+/**
+ * Relit la note de chaque vidéo finie, et si une analyse tourne. Pendant une analyse on revient toutes les 4 s : le bouton
+ * passe tout seul de « … note ta vidéo » à la note, même quand l'écran « Avant de publier » est fermé.
+ */
+function relireNotes() {
+  clearTimeout(NOTES.minuterie);
+  if (!P || ui.ecran !== 'montage' || ui.remplacee) return;
+  const projet = ui.cleProjet;
+  // un autre projet : ses vidéos peuvent porter les mêmes noms, les notes d'avant ne valent plus
+  if (NOTES.projet !== projet) { NOTES.projet = projet; NOTES.par = {}; }
+  // une lecture est déjà partie (peut-être pour le projet d'avant) : une autre la suivra
+  if (NOTES.lecture) { NOTES.encore = true; return; }
+  NOTES.lecture = api('GET', '/api/publication/notes').then(({notes}) => {
+    if (!P || ui.cleProjet !== projet) return;
+    const avant = NOTES.par;
+    NOTES.par = notes ?? {};
+    for (const [nom, n] of Object.entries(NOTES.par)) {
+      // la note vient d'arriver pendant qu'on faisait autre chose : on le dit
+      if (avant[nom]?.en_cours && !n.en_cours && n.score != null && !PUB.ouvert()) note(`Ta vidéo a sa note : ${n.score} sur 100. ${motScore(n.score)}.`, false, true);
+    }
+    if (JSON.stringify(avant) !== JSON.stringify(NOTES.par)) {
+      rendreClaude();
+      // la feuille « Ta vidéo est prête », si elle est encore ouverte
+      for (const b of $$('.apres-rendu .note-video')) b.outerHTML = boutonNote(b.dataset.nom, {grand: true});
+    }
+    if (Object.values(NOTES.par).some((n) => n.en_cours)) NOTES.minuterie = setTimeout(relireNotes, 4000);
+  }).catch(() => { /* la prochaine relecture réessaie */ }).finally(() => {
+    NOTES.lecture = null;
+    if (NOTES.encore) { NOTES.encore = false; relireNotes(); }
+  });
+}
+/**
+ * Le bouton de note d'une vidéo finie. Il a quatre visages : « Faire noter ma vidéo » tant qu'elle n'a pas de note,
+ * « … note ta vidéo » pendant l'analyse, la note sur 100 et son mot une fois notée, et « La note n'a pas abouti ».
+ * `grand` : sur la feuille « Ta vidéo est prête ». `court` : dans une carte étroite (plusieurs vidéos d'un coup).
+ */
+function boutonNote(nom, {grand = false, court = false} = {}) {
+  const n = NOTES.par[nom] ?? {};
+  const ia = nomIA();
+  const etat = n.en_cours ? 'en-cours' : n.score != null ? 'notee' : n.erreur ? 'echec' : 'a-noter';
+  const [titre, sous] = {
+    'a-noter': [court ? 'Faire noter' : 'Faire noter ma vidéo', `${ia} la regarde et lui donne une note sur 100, avec ce qu’il faut améliorer.`],
+    'en-cours': [court ? 'Note en cours…' : `${ia} note ta vidéo…`, 'Une à trois minutes. Clique pour suivre son travail.'],
+    notee: [court ? motScore(n.score) : `${n.score} sur 100 · ${motScore(n.score)}`, 'Voir la note en détail et ce qu’il faut améliorer.'],
+    echec: [court ? 'Note à refaire' : 'La note n’a pas abouti', 'Clique pour voir pourquoi et réessayer.'],
+  }[etat];
+  const anneau = '<svg viewBox="0 0 44 44"><circle class="fond" cx="22" cy="22" r="19"/><circle class="arc" cx="22" cy="22" r="19"/></svg>';
+  const jauge = etat === 'notee' ? `<span class="nv-jauge ${couleurNote(n.score / 10)}" style="--p:${n.score}">${anneau}<b>${n.score}</b></span>`
+    : etat === 'en-cours' ? `<span class="nv-jauge">${anneau}${ic('etincelle', 'plein')}</span>`
+      : `<span class="nv-jauge">${ic(etat === 'echec' ? 'attention' : 'eclair')}</span>`;
+  return `<button class="note-video ${etat}${grand ? ' grand' : ''}${court ? ' court' : ''}" data-cl="noter" data-nom="${esc(nom)}" title="${esc(`${titre}. ${sous}`)}">${jauge}<span class="nv-texte"><b>${esc(titre)}</b><small>${esc(sous)}</small></span></button>`;
+}
+/**
+ * Le clic sur le bouton de note. Une vidéo sans note : l'analyse part tout de suite (un clic, pas deux) et l'écran
+ * « Avant de publier » montre son travail. Une vidéo notée, en cours de notation ou dont la note a échoué : le même
+ * écran s'ouvre sur ce qu'il y a à voir.
+ */
+async function noterVideo(nom) {
+  const n = NOTES.par[nom];
+  await PUB.ouvrir(nom, 'analyse', {lancer: !n?.en_cours && !n?.erreur && n?.score == null});
+  relireNotes();
+}
 function carteVideo(v, k) {
   const x = v.videos[k];
   const seule = v.videos.length === 1;
@@ -6636,7 +6866,8 @@ function carteVideo(v, k) {
     <button data-cl="finder" data-nom="${esc(x.nom)}" role="menuitem">${ic('dossier')}<span>Afficher dans le dossier</span></button></div>` : '';
   return `<div class="cl-video-bloc"><div class="cl-video${active ? ' active' : ''}${seule ? ' seule' : ''}" data-version="${v.n}" data-video="${k}" title="${esc(detail)}">${vignetteVideo(x, seule ? 64 : 76)}<div class="txt"><b>${esc(titre)}</b><small>${esc(infos)}</small><small class="${soucis ? 'attention' : 'ok'}">${soucis ? `${soucis} point${soucis > 1 ? 's' : ''} à voir` : 'Contrôles OK'}</small></div>
     <div class="act"><button class="icone-btn" data-cl="menu-video" data-nom="${esc(x.nom)}" title="Plus">${ic('points')}</button>${menu}</div></div>
-    <div class="cl-avant-pub"><button class="btn petit" data-cl="miniature" data-nom="${esc(x.nom)}" title="Composer la miniature de cette vidéo">${ic('image')}<span>Miniature</span></button><button class="btn petit" data-cl="analyser" data-nom="${esc(x.nom)}" title="Avant de publier : ton IA note l’accroche, le rythme, le son… et te dit quoi améliorer">${ic('eclair')}<span>Analyser</span></button><button class="btn petit publier" data-cl="partager" data-nom="${esc(x.nom)}" title="Légendes, hashtags, bon moment et publication sur TikTok, Instagram, YouTube, LinkedIn">${ic('publier')}<span>Partager</span></button></div>
+    ${boutonNote(x.nom, {court: !seule})}
+    <div class="cl-avant-pub"><button class="btn petit" data-cl="miniature" data-nom="${esc(x.nom)}" title="Composer la miniature de cette vidéo">${ic('image')}<span>Miniature</span></button><button class="btn petit publier" data-cl="partager" data-nom="${esc(x.nom)}" title="Légendes, hashtags, bon moment et publication sur TikTok, Instagram, YouTube, LinkedIn">${ic('publier')}<span>Partager</span></button></div>
     ${SQ.boutonVideoIA(v, x, k)}
     ${v.hollywood ? avisGeminiHtml(x, v, k) : ''}
     ${avisHtml(x)}
@@ -7025,6 +7256,8 @@ function rendreClaude() {
   const cle = JSON.stringify([modeProjet(), ui.reglagesIA.map((r) => r.texte), m, pret, qualiteIA(), modeleIA(), c.echanges.length, c.echanges.at(-1)?.quand ?? '', c.versions.map((v) => [v.n, v.videos.map((x) => (x.publications ?? []).length)]), depart, c.montage_change, c.espace_change, c.decoupe_ia, ui.vue, ui.versionVue, ui.videoVue, c.atelier ?? '', !!c.en_cours, c.pieces.map((x) => [x.id, x.role, x.message, x.en_preparation, !!x.erreur, x.apercu, x.introuvable]), P.medias.length, ui.clRecus, ui.clMenu, ui.clMenuVideo, c.drive?.synchronise, c.elevenlabs,
     // pour qui l'IA monte (ligne « Pour : »), et les notes des vidéos livrées (pouces, mot, publications suivies)
     ui.espace ? [ui.espace.id, ui.espace.nom, ui.espace.couleur] : null, signatureNotes(), ui.driveCarte,
+    // la note sur 100 de chaque vidéo livrée (le bouton « Faire noter ma vidéo »)
+    NOTES.par,
     // Hollywood allumé ou non, et l'équipe (ses IA, sa phrase) : sans eux, un clic sur « Hollywood » ne redessinait pas le
     // bouton, qui restait sur l'ancien choix jusqu'au changement suivant (11.6.1) ; de même pour « Vidéo finie » ou « Dans
     // ma timeline » (12.0.1 : en 12.0, le bouton « Timeline » ne s'allumait qu'au changement suivant)
@@ -7105,11 +7338,9 @@ function rendreClaude() {
       ${ui.reglagesIA.length ? `<div class="cl-reglages"><small>${ic('reglages')}${ui.reglagesIA.length} réglage${ui.reglagesIA.length > 1 ? 's' : ''} sur la table de montage, envoyé${ui.reglagesIA.length > 1 ? 's' : ''} avec ton message</small>${ui.reglagesIA.map((r, i) => `<span class="bloc-regle" title="${esc(r.texte)}"><b>${esc(r.nom)}</b> ${esc(r.texte)}<button data-reglage-i="${i}" title="Retirer ce réglage">${ic('fermer')}</button></span>`).join('')}</div>` : ''}
       ${attente.length ? `<div class="cl-pjs">${attente.map(pucePiece).join('')}</div>` : ''}
     </div>
-    <button class="btn petit" data-cl="dicter" title="Dicter sur cet ordinateur une consigne liée au passage affiché">${ic('micro')} Dicter ici</button>
-    <button class="btn petit" data-cl="contexte">Voir le contexte</button>
     <textarea id="cl-texte" rows="2" aria-label="Message à l’IA de montage" spellcheck="true" placeholder="${esc(texteVide)}"${pret ? '' : ' disabled'}></textarea>
     ${quand}
-    <div class="cl-envoi"><button class="cl-joindre" data-cl="joindre" title="Joindre des fichiers : références, vidéos, charte graphique, logo, polices, zip… Tu peux aussi les glisser ou les coller ici.">${ic('trombone')}</button>${c.drive?.synchronise ? `<button class="cl-joindre" data-cl="joindre-drive" title="Joindre depuis ton Google Drive">${logo('drive', 16)}</button>` : ''}<button class="cl-joindre cl-style" data-cl="styles" title="Choisir un style de montage, un tableau en mouvement ou une animation illustrée.">${ic('palette')}</button>
+    <div class="cl-envoi"><button class="cl-joindre" data-cl="joindre" title="Joindre des fichiers : références, vidéos, charte graphique, logo, polices, zip… Tu peux aussi les glisser ou les coller ici.">${ic('trombone')}</button>${c.drive?.synchronise ? `<button class="cl-joindre" data-cl="joindre-drive" title="Joindre depuis ton Google Drive">${logo('drive', 16)}</button>` : ''}<button class="cl-joindre cl-style" data-cl="styles" title="Choisir un style de montage, un tableau en mouvement ou une animation illustrée.">${ic('palette')}</button><button class="cl-joindre" data-cl="dicter" title="Dicter une consigne à la voix : elle s’ajoute à ton message, avec le passage affiché dans la timeline" aria-label="Dicter une consigne">${ic('micro')}</button><button class="cl-lien" data-cl="contexte" title="Ce que l’IA recevra avec ton message : ta demande, le brief, les rushes, les pièces jointes">Voir le contexte</button>
     <span class="espace"></span>${c.en_cours ? `<button data-cl="arreter" class="stop" title="Arrêter ${qui}">${ic('stop', 'plein')}</button><button data-cl="envoyer" id="cl-envoyer" title="${c.en_cours.ecoute ? (ui.apresTravail ? 'Envoyer quand il aura fini ce travail (⌘↵)' : 'Lui écrire pendant son travail (⌘↵)') : 'Envoyer à la fin de son travail (⌘↵)'}">${ic('envoi')}</button>` : `<button data-cl="envoyer" id="cl-envoyer" title="Envoyer à ${qui} (⌘↵)">${ic('envoi')}</button>`}</div>
     <div class="cl-depot-ici">${ic('trombone')}<span>Lâche ici : ${qui} le recevra avec ton message</span></div></div>`;
   // pour qui l'IA monte ce projet : toujours visible près de la zone d'écriture (un clic pour changer)
@@ -7177,11 +7408,22 @@ function ajusterAccueil(haut) {
 // une demande à l'IA est en route (un message, une publication) : un double clic ou un second ⌘↵ ne l'envoie pas deux fois
 // (deux IA lancées dans le même dossier, des crédits dépensés deux fois, une vidéo publiée deux fois)
 let envoiDemande = false;
+// « Envoyer » touché pendant qu'une demande part encore (sa réponse, puis l'état de l'IA relu) : ce clic n'est plus perdu
+// sans un mot, il repart dès que la première est partie. Un double clic ne renvoie rien : la zone d'écriture est alors
+// vide. Après une erreur, rien ne repart tout seul : la personne lit le message d'abord.
+let envoiRedemande = false;
+function finEnvoi() {
+  envoiDemande = false;
+  if (!envoiRedemande) return;
+  envoiRedemande = false;
+  setTimeout(() => { if (!envoiDemande && (ui.brouillon.trim() || piecesEnAttente().length)) envoyerDemande(); });
+}
 async function envoyerDemande() {
   const c = ui.claude;
   const texte = ui.brouillon.trim();
   const pj = piecesEnAttente();
-  if (!c || envoiDemande) return;
+  if (!c) return;
+  if (envoiDemande) { envoiRedemande = true; return; }
   // l'IA travaille : le message lui est ajouté (lu en route par Claude, envoyé à la fin pour Codex et Gemini), avec ses
   // pièces jointes ; « Après ce travail » le garde pour la fin, même avec Claude
   if (c.en_cours) {
@@ -7192,11 +7434,12 @@ async function envoyerDemande() {
     try {
       const apres = !!ui.apresTravail && !!c.en_cours.ecoute;
       const r = await api('POST', '/api/claude/ajouter', {message: texte, pieces: pj.map((x) => x.id), apres});
-      ui.brouillon = '';
+      // ce qui a été écrit pendant l'envoi reste dans la zone d'écriture
+      if (ui.brouillon.trim() === texte) ui.brouillon = '';
       const qui = nomIA(c.en_cours.moteur);
       note(r.apres ? `Ton message partira quand ${qui} aura fini ce travail.` : r.pieces ? `${qui} recevra ton message et ${r.pieces > 1 ? `tes ${r.pieces} fichiers` : 'ton fichier'} dès qu’ils seront prêts.` : r.lu_en_route ? `${qui} lira ton message au prochain geste.` : `Ton message partira dès que ${qui} aura fini.`);
       await chargerClaude();
-    } catch (err) { note(err.message, true); majEnvoi(); } finally { envoiDemande = false; }
+    } catch (err) { envoiRedemande = false; note(err.message, true); majEnvoi(); } finally { finEnvoi(); }
     return;
   }
   if (!iaPrete()) return feuilleConnexions();
@@ -7210,7 +7453,7 @@ async function envoyerDemande() {
       if (await miniatures(video, null, miniature) && ui.brouillon.trim() === texte) {
         ui.brouillon = ''; const champ = $('#cl-texte'); if (champ) { champ.value = ''; hauteurTexte(champ); }
       }
-    } finally { envoiDemande = false; majEnvoi(); }
+    } finally { finEnvoi(); majEnvoi(); }
     return;
   }
   // « va dans mon Drive, prends les vidéos de mon séjour… » : Dérush propose d'abord de les chercher lui-même (« Depuis mon
@@ -7254,11 +7497,12 @@ async function envoyerDemande() {
     ui.avantDemande = {avant: instantane(), cle: ui.cleProjet};
     const message = [texte || (reglages ? 'Applique ces réglages sur ta vidéo, sans rien changer d’autre.' : ''), reglages].filter(Boolean).join('\n\n');
     await api('POST', '/api/claude/demander', {message, pieces: pj.map((x) => x.id), moteur: moteurIA(), qualite: qualiteIA(), nouveau: depart === 'nouveau', ...(creditApi ? {credit_api: true} : {})});
-    ui.brouillon = '';
+    // ce qui a été écrit pendant l'envoi reste dans la zone d'écriture
+    if (ui.brouillon.trim() === texte) ui.brouillon = '';
     ui.reglagesIA = [];
     ui.depart = null;
     await chargerClaude();
-  } catch (err) { note(err.message, true); majEnvoi(); } finally { envoiDemande = false; }
+  } catch (err) { envoiRedemande = false; note(err.message, true); majEnvoi(); } finally { finEnvoi(); }
 }
 /**
  * « Répondre », sous les questions que l'IA pose à la fin de sa réponse : une ligne numérotée par question dans la zone
@@ -7277,17 +7521,15 @@ function preparerReponse(n) {
   ta.scrollTop = 0;
 }
 /**
- * Les styles, en deux collections (lib/styles.mjs) : les styles vidéo (competences/styles-video, 99 recettes adaptées
- * d'OpenMotion) et les tableaux en mouvement (competences/tableaux-en-mouvement, 100 fiches). Un clic pose
- * « Style : <nom> » en tête de la zone d'écriture, à la place d'un style déjà choisi ; ton IA lit alors sa recette.
+ * Les collections viennent de lib/styles.mjs. Un clic pose « Style : <nom> » en tête de la demande.
  */
 async function feuilleStyles() {
   if (!ui.stylesCatalogue) { try { ui.stylesCatalogue = await api('GET', '/api/styles'); } catch (err) { return note(err.message, true); } }
   const actuel = /^Style\s*:\s*(.+)$/im.exec(ui.brouillon ?? '')?.[1]?.trim() ?? null;
   const f = feuille('', true);
   f.classList.add('styles');
-  // trois collections : les styles vidéo (habiller des rushes), les tableaux en mouvement et les films en 99 styles
-  // (tout en code ; ces derniers se téléchargent d'un clic). La fenêtre s'ouvre sur celle du style déjà choisi
+  // La collection des films en 99 styles se télécharge à la demande.
+  // La fenêtre s’ouvre sur la collection du style déjà choisi.
   const collectionsDe = (cat) => (cat.collections?.length ? cat.collections : [{id: '', nom: 'Styles', aide: '', credit: ''}]);
   if (!ui.stylesCollection || !collectionsDe(ui.stylesCatalogue).some((c) => c.id === ui.stylesCollection)) ui.stylesCollection = ui.stylesCatalogue.styles.find((s) => s.nom === actuel)?.collection ?? collectionsDe(ui.stylesCatalogue)[0].id;
   const rendre = () => {
@@ -7345,7 +7587,7 @@ async function feuilleStyles() {
     if (!s && !e.target.closest('[data-st-retirer]')) return;
     poserStyle(s?.nom ?? null);
     fermerFeuille();
-    note(s ? (s.collection === 'tableaux-en-mouvement' ? `Style : ${s.nom}. Écris ce que tu veux voir, ton IA le dessinera en code.` : s.collection === 'lemo-opuscar' ? `Style : ${s.nom}. Écris ton sujet, ton IA fera le film dans cette manière.` : `Style : ${s.nom}. Écris ta demande, ton IA suivra cette recette.`) : 'Sans style : ton IA choisit.');
+    note(s ? (['tableaux-en-mouvement', 'animation-illustree'].includes(s.collection) ? `Style : ${s.nom}. Écris ce que tu veux voir, ton IA le dessinera en code.` : s.collection === 'lemo-opuscar' ? `Style : ${s.nom}. Écris ton sujet, ton IA fera le film dans cette manière.` : `Style : ${s.nom}. Écris ta demande, ton IA suivra cette recette.`) : 'Sans style : ton IA choisit.');
   });
 }
 /** Pose « Style : <nom> » en tête de la zone d'écriture (à la place d'un style déjà là), ou le retire (null). */
@@ -7364,6 +7606,9 @@ function poserStyle(nom) {
 async function envoyerSansDetour(message) {
   ui.driveCarte = null;
   ui.brouillon = String(message ?? '');
+  // choisie « telle quelle » : cette demande ne repasse plus par la carte du Drive, même si elle repart plus tard (un clic
+  // repris après un autre envoi, une erreur puis « Envoyer »)
+  (ui.driveDeja ??= new Set()).add(ui.brouillon.trim());
   ui.apresDrive = true;
   montrerClaude();
   try { await envoyerDemande(); } finally {
@@ -7516,7 +7761,7 @@ $('#claude').addEventListener('click', async (e) => {
     if (act === 'connexions') return feuilleConnexions();
     if (act === 'profil') return CR.ouvrir();
     if (act === 'publier') return feuillePublier(e.target.closest('[data-nom]').dataset.nom);
-    if (act === 'analyser') return PUB.ouvrir(e.target.closest('[data-nom]').dataset.nom, 'analyse');
+    if (act === 'noter') return noterVideo(e.target.closest('[data-nom]').dataset.nom);
     if (act === 'miniature') return miniatures(e.target.closest('[data-nom]')?.dataset.nom);
     if (act === 'partager') return PUB.ouvrir(e.target.closest('[data-nom]').dataset.nom, 'partage');
     if (act === 'lien-pub') { const l = e.target.closest('[data-lien]').dataset.lien; if (/^https:\/\//.test(l)) window.open(l, '_blank', 'noopener'); return; }
@@ -7713,6 +7958,7 @@ let minuterieConnexions = null;
 /** Les installations en cours (le serveur suit chacune) : leurs noms. */
 const occupesCx = (d) => Object.entries({claude: d.claude?.action, codex: d.codex?.action, gemini: d.gemini?.action, blender: d.blender_action, remotion: d.competences?.action,
   realsfx: d.sons?.realsfx?.action, earshot: d.sons?.earshot?.action, hyperframes: d.hyperframes?.action, effaceur: d.effaceur?.action,
+  animations: d.animations?.action, idol: d.idol?.action, 'blender-direct': d.blender_direct?.action,
   rife: d.pixels?.rife?.action, realesrgan: d.pixels?.realesrgan?.action}).filter(([, a]) => enCours(a)).map(([k]) => k);
 /** L'IA dont on attend la connexion, lancée d'ici (navigateur ou terminal) : 15 minutes au plus, même si la feuille a été fermée. */
 const cxAttendu = () => (ui.cxSuivre?.jusqua > Date.now() ? ui.cxSuivre.quoi : null);
@@ -7848,6 +8094,24 @@ function sectionPorte(d) {
       <span class="espace"></span>${p.fermee ? '' : vivant}<button class="btn petit" data-porte-copier>${ic('prise')}OpenBot, Hermes et autres apps…</button></div>
   </section>`;
 }
+/** Les ateliers de dessin, le moteur photo facultatif et la scène Blender ouverte. */
+function cartesAnimation(d) {
+  const carte = (etat, titre, detail, icone, id, action, bouton, extra = '') => {
+    const occupe = enCours(etat.action);
+    const commande = occupe ? '<span class="etiq">Préparation…</span>' : bouton
+      ? '<button class="btn petit" data-cx="' + id + '/' + action + '">' + bouton + '</button>'
+      : '<span class="etiq ok">Prêt</span>';
+    return carteCx({etat:etatCarte(etat.ok,occupe), lg:logo(icone,42), titre, sous:esc(detail), actions:commande + extra, plus:erreurAction(etat.action)});
+  };
+  const a = d.animations || {}, i = d.idol || {}, b = d.blender_direct || {};
+  return carte(a,'Dessins et animations','Personnages à l’encre, papier plié, impacts d’anime, effets en pixels et schémas animés.','competences','animations','installer',a.ok ? '' : 'Installer')
+    + carte(i,'Photo vers objet 3D · Idol',i.ok ? 'Ton IA peut faire tourner la caméra autour d’un objet photographié.' : 'Option locale. Les poids de DINOv3 demandent un compte Hugging Face autorisé par Meta.','remotion','idol',i.installe ? 'preparer' : 'installer',i.ok ? '' : i.installe ? 'Préparer les modèles' : 'Installer le moteur')
+    // « Couper » ferme la commande de Dérush, pas la connexion de l'extension : elle reste ouverte dans Blender à tout
+    // programme de cet ordinateur tant que la personne ne l'éteint pas là-bas (lib/blender-direct.mjs)
+    + carte({...b,ok:b.actif},'Scène Blender ouverte',b.actif ? 'Ton IA lit la scène, y pose des formes et en exporte des objets. « Couper » ferme l’accès de Dérush ; la connexion allumée dans Blender reste ouverte à tout programme de cet ordinateur : éteins-la dans Blender après usage.'
+      : b.installe ? 'Dans les préférences de Blender, active MCP for Blender et sa connexion locale. Autorise ensuite ton IA ici.' : b.ancienne || 'Ajoute l’extension MCP for Blender aux préférences de ton Blender.','blender','blender-direct',b.actif ? 'couper' : b.installe ? 'autoriser' : 'installer',b.actif ? 'Couper' : b.installe ? 'Autoriser' : 'Ajouter à Blender',
+      b.extension ? '<button class="btn petit" data-cx="blender-direct/dossier">Voir addon.py</button>' : '');
+}
 /** HyperFrames, le second moteur de rendu : des vidéos écrites en HTML, et environ 450 blocs prêts. */
 function carteHyperframes(d) {
   const h = d.hyperframes ?? {};
@@ -7945,6 +8209,7 @@ async function feuilleConnexions() {
         actions: `<button class="btn ${treg.pret ? '' : 'bleu '}petit" data-guide-treg title="Trois gestes, une seule fois">${treg.pret ? 'Voir mes réseaux' : 'Relier mes réseaux'}</button><label class="interrupteur" title="Donner Treg à l’IA"><input type="checkbox" data-cx-bascule="treg/activer"${treg.actif ? ' checked' : ''}><i></i></label>`})}</div></section>
     <section class="cx-section"><h4>${ic('cube')}L’image : 3D, motion design, retouche</h4><div class="cx-grille trois">
       ${carteHyperframes(d)}
+      ${cartesAnimation(d)}
       ${carteEffaceur(d)}
       ${carteMoteurPixels(d, 'rife')}
       ${carteMoteurPixels(d, 'realesrgan')}
@@ -8343,7 +8608,7 @@ function feuillePublier(nom) {
         montrerClaude();
         note(`${qui} prépare la publication : suis-la dans la colonne de droite.`);
         await chargerClaude();
-      } catch (err) { note(err.message, true); go.disabled = false; } finally { envoiDemande = false; }
+      } catch (err) { note(err.message, true); go.disabled = false; } finally { finEnvoi(); }
     }
   });
 }
@@ -9318,7 +9583,7 @@ async function demarrer() {
   if (!ui.remplacee) PORTE.demarrer();
   setInterval(() => { if (!ui.remplacee && (SRV.file?.en_cours || SRV.file?.attente?.length || ui.exportTache || ui.renduTache || SQ.suit() || (SRV.oeil && !SRV.oeil.fini))) suivreFile(); }, 900);
   setInterval(() => { if (ui.remplacee) return; if (ui.ecran === 'montage') suivreFile(); else api('POST', '/api/signe').catch(() => {}); }, 6000);
-  setInterval(() => { if (!ui.remplacee && ui.ecran === 'montage') chargerRetours(); }, 20000);
+  setInterval(() => { if (!ui.remplacee && ui.ecran === 'montage') { chargerRetours(); if (ui.claude?.versions?.length) relireNotes(); } }, 20000);
   requestAnimationFrame(boucle);
 }
 // ——— Avant de publier (analyse de viralité, partage, Treg) et le tutoriel : deux écrans à part (publication.js, tuto.js) ———
@@ -9452,9 +9717,9 @@ const PUB = creerPublication({
       montrerClaude();
       note(`${nomIA()} publie ta vidéo : suis-le dans la colonne de droite.`);
       await chargerClaude();
-    } finally { envoiDemande = false; }
+    } finally { finEnvoi(); }
   },
-  surFermeture: () => { if (ui.ecran === 'montage' && !ui.claude?.en_cours) chargerClaude(); },
+  surFermeture: () => { relireNotes(); if (ui.ecran === 'montage' && !ui.claude?.en_cours) chargerClaude(); },
 });
 const feuilleViralite = () => PUB.ouvrir(null, 'analyse');
 const feuillePartager = () => PUB.ouvrir(null, 'partage');
@@ -9518,9 +9783,11 @@ const PORTE = creerPorte({
   rafraichirTexte:()=>{invaliderEtat();apresModif();},
   changerSequence: async (route, args) => {
     if (ENR.actif() || SQ.occupe()) throw new Error('Termine la prise ou le changement de vidéo en cours.');
-    if (!await sauver(true)) throw new Error('La séquence ouverte doit être enregistrée.');
+    if (!await sauver(true)) throw new Error(`La séquence ouverte doit être enregistrée. ${nonEnregistre?.message ?? ''}`.trim());
+    const avant = avantGesteServeur();
     const r = await api('POST',route,args);
     poserVideo(r.projet);
+    if (r.projet) rendreHistorique(avant);
     return {donnees:{sequence:r.sequence,sequences:r.sequences,...(r.resultat?{resultat:r.resultat}:{})}};
   },
   cleProjet: () => ui.cleProjet, demande: () => ui.claude?.en_cours?.debut ?? null,
@@ -9538,6 +9805,10 @@ const PORTE = creerPorte({
   apresFormat: () => { apresFormat(); rendreFormatTl(); },
   sauver: () => sauver(),
   sauverMaintenant: () => sauver(true),
+  // pourquoi le dernier enregistrement a échoué (un passage protégé, le disque…), pour le dire à l'IA
+  raisonNonEnregistre: () => nonEnregistre?.message ?? '',
+  // la simulation d'un lot de gestes applique le même contrôle des passages protégés que la pose (modifier())
+  gestesJuges: () => gestesJuges(),
   ancrer: (e) => ancrer(e),
   recaler: (e) => recaler(e),
   coupeProche: (t) => coupeProche(t),
@@ -9675,12 +9946,16 @@ window.derush = {
   porte: {jouer: (nom, args, ia) => PORTE.jouer(nom, args, ia), etat: () => PORTE.etat(), gestes: () => PORTE.gestes()},
   nouveauProjet: (o) => feuilleNouveauProjet(o ?? {}), carnet: (id) => feuilleCarnet(id), pourQui: () => changerEspaceProjet(),
   // — pour la fenêtre native (outils/coque-mac.swift) —
-  /** Avant de quitter : on enregistre, et on dit si un travail est en cours (rendu, IA). */
+  /**
+   * Avant de quitter : on enregistre, et on dit si un travail est en cours (rendu, IA). `enregistre` est faux quand le
+   * montage n'a pas pu l'être, et `raison` dit pourquoi : à la fenêtre native de prévenir avant de fermer.
+   */
   avantDeQuitter: async () => {
-    try { if (P) await sauver(true); } catch { /* rien à enregistrer */ }
+    let enregistre = true;
+    try { if (P) enregistre = await sauver(true) !== false; } catch { enregistre = false; }
     let occupe = !!(SRV.file?.en_cours || SRV.file?.attente?.length || ui.claude?.en_cours);
     try { occupe = !!(await fetch('/api/ping').then((r) => r.json())).occupe; } catch { /* serveur arrêté */ }
-    return {occupe};
+    return {occupe, enregistre, ...(enregistre ? {} : {raison: nonEnregistre?.message ?? ''})};
   },
   eteindre: () => api('POST', '/api/quitter').catch(() => {}),
   /** Des fichiers posés sur l'icône de Dérush : importés dans le projet ouvert. */

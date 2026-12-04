@@ -31,3 +31,31 @@ await test('Seul le téléphone abonné peut lire l’alerte, même quand sa pag
   code=410;await alertes.livrer(contact);assert.equal(alertes.active('moi'),false);
   alertes.regler('moi',a);alertes.retirer('moi');await alertes.livrer(contact);assert.equal(recus.length,2);
 });
+
+await test('Une alerte refusée ou perdue est signalée, l’abonnement reste et les autres téléphones sont prévenus',async()=>{
+  const abonnement=chemin=>{
+    const appareil=crypto.createECDH('prime256v1');
+    return {endpoint:'https://web.push.apple.com/'+chemin,keys:{auth:crypto.randomBytes(16).toString('base64url'),p256dh:appareil.generateKeys().toString('base64url')}};
+  };
+  const contact='https://derush-essai.trycloudflare.com',telephones=['refuse','coupe','accepte'];
+  const signales=[],servis=[];
+  const envoyer=async url=>{
+    if(url.pathname==='/coupe')throw Error('Le service de notification ne répond plus.');
+    servis.push(url.pathname);
+    return url.pathname==='/refuse'?403:201;
+  };
+  const alertes=creerAlertesVlogs({envoyer,signaler:message=>signales.push(message)});
+  for(const nom of telephones)alertes.regler(nom,abonnement(nom));
+  await alertes.livrer(contact);
+  assert.deepEqual(servis.sort(),['/accepte','/refuse']);
+  assert.equal(signales.length,2);
+  assert.ok(signales.some(m=>m.includes('403')),'Le refus du service doit être dit avec sa réponse.');
+  assert.ok(signales.some(m=>m.includes('ne répond plus')),'Une panne du réseau doit être dite.');
+  // Un refus n’est pas un désabonnement : ces téléphones seront prévenus au prochain vlog.
+  for(const nom of telephones)assert.equal(alertes.active(nom),true);
+  // Un journal en panne ne prive pas les autres téléphones de leur alerte.
+  const sansJournal=creerAlertesVlogs({envoyer,signaler:()=>{throw Error('Journal indisponible.');}});
+  for(const nom of ['refuse','accepte'])sansJournal.regler(nom,abonnement(nom));
+  servis.length=0;await sansJournal.livrer(contact);
+  assert.deepEqual(servis.sort(),['/accepte','/refuse']);
+});

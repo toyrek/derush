@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // un dossier neuf à lui, créé dans le dossier donné : jamais le dossier donné lui-même (il peut contenir autre chose),
 // et jamais un nom fixe (deux essais lancés en même temps ne s'effacent pas l'un l'autre)
@@ -188,7 +188,7 @@ await essai('relancée ensuite : la vidéo ne repart pas', 'normal', cle, [], (r
 console.log('— Le relais de Codex (la clé reste hors du bac à sable) —');
 process.env.DERUSH_TREG_BASE = base;
 process.env.TREG_TOKEN = CLE;
-const {ouvrirRelais} = await import(`${D}/lib/relais.mjs`);
+const {ouvrirRelais} = await import(pathToFileURL(path.join(D, 'lib', 'relais.mjs')).href);
 const atelier = path.join(projet, 'exports', 'pack');
 const notes = [];
 const ouvrir = (youtube) => ouvrirRelais(atelier, {youtube: youtube && {...youtube, videos: path.join(projet, 'vidéos'), surEnvoi: (t) => notes.push(t)}});

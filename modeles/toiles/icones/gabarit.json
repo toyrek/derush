@@ -1,0 +1,8 @@
+{
+  "ordre": 12,
+  "titre": "Icônes animées Kubai",
+  "pour": "Animer une icône Kubai sur fond transparent. Les paramètres icone, style et couleur choisissent le dessin.",
+  "bibliotheques": [
+    "Kubai Icons"
+  ]
+}

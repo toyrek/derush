@@ -13,6 +13,9 @@ import path from 'node:path';
 import {Readable} from 'node:stream';
 import {execFileSync} from 'node:child_process';
 import {register} from 'node:module';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 if (/^-/.test(process.argv[2] ?? '')) { console.log(`Usage : node ${path.relative(process.cwd(), process.argv[1])} [dossier temporaire]`); process.exit(0); }
 const parent = path.resolve(process.argv[2] ?? os.tmpdir());
@@ -130,6 +133,26 @@ console.log('— Ajouter, passer de l’une à l’autre : rien de perdu, rien d
   essai('une interface d’avant (sans « sequence ») enregistre la vidéo ouverte, comme avant', r3.sequence_ignoree === false && R.d.montage[0].sortie === 1.4);
 }
 
+console.log('— Les marqueurs de chaque vidéo survivent à la fermeture du projet —');
+{
+  const P = new Projet(dossierAncien);
+  const [V1, V2] = P.d.sequences.map((s) => s.id);
+  S.activerSequence(P, V1);
+  P.appliquer({sequence: V1, marqueurs: [{id: 'K1', t: 1.5, nom: 'Accroche', couleur: 'rouge'}], compteurs: {K: 1}});
+  S.activerSequence(P, V2);
+  P.appliquer({sequence: V2, marqueurs: [{id: 'K2', t: 0.5, nom: 'Refrain'}, {id: 'K2', t: 0.9, nom: 'Doublon'}], compteurs: {K: 2}});
+  const R = new Projet(dossierAncien);
+  const rangee = R.d.sequences.find((s) => s.id === V1);
+  essai('le marqueur de la vidéo ouverte est relu, sans son doublon', ids(R.d.marqueurs) === 'K2' && R.d.marqueurs[0].nom === 'Refrain', json(R.d.marqueurs));
+  essai('celui de la vidéo rangée aussi (il disparaissait à chaque ouverture du projet)', ids(rangee.marqueurs) === 'K1' && rangee.marqueurs[0].t === 1.5 && rangee.marqueurs[0].couleur === 'rouge', json(rangee));
+  S.activerSequence(R, V1);
+  essai('… et il revient dans la timeline quand sa vidéo est rouverte', ids(R.d.marqueurs) === 'K1' && ids(R.d.sequences.find((s) => s.id === V2).marqueurs) === 'K2', json(R.d.marqueurs));
+  // la suite du banc repart sans marqueur, la vidéo 2 ouverte comme avant
+  R.appliquer({sequence: V1, marqueurs: []});
+  S.activerSequence(R, V2);
+  R.appliquer({sequence: V2, marqueurs: []});
+}
+
 console.log('— Copier, renommer, changer l’ordre, supprimer —');
 {
   const P = new Projet(dossierAncien);
@@ -169,7 +192,8 @@ console.log('— Un projet reçu ou abîmé —');
   fs.mkdirSync(dossier, {recursive: true});
   fs.writeFileSync(path.join(dossier, 'derush.json'), json({titre: 'Abîmé', medias: [M1, M2], compteurs: {P: 0, V: 0}, sequence: 'V7',
     montage: [plan('P1', 'M1', 0, 1)],
-    sequences: [{id: 'V2', nom: 'Rangée', montage: [plan('P9', 'M1', 0, 1), plan('P10', 'M404', 0, 1), plan('"><img>', 'M2', 0, 1)], sortie: {preset: 'inconnu', fps: 1000}},
+    sequences: [{id: 'V2', nom: 'Rangée', montage: [plan('P9', 'M1', 0, 1), plan('P10', 'M404', 0, 1), plan('"><img>', 'M2', 0, 1)], sortie: {preset: 'inconnu', fps: 1000},
+      marqueurs: [{id: 'K4', t: 1, nom: 'Gardé'}, {id: 'K4', t: 2}, {id: '"><img>', t: 3}, {id: 'K6', t: 'jamais'}]},
       {id: 'V2', nom: 'Doublon'}, null, 'V3']}));
   let P = null;
   const avertir = console.warn;
@@ -181,6 +205,7 @@ console.log('— Un projet reçu ou abîmé —');
   essai('son format illisible prend celui de la vidéo ouverte', rangee.sortie.preset === P.d.sortie.preset && rangee.sortie.fps === P.d.sortie.fps);
   essai('deux vidéos du même id : la seconde est renumérotée', new Set(P.d.sequences.map((s) => s.id)).size === 3);
   essai('les compteurs ne redonnent jamais un id déjà pris dans une vidéo rangée', P.d.compteurs.P >= 10 && P.d.compteurs.V >= 3, json(P.d.compteurs));
+  essai('ses marqueurs sont gardés, nettoyés comme ceux de la vidéo ouverte (un seul par id, rien d’illisible), et leurs ids comptent', ids(rangee.marqueurs) === 'K4' && rangee.marqueurs[0].nom === 'Gardé' && P.d.compteurs.K >= 6, json([rangee.marqueurs, P.d.compteurs]));
 }
 
 console.log('— Le pack donné à l’IA porte la vidéo ouverte —');

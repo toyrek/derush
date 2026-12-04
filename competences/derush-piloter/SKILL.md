@@ -7,6 +7,14 @@ description: Monter des rushes dans Dérush depuis un client MCP, vérifier la l
 
 Travaille sur le projet et la séquence de la personne. Les secondes d’un rush se comptent depuis le début du fichier. Les secondes du montage se comptent depuis le début de la séquence. Utilise les identifiants rendus par Dérush.
 
+## Commencer
+
+Appelle `faire_le_point` en premier. En une réponse, il dit si un projet est ouvert, où en sont ses médias, ce qui travaille (l’IA de Dérush, un import, une vidéo en fabrication) et quelles vidéos sont finies, avec leur note. Dans `ensuite`, il donne les outils à appeler maintenant, avec leurs arguments. Rappelle-le quand tu reprends une conversation, après une erreur, ou quand tu ne sais plus où tu en es.
+
+Chaque réponse de Dérush a deux parties. `texte` dit ce qui s’est passé et quoi faire ensuite. `donnees` porte les valeurs. Lis toujours `texte` avant d’enchaîner.
+
+Si tu cherches un outil, donne à `chercher_outils` un mot ou une phrase (« couper les silences », « noter la vidéo »). Les plus proches arrivent en premier.
+
 ## Retrouver un passage et le monter
 
 Pour un projet **Carnets de vlogs**, commence par `lire_carnet_vlogs`. Choisis la journée, cite les idées et pose les questions du carnet à la personne. Transmets ses réponses et ses choix par `preparer_vlog`. L’action `monter` prend une idée retenue. La livraison porte une révision précise. Avec cet identifiant et cette révision, `analyser_vlog` lit la note de la vidéo ou demande une nouvelle analyse. Pour une correction, garde la même révision dans `preparer_vlog`. La personne valide le résultat sur le PC ou le téléphone.

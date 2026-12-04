@@ -5,13 +5,17 @@
 // puis la voie de la commande Gemini (le compte Google), contre une fausse commande agy (outils/faux-agy.mjs).
 //   node outils/essai-hollywood.mjs [dossier où créer le dossier d'essai]
 // Aucun appel réel, aucune vraie clé : un dossier de Dérush jetable (DERUSH_SUPPORT), DERUSH_GEMINI_BASE, DERUSH_AGY ;
-// la vraie commande agy de l'ordinateur n'est jamais lancée (dossier personnel et PATH d'essai).
+// la vraie commande agy de l'ordinateur n'est jamais lancée (DERUSH_AGY nomme la seule commande essayée, du début à la
+// fin ; un dossier personnel et un PATH d'essai en plus).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import {spawn, spawnSync} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais ») ; ce banc nomme lui-même les autres
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai'});
 
 if (process.argv.includes('--help') || process.argv.includes('-h')) { console.log('node outils/essai-hollywood.mjs [dossier où créer le dossier d’essai]'); process.exit(0); }
 const ICI = path.dirname(fileURLToPath(import.meta.url));
@@ -22,6 +26,8 @@ const tmp = fs.mkdtempSync(path.join(base, 'derush-essai-hollywood-'));
 process.env.DERUSH_SUPPORT = path.join(tmp, 'support');
 fs.mkdirSync(process.env.DERUSH_SUPPORT, {recursive: true});
 delete process.env.DERUSH_GEMINI_CLE;
+// tant que la fausse commande n'est pas en place : aucune commande agy (jamais celle de cet ordinateur)
+process.env.DERUSH_AGY = path.join(tmp, 'pas-d-agy');
 const CLE = 'cle-essai-0123456789-ABCDEFGHIJ';
 
 // ——— le faux Google ———
@@ -225,11 +231,19 @@ process.env.DERUSH_GEMINI_BASE = baseGoogle;
 G.retirerCleGemini();
 
 console.log('La commande Gemini (ton compte Google)');
-// jamais la vraie commande de cet ordinateur : un dossier personnel et un PATH d'essai (ffmpeg y reste joignable)
+// jamais la vraie commande de cet ordinateur : DERUSH_AGY nomme la fausse (elle seule est alors essayée), avec un
+// dossier personnel et un PATH d'essai, où ffmpeg reste joignable. Sur Mac et Linux, des liens vers ffmpeg et ffprobe
+// seuls (leur dossier peut contenir d'autres commandes) ; sous Windows, où un lien demande des droits, leurs dossiers
+// et les outils du système.
 const banc = path.join(tmp, 'bin');
 fs.mkdirSync(banc, {recursive: true});
-for (const o of ['ffmpeg', 'ffprobe']) { const w = spawnSync('which', [o], {encoding: 'utf8'}).stdout.trim(); if (w) fs.symlinkSync(w, path.join(banc, o)); }
-Object.assign(process.env, {HOME: path.join(tmp, 'maison'), PATH: `${banc}:/usr/bin:/bin`, DERUSH_AGY: path.join(D, 'outils', 'faux-agy.mjs'), AGY_FAUX: 'oeil', AGY_FAUX_MODELES: 'perso2026', AGY_FAUX_TRACE: path.join(tmp, 'trace-agy')});
+const {WINDOWS, trouver} = await imp('plateforme.mjs');
+const outilsVideo = ['ffmpeg', 'ffprobe'].map((o) => trouver(o)).filter(Boolean);
+if (!WINDOWS) for (const f of outilsVideo) fs.symlinkSync(f, path.join(banc, path.basename(f)));
+const cheminsEssai = WINDOWS ? [banc, ...new Set(outilsVideo.map((f) => path.dirname(f))), path.join(process.env.SystemRoot || 'C:\\Windows', 'System32')] : [banc, '/usr/bin', '/bin'];
+const maisonEssai = path.join(tmp, 'maison');
+fs.mkdirSync(maisonEssai, {recursive: true});
+Object.assign(process.env, {HOME: maisonEssai, USERPROFILE: maisonEssai, PATH: cheminsEssai.join(path.delimiter), DERUSH_AGY: path.join(D, 'outils', 'faux-agy.mjs'), AGY_FAUX: 'oeil', AGY_FAUX_MODELES: 'perso2026', AGY_FAUX_TRACE: path.join(tmp, 'trace-agy')});
 const IA = await imp('ia.mjs');
 const ec = await IA.etatGeminiRecent(0);
 const e0 = G.etatGeminiCle();

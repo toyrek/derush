@@ -19,6 +19,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 if (/^-/.test(process.argv[2] ?? '')) { console.log(`Usage : node ${path.relative(process.cwd(), process.argv[1])} [dossier temporaire]`); process.exit(0); }
@@ -295,7 +298,7 @@ try {
 
   titre('Le téléphone vu de l’ordinateur, retirer un téléphone');
   e = tel.etat();
-  essai('la fenêtre sait qu’il regarde en ce moment ; la barre du haut aussi', e.appareils[0].en_ligne === true && e.en_ligne === 1 && JSON.stringify(tel.resume()) === '{"actif":true,"en_ligne":1}', [e.appareils, tel.resume()]);
+  essai('la fenêtre sait qu’il regarde en ce moment ; la barre du haut aussi', e.appareils[0].en_ligne === true && e.en_ligne === 1 && JSON.stringify(tel.resume()) === '{"actif":true,"en_ligne":1,"recents":1}', [e.appareils, tel.resume()]);
   decalage += 20e3;
   essai('… et qu’il ne regarde plus, quinze secondes après sa dernière demande', tel.etat().appareils[0].en_ligne === false && tel.resume().en_ligne === 0);
   const jeton2 = await relier(tel, ANDROID);
@@ -345,6 +348,65 @@ try {
   portes.push(anciens);
   e = await anciens.demarrer();
   essai('un téléphone pas revu depuis deux mois est retiré de la liste au lancement ; les autres restent, et rien ne s’ouvre', e.appareils.map((a) => a.nom).join() === 'Récent,Tout neuf' && !e.ecoute && JSON.parse(fs.readFileSync(path.join(T, 'anciens.json'), 'utf8')).appareils.length === 2, e.appareils);
+
+  // ————————————————————————————————————————————————————————————————————————————————
+  titre('Le pare-feu de Windows : dire pourquoi un téléphone ne passe pas');
+  // ce que lirePareFeu (lib/plateforme.mjs) rend : les réseaux actifs, les genres de réseau sans filtre, les règles
+  const lecture = (reseaux, regles = [], libres = {}) => ({programme: 'C:\\Program Files\\nodejs\\node.exe', reseaux, regles, libres: {Domain: false, Private: false, Public: false, ...libres}});
+  const regle = (action, profils) => ({nom: 'Node.js JavaScript Runtime', action, profils});
+  const prive = [{carte: 'Ethernet', categorie: 'Private'}];
+  const deux = [{carte: 'Wi-Fi', categorie: 'Public'}, {carte: 'Ethernet', categorie: 'Private'}];
+  const verdict = (...a) => T_.verdictPareFeu(...a);
+  let v = verdict(lecture(prive, [regle('Allow', 'Public'), regle('Allow', 'Public')]), 'Ethernet');
+  essai('autorisé sur les réseaux publics seulement, alors que celui-ci est privé : « ferme », et où il passerait', v?.etat === 'ferme' && v.reseau === 'prive' && v.ailleurs.join() === 'public' && v.nom === 'Node.js JavaScript Runtime' && /node\.exe$/.test(v.programme), v);
+  essai('… une fois la case « Privé » cochée, ou avec une règle pour tous les réseaux : « ouvert »', verdict(lecture(prive, [regle('Allow', 'Private, Public')]), 'Ethernet')?.etat === 'ouvert' && verdict(lecture(prive, [regle('Allow', 'Any')]), 'Ethernet')?.etat === 'ouvert');
+  v = verdict(lecture(prive, [regle('Allow', 'Private'), regle('Block', 'Private')]), 'Ethernet');
+  essai('une règle qui interdit l’emporte sur celle qui autorise : « bloque »', v?.etat === 'bloque' && v.reseau === 'prive', v);
+  v = verdict(lecture(prive), 'Ethernet');
+  essai('aucune règle : « ferme », sans nom de ligne à cocher', v?.etat === 'ferme' && v.nom === null && v.ailleurs.length === 0, v);
+  essai('un pare-feu qui ne filtre pas ce genre de réseau : « ouvert », même sans règle', verdict(lecture(prive, [], {Private: true}), 'Ethernet')?.etat === 'ouvert');
+  essai('deux réseaux : c’est celui de l’adresse donnée au téléphone qui compte', verdict(lecture(deux, [regle('Allow', 'Private')]), 'Ethernet')?.etat === 'ouvert' && verdict(lecture(deux, [regle('Allow', 'Private')]), 'Wi-Fi')?.ailleurs.join() === 'prive');
+  essai('… une carte inconnue parmi plusieurs, une lecture ratée : rien à dire', verdict(lecture(deux), 'Autre') === null && verdict(null, 'Ethernet') === null && verdict({reseaux: 'x'}, 'Ethernet') === null);
+  essai('… un seul réseau actif : c’est lui ; un réseau d’entreprise est dit « domaine »', verdict(lecture(prive), 'Autre')?.reseau === 'prive' && verdict(lecture([{carte: 'Ethernet', categorie: 'DomainAuthenticated'}], [regle('Allow', 'Domain')]), 'Ethernet')?.reseau === 'domaine');
+
+  // la porte relit le pare-feu en arrière-plan : la fenêtre de l'ordinateur n'attend jamais après lui
+  const unInstant = () => new Promise((ok) => setTimeout(ok, 40));
+  let lectures = 0;
+  let luParWindows = lecture([{carte: 'en0', categorie: 'Private'}], [regle('Allow', 'Public')]);
+  const gardee = nouvelle('pare-feu', {pareFeu: async () => { lectures++; return luParWindows; }});
+  portes.push(gardee);
+  e = await gardee.demarrer();
+  essai('porte éteinte : le pare-feu n’est pas lu', lectures === 0 && e.pare_feu === null, [lectures, e.pare_feu]);
+  await gardee.allumer();
+  await unInstant();
+  e = gardee.etat();
+  essai('porte allumée : il est lu tout de suite, et la fenêtre reçoit le verdict', lectures === 1 && e.pare_feu?.etat === 'ferme' && e.pare_feu.reseau === 'prive' && e.pare_feu.ailleurs.join() === 'public', [lectures, e.pare_feu]);
+  luParWindows = lecture([{carte: 'en0', categorie: 'Private'}], [regle('Allow', 'Private, Public')]);
+  gardee.etat();
+  await unInstant();
+  essai('tant qu’il refuse : relu toutes les dix secondes, pas à chaque regard de la fenêtre', lectures === 1 && gardee.etat().pare_feu?.etat === 'ferme', lectures);
+  decalage += 11e3;
+  gardee.etat();
+  await unInstant();
+  essai('… la case cochée dans Windows : l’avertissement s’en va tout seul', lectures === 2 && gardee.etat().pare_feu?.etat === 'ouvert', [lectures, gardee.etat().pare_feu]);
+  decalage += 60e3;
+  gardee.etat();
+  await unInstant();
+  const apresUneMinute = lectures;
+  decalage += 61e3;
+  gardee.etat();
+  await unInstant();
+  essai('une fois ouvert : relu toutes les deux minutes seulement', apresUneMinute === 2 && lectures === 3, [apresUneMinute, lectures]);
+  const sansLecture = nouvelle('pare-feu-illisible', {pareFeu: async () => { throw new Error('PowerShell absent'); }});
+  portes.push(sansLecture);
+  await sansLecture.allumer();
+  await unInstant();
+  essai('une lecture qui échoue : rien à dire, et la porte marche quand même', sansLecture.etat().pare_feu === null && sansLecture.etat().ecoute === true);
+  const locale = nouvelle('sans-pare-feu');
+  portes.push(locale);
+  await locale.allumer();
+  await unInstant();
+  essai('une porte réservée à cet ordinateur ne lit jamais le pare-feu (les essais ne touchent pas au vrai)', locale.etat().pare_feu === null);
 
   titre('Trop d’essais');
   const assaut = nouvelle('assaut');
@@ -457,6 +519,7 @@ try {
   r = await api('POST', '/api/telephone/allumer', {});
   const portTel = r.j?.port;
   essai('POST /api/telephone/allumer : la porte écoute (ici sur cet ordinateur seul, un port libre)', r.code === 200 && r.j.ecoute === true && portTel > 0 && fs.existsSync(path.join(SUPPORT, 'telephone.json')), r.j);
+  essai('… réservée à cet ordinateur, elle n’a rien à dire du pare-feu', r.j.pare_feu === null, r.j.pare_feu);
   r = await api('POST', '/api/telephone/jumelage', {});
   const lien = r.j?.jumelage?.lien ?? '';
   essai('… /jumelage : un code à scanner (s’il y a un réseau), jamais un jeton', r.code === 200 && (r.j.adresse === null ? r.j.jumelage === null : /#j=[\w-]{22}$/.test(lien)) && !/jeton|empreinte/.test(JSON.stringify(r.j)), r.j);
@@ -482,6 +545,12 @@ try {
   r = await api('POST', '/api/telephone/eteindre', {});
   essai('POST /api/telephone/eteindre : plus rien n’écoute', r.j.ecoute === false && r.j.actif === false && (await demande({port: portTel}, '/api/ping')).code === 0, r.j);
   essai('une action inconnue : 404', (await api('POST', '/api/telephone/autre', {})).code === 404);
+  // le réglage du pare-feu : Dérush ouvre seulement la page de Windows, où la personne coche elle-même le programme
+  if (process.platform === 'win32') console.log('  – (POST /api/telephone/pare-feu : pas essayé sous Windows, la page du pare-feu s’ouvrirait pour de bon sur ce bureau)');
+  else {
+    r = await api('POST', '/api/telephone/pare-feu', {});
+    essai('POST /api/telephone/pare-feu : ailleurs que sous Windows, Dérush dit que ce réglage n’existe pas (409)', r.code === 409 && /Windows/.test(r.j?.erreur ?? ''), r);
+  }
 
   // ————————————————————————————————————————————————————————————————————————————————
   titre('Les pages');

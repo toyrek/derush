@@ -19,6 +19,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 if (/^-/.test(process.argv[2] ?? '')) { console.log(`Usage : node ${path.relative(process.cwd(), process.argv[1])} [dossier temporaire]`); process.exit(0); }
@@ -57,7 +60,7 @@ const Su = await lib('suivi.mjs');
 const K = await lib('carnet.mjs');
 const B = await lib('bibliotheque.mjs');
 const {Projet} = await lib('projet.mjs');
-const {WINDOWS} = await lib('plateforme.mjs');
+const {WINDOWS, envPowerShell} = await lib('plateforme.mjs');
 const {FileDAttente, FFMPEG} = await lib('outils.mjs');
 const {demarrerServeur, cleFenetre, forceDemandee, suivreFenetres} = await lib('serveur.mjs');
 const SOURCE = fs.readFileSync(path.join(D, 'lib', 'serveur.mjs'), 'utf8');
@@ -87,7 +90,7 @@ function dansLaCorbeille() {
       '}',
     ].join('\n');
     const r = spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',commandes],{
-      env:{...process.env,DERUSH_ESSAI_ORIGINE:T+path.sep},encoding:'utf8',windowsHide:true,timeout:15000});
+      env:envPowerShell({...process.env,DERUSH_ESSAI_ORIGINE:T+path.sep}),encoding:'utf8',windowsHide:true,timeout:15000});
     return (r.stdout ?? '').trim().split(/\r?\n/).filter(Boolean);
   }
   const r = [];
@@ -193,6 +196,9 @@ try {
   r = await api('POST', '/api/projets', {titre: 'Projet solide', espace: 'moi'});
   const P1 = ctx.P;
   essai('un projet d’essai est ouvert', r.code === 200 && !!P1, r);
+  // la note des vidéos (bouton « Faire noter ma vidéo », faire_le_point) : un projet neuf n'a aucune vidéo notée
+  r = await api('GET', '/api/publication/notes');
+  essai('les notes des vidéos se lisent : aucune pour un projet neuf', r.code === 200 && r.j?.notes && typeof r.j.notes === 'object' && !Object.keys(r.j.notes).length, r);
   // 1. un dossier où l'on ne peut plus écrire (carte verrouillée, disque en lecture seule) : l'enregistrement échoue
   fs.chmodSync(P1.racine, 0o555);
   r = await api('PUT', '/api/projet', {titre: 'Projet solide, renommé'});
@@ -202,6 +208,21 @@ try {
   essai('… et Dérush est toujours là', await vivant() && tombes.length === 0, tombes.map((e) => String(e?.message ?? e)));
   r = await api('PUT', '/api/projet', {titre: 'Projet solide'});
   essai('… l’enregistrement suivant passe', r.code === 200, r);
+  // 1 bis. un passage protégé refuse un enregistrement : une phrase pour la personne (423), pas une panne (500)
+  P1.d.medias.push({id: 'M1', type: 'video', nom: 'Rush', chemin: path.join(T, 'rush-protege.mp4'), duree: 4});
+  const deuxPlans = [{id: 'P1', type: 'plan', media: 'M1', entree: 0, sortie: 2}, {id: 'P2', type: 'plan', media: 'M1', entree: 2, sortie: 4}];
+  const titreA = (debut) => [{id: 'I1', modele: 'titre', debut, fin: debut + 2, reglages: {texte: 'Fin'}, ancre: {id: 'P2', d: 0}}];
+  const rogne = {montage: [{...deuxPlans[0], sortie: 1}, deuxPlans[1]], indications: titreA(1)};
+  await api('PUT', '/api/projet', {montage: deuxPlans, indications: titreA(2), compteurs: {P: 2, I: 1}});
+  const garde = (await api('POST', '/api/atelier-editorial/regler_protection', {piste: 'indications', debut: 2, fin: 4})).j?.donnees?.[0];
+  const avantRefus = journal.length;
+  r = await api('PUT', '/api/projet', rogne);
+  essai('un enregistrement qui déplace un titre protégé : refusé par une phrase claire (423) avec la protection en cause, rien au journal des pannes', r.code === 423 && /^Passage protégé \(Titres et effets, de 2 à 4 s\)/.test(r.j?.erreur ?? '') && !!garde && r.j?.protection?.id === garde.id && journal.length === avantRefus && P1.d.montage[0]?.sortie === 2, [r, journal.slice(avantRefus)]);
+  r = await api('POST', '/api/atelier-editorial/regler_protection', {retirer: garde?.id});
+  const libre = await api('PUT', '/api/projet', rogne);
+  essai('… la protection se retire toujours, et le même enregistrement passe ensuite', r.code === 200 && r.j?.donnees?.length === 0 && libre.code === 200 && P1.d.indications[0]?.debut === 1, [r, libre]);
+  P1.d.medias.length = 0;
+  await api('PUT', '/api/projet', {montage: [], indications: []});
   // 2. une requête coupée avant la fin de son corps (fenêtre fermée ou rechargée)
   await brute({chemin: '/api/reglages/interface', entetes: {'content-type': 'application/json', 'content-length': 200000}, debut: '{"tuto_vu": true, "bourrage": "'});
   await dormir(150);
@@ -368,6 +389,13 @@ try {
   }
   r = await api('GET', '/api/connexions');
   const px = r.j?.pixels ?? {};
+  const animations = r.j?.animations, idol = r.j?.idol, blenderDirect = r.j?.blender_direct;
+  essai('les ateliers, la photo optionnelle et Blender figurent dans Connexions',
+    r.code === 200 && animations?.ateliers?.some(a => a.id === 'pixel') && idol?.ok === false && blenderDirect?.actif === false && APP.includes('cartesAnimation(d)'));
+  const accordBlender = await api('POST', '/api/connexions/blender-direct/autoriser', {});
+  const accordLu = await api('GET', '/api/connexions');
+  const retraitBlender = await api('POST', '/api/connexions/blender-direct/couper', {});
+  essai('le clic autorise puis coupe la scène Blender du dossier d’essai', accordBlender.code === 200 && accordLu.j?.blender_direct?.actif === true && retraitBlender.code === 200);
   essai('Connexions dit l’état du ralenti fluide et de l’agrandisseur (installable ou non, la taille), sans chemin de l’ordinateur',
     r.code === 200 && ['rife', 'realesrgan'].every((id) => px[id] && typeof px[id].installable === 'boolean' && px[id].ok === false && !('dossier' in px[id]) && !('programme' in px[id]) && 'action' in px[id]), px);
   essai('… et l’écran a leurs deux cartes, suivies pendant l’installation (avec celles de HyperFrames et de l’effaceur)',
@@ -630,13 +658,13 @@ try {
   }
 
   // ————————————————————————————————————————————————————————————————————————————————
-  titre('Les styles : trois collections, dont une à télécharger');
+  titre('Les styles : quatre collections, dont une à télécharger');
   {
     // jamais POST /api/styles/telecharger ici : il irait chercher les fiches sur GitHub (outils/essai-styles.mjs le joue avec une fausse source)
     const st = await api('GET', '/api/styles');
-    essai('GET /api/styles : les styles vidéo, les tableaux en mouvement, et les films en 99 styles pas encore là, avec leur taille et leur source', st.code === 200 && st.j.collections.map((c) => `${c.id}:${c.styles}`).join() === 'styles-video:99,tableaux-en-mouvement:100,lemo-opuscar:0' && st.j.collections[2].a_telecharger?.present === false && st.j.collections[2].a_telecharger.octets > 1e6 && st.j.collections[2].a_telecharger.familles.length === 15 && st.j.styles.length === 199 && st.j.styles.every((x) => x.collection && !('fichier' in x)), st.j?.collections);
+    essai('GET /api/styles : les styles vidéo, les tableaux en mouvement, et les films en 99 styles pas encore là, avec leur taille et leur source', st.code === 200 && st.j.collections.map((c) => `${c.id}:${c.styles}`).join() === 'styles-video:99,tableaux-en-mouvement:100,lemo-opuscar:0,animation-illustree:10' && st.j.collections[2].a_telecharger?.present === false && st.j.collections[2].a_telecharger.octets > 1e6 && st.j.collections[2].a_telecharger.familles.length === 15 && st.j.styles.length === 209 && st.j.styles.every((x) => x.collection && !('fichier' in x)), st.j?.collections);
     const ot = await api('POST', '/api/styles/retirer');
-    essai('POST /api/styles/retirer : sans rien de téléchargé, répond avec le même catalogue', ot.code === 200 && ot.j.styles.length === 199 && ot.j.collections[2].a_telecharger.present === false, ot.j?.collections);
+    essai('POST /api/styles/retirer : sans rien de téléchargé, répond avec le même catalogue', ot.code === 200 && ot.j.styles.length === 209 && ot.j.collections[2].a_telecharger.present === false, ot.j?.collections);
     const sansJeton = await fetch(`${base}/api/styles/telecharger`, {method: 'POST'}).then((r) => r.status);
     essai('POST /api/styles/telecharger sans la clé de la fenêtre : refusé, et rien n’est téléchargé', sansJeton >= 400 && sansJeton < 500 && !fs.existsSync(path.join(SUPPORT, 'competences', 'lemo-opuscar')), sansJeton);
   }

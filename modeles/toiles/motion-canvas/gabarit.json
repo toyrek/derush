@@ -1,0 +1,8 @@
+{
+  "ordre": 14,
+  "titre": "Scène Motion Canvas",
+  "pour": "Une scène écrite avec les générateurs de Motion Canvas, modifiable image par image.",
+  "bibliotheques": [
+    "Motion Canvas"
+  ]
+}

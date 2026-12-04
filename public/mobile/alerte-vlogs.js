@@ -1,7 +1,9 @@
 // Seules les notifications activées par la personne arrivent ici. Les vidéos se lisent dans la télécommande reliée.
+// Une seule notification à l'écran (même « tag »), mais chaque nouvelle vidéo sonne de nouveau (« renotify ») : sans cela,
+// la deuxième livraison remplaçait la première en silence.
 self.addEventListener('push',e=>{
   e.waitUntil(self.registration.showNotification('Ton vlog est prêt',{
-    body:'Ouvre le carnet pour regarder la vidéo et lire sa note.',icon:'/icone.png',tag:'derush-vlogs',timestamp:Date.now(),
+    body:'Ouvre le carnet pour regarder la vidéo et lire sa note.',icon:'/icone.png',tag:'derush-vlogs',renotify:true,timestamp:Date.now(),
   }));
 });
 self.addEventListener('notificationclick',e=>{

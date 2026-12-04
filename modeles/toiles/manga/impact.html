@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Impact</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<script type="module">
+import {graine} from './toile.js';
+import '/animations/manga/core.js';
+
+// ——— LA PARTITION : les gestes de l'impact, leurs instants (en millisecondes) et leurs tailles ———
+// Les tailles se comptent en unités : le petit côté de l'image en fait toujours 540, quel que soit son format.
+const u = Math.min(innerWidth, innerHeight) / 540;
+const x = innerWidth / 2, y = innerHeight / 2;   // le point d'impact : ici, le centre de l'image
+const T = {eclat: 30, trait: 90, fumee: 190};
+
+graine(42);        // le hasard de Sakuga VFX tire toujours la même suite : la même image à chaque rendu
+const m = window.SakugaFX;
+m.paused = true;   // l'effet n'avance pas tout seul : la page qui porte ce cadre le fait avancer, image par image
+m.later(T.eclat, () => { m.burst(x, y, {r: 140 * u}); m.lines(x, y, {len: 46 * u}); });
+m.later(T.trait, () => m.slash(x, y, {len: 326 * u}));
+m.later(T.fumee, () => { m.puff(x, y, {n: 12, size: 32 * u}); m.ring(x, y, {rx: 40 * u, ry: 12 * u}); });
+</script>
+</body>
+</html>

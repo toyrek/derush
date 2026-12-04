@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Comment lire une image</title>
+<script>
+// Pas encore prête. Et si le démarrage échoue (atelier absent), le rendu l'apprend tout de suite.
+window.__ready = false;
+addEventListener('error', (e) => { window.__bootFailed ??= e.error?.message || e.message || 'un fichier de la page n’a pas pu être chargé'; }, true);
+addEventListener('unhandledrejection', (e) => { window.__bootFailed ??= String(e.reason?.message ?? e.reason); });
+</script>
+<style>
+  /* les polices de Dérush sont servies sous /polices/ ; une autre police : copie son fichier dans ce dossier */
+  @font-face { font-family: 'Titre'; src: url('/polices/archivo-black-400.woff2') format('woff2'); font-display: block; }
+  @font-face { font-family: 'Texte'; src: url('/polices/geist-600.woff2') format('woff2'); font-display: block; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  body { background: #192a32; color: #fff4d8; font-family: 'Texte', sans-serif; }
+  /* le schéma tient au milieu de l'image ; ses tailles suivent la largeur de l'image (vw), dans tous les formats */
+  #cam-shake, #cam { width: 100%; height: 100%; }
+  main { box-sizing: border-box; height: 100%; padding: 0 7vw; display: flex; flex-direction: column; justify-content: center; }
+  header { font-family: 'Titre', sans-serif; font-size: 6.4vw; line-height: 1.05; }
+  .trajet { display: flex; align-items: center; gap: 2vw; margin-top: 7vw; }
+  .trajet span { border: 0.2vw solid #7cccb4; border-radius: 0.4em; padding: 0.6em; font-size: 3.6vw; }
+  .trajet i { flex: 1; height: 0.3vw; background: #7cccb4; }
+</style>
+</head>
+<body>
+<div id="cam-shake"><div id="cam"><main id="cam-pivot">
+  <header>Le trajet de la lumière</header>
+  <div class="trajet"><span>Sujet</span><i></i><span>Objectif</span><i></i><span>Capteur</span></div>
+</main></div></div>
+<script type="module">
+import {gsap} from '/lib/gsap/index.js';
+import {fenetre} from './toile.js';
+
+// ——— LA PARTITION : le texte est dans la page (juste au-dessus), ses temps sont ici, en secondes ———
+const DUREE = 4.5;   // le schéma complet tient encore 0,8 s
+const T = {
+  premier: 0.35,     // la première étape arrive ; pose chaque étape sur le mot de la voix qui la nomme
+  ecart: 0.74,       // l'écart entre deux étapes
+  entree: 0.38,      // la durée d'une entrée
+};
+const AVANCEE = 1.06;   // un lent travelling avant sur tout le film : entre deux étapes, l'image continue de vivre
+
+// le plateau de Video Explainer cherche GSAP sous ce nom
+window.gsap = gsap;
+await import('/animations/explication/assets/stage.js').catch(() => { throw new Error('Le plateau de Video Explainer (stage.js) n’a pas pu être chargé.'); });
+// la page remplit la fenêtre du rendu : 1920 × 1080, ou le format demandé (--largeur 1080 --hauteur 1920)
+const {L, H} = fenetre();
+// drift: false et force3D: false : avec le flottement de caméra du plateau (un calque en 3D), deux prises du même
+// instant ne donnent pas la même image, et « derush-toile verifier » le refuse. Le travelling se fait donc à plat.
+const scene = window.ExplainerStage.create('lumiere', {width: L, height: H, duration: DUREE, drift: false});
+scene.tl.fromTo('#cam-pivot', {scale: 1}, {scale: AVANCEE, duration: DUREE, ease: 'none', force3D: false}, 0);
+const etapes = Array.from(document.querySelectorAll('.trajet > *'));
+const montee = L / 120;   // chaque étape monte de cette hauteur en arrivant
+etapes.forEach((etape, i) => scene.tl.fromTo(etape, {opacity: 0, y: montee}, {opacity: 1, y: 0, duration: T.entree}, T.premier + i * T.ecart));
+scene.finalize();
+
+window.toile = {largeur: L, hauteur: H, fps: 30, duree: DUREE};
+window.renderAt = (t) => { scene.seek(t); };
+await Promise.all([document.fonts.load('64px Titre'), document.fonts.load('32px Texte')]);
+window.renderAt(0);
+window.__ready = true;
+</script>
+</body>
+</html>

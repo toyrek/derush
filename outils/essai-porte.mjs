@@ -19,6 +19,9 @@ import readline from 'node:readline';
 import {spawn, spawnSync} from 'node:child_process';
 import {register} from 'node:module';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais »)
+Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH_CODEX: 'sans-codex-pendant-l-essai', DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAISON_REELLE = os.homedir();
@@ -194,7 +197,10 @@ const lu = JSON.parse(fs.readFileSync(PI.fichierPorte(), 'utf8'));
 essai('le port annoncé pour le pont, avec la même clé, la version et de quoi relancer Dérush', lu.port === 45678 && lu.cle === cle && lu.version && lu.app && lu.node);
 
 titre('Le protocole MCP (sans fenêtre)');
-const faux = {lister_effets: () => ({texte: 'deux', donnees: [1, 2]}), lire_transcription: () => { throw new Error('pas prête'); }};
+const faux = {lister_effets: () => ({texte: 'deux', donnees: [1, 2]}), lire_transcription: () => { throw new Error('pas prête'); },
+  // 13.7 : une réponse avec un message à recopier dans le chat, et une réponse avec une image
+  suivre_montage: () => ({texte: 'Le montage est fini.', donnees: {etat: 'fini'}, message_chat: 'Dis à la personne que sa vidéo est prête.'}),
+  voir_image: () => ({texte: 'Le montage à 1 s.', donnees: {temps: 1}, image: {data: 'QUJD', type: 'image/jpeg'}})};
 const PORTE = PI.creerPorte({P: null}, {cle, serveur: faux});
 /** Une demande HTTP à la porte, sans serveur : un faux req/res. */
 async function demander(corps, {methode = 'POST', entetes = {}} = {}) {
@@ -263,6 +269,78 @@ const inc = await demander({jsonrpc: '2.0', id: 9, method: 'tools/call', params:
 essai('tools/call : un outil du serveur répond ; son erreur revient en texte (isError) ; un geste sans fenêtre ouverte le dit ; un outil inconnu : −32602',
   eff.corps.result.content[0].text === 'deux\n[1,2]' && !eff.corps.result.isError && err.corps.result.isError && err.corps.result.content[0].text === 'pas prête'
   && fen.corps.result.isError && /fenêtre de Dérush n’est pas ouverte/.test(fen.corps.result.content[0].text) && inc.corps.error?.code === -32602, {eff: eff.corps, fen: fen.corps});
+
+// 13.7 : une app récente montre à l'IA le contenu structuré à la place du texte. La phrase de Dérush et le message à
+// recopier dans le chat doivent donc s'y trouver aussi, sinon l'IA ne les lit jamais.
+const recent = (id, name, args = {}) => demander({jsonrpc: '2.0', id, method: 'tools/call', params: {name, arguments: args}}, {entetes: {'mcp-session-id': sid3}});
+const effRecent = (await recent(20, 'lister_effets')).corps.result;
+const suiviRecent = (await recent(21, 'suivre_montage')).corps.result;
+const imageRecente = (await recent(22, 'voir_image', {temps: 1})).corps.result;
+essai('une app récente (2025-06-18 et après) : le contenu structuré porte aussi la phrase de Dérush et le message pour le chat',
+  json(effRecent.structuredContent) === json({texte: 'deux', donnees: [1, 2]}) && suiviRecent.structuredContent?.texte === 'Le montage est fini.'
+  && suiviRecent.structuredContent.message_chat === 'Dis à la personne que sa vidéo est prête.' && json(suiviRecent.structuredContent.donnees) === json({etat: 'fini'}), {effRecent, suiviRecent});
+essai('… le contenu simple reste complet (phrase, données, message), et une app plus ancienne ne reçoit rien de plus',
+  effRecent.content[0].text === 'deux\n[1,2]' && suiviRecent.content.at(-1).text === 'Dis à la personne que sa vidéo est prête.' && !('structuredContent' in eff.corps.result), suiviRecent.content);
+essai('… une image ne voyage que dans le contenu simple : pas de contenu structuré à côté',
+  imageRecente.content[0].type === 'image' && imageRecente.content[0].data === 'QUJD' && /Le montage à 1 s\./.test(imageRecente.content[1].text) && !('structuredContent' in imageRecente), imageRecente);
+
+// ——— 1 bis. par où une IA commence : faire_le_point et chercher_outils (13.7) ———
+titre('Par où une IA commence (13.7) : faire_le_point, chercher_outils');
+const {Projet: ProjetDuPoint} = await lib('projet.mjs');
+const G = await lib('guide-porte.mjs');
+const sansProjet = PI.outilsServeur({P: null});
+const pt0 = await sansProjet.faire_le_point({}, {vivante: () => false});
+essai('faire_le_point sans projet : rien n’est ouvert, la fenêtre est fermée, et il dit quoi appeler',
+  pt0.donnees.projet === null && /aucun projet n’est ouvert/.test(pt0.texte) && pt0.donnees.derush.fenetre_ouverte === false && /^\d+\.\d+\.\d+/.test(pt0.donnees.derush.version)
+  && pt0.donnees.ensuite.some((x) => x.outil === 'creer_projet') && pt0.donnees.videos.length === 0 && pt0.donnees.au_travail.montage_ia === null, pt0);
+const pt0i = await sansProjet.faire_le_point({}, {vivante: () => true, interne: true});
+essai('… l’IA lancée par Dérush ne se voit proposer aucun outil réservé aux IA extérieures', pt0i.donnees.derush.fenetre_ouverte === true && pt0i.donnees.ensuite.every((x) => !O.RESERVES_EXTERIEUR.has(x.outil)), pt0i.donnees.ensuite);
+
+const dossierDuPoint = path.join(BIBLIO, 'Le point');
+const filmDuPoint = new ProjetDuPoint(dossierDuPoint);
+filmDuPoint.d.titre = 'Le point';
+filmDuPoint.sauver();
+let videosDuPoint = []; // les vidéos finies que rendrait lib/publication.mjs
+const avecProjet = PI.outilsServeur({P: filmDuPoint}, {file: null, publication: {listerVideos: () => videosDuPoint}});
+const lePoint = async (options = {}) => avecProjet.faire_le_point({}, {vivante: () => true, ...options});
+const ensuite = async (options) => (await lePoint(options)).donnees.ensuite.map((x) => x.outil).join();
+essai('un projet sans média : importer des fichiers, ou les prendre dans le Drive', await ensuite() === 'importer_medias,parcourir_drive', await ensuite());
+filmDuPoint.d.medias = [{id: 'M1', nom: 'Mire', chemin: path.join(dossierDuPoint, 'mire.mp4'), type: 'video', duree: 4}, {id: 'M2', nom: 'Photo', chemin: path.join(dossierDuPoint, 'photo.jpg'), type: 'image'}];
+let pt = await lePoint();
+essai('des médias mais pas de montage : regarder les rushes, chercher un moment, ou confier le montage',
+  await ensuite() === 'lister_medias,chercher_medias,demander_montage' && pt.donnees.projet.medias.total === 2 && pt.donnees.projet.medias.videos === 1 && pt.donnees.projet.medias.photos === 1
+  && pt.donnees.projet.medias.sans_transcription === 1 && /2 médias/.test(pt.texte), pt);
+essai('… l’IA de Dérush, elle, ne se voit pas proposer de se relancer elle-même', !(await ensuite({interne: true})).includes('demander_montage'), await ensuite({interne: true}));
+filmDuPoint.d.montage = [{type: 'plan', id: 'P1', media: 'M1', entree: 0, sortie: 2}];
+essai('un montage, pas encore de vidéo : relire le montage, puis fabriquer la vidéo', await ensuite() === 'lire_projet,creer_video' && (await lePoint()).donnees.projet.plans === 1, await ensuite());
+videosDuPoint = [{nom: 'le-point-v2.mp4', revision: 'r2', titre: 'Le point', duree: 12.34, analyse: null}, {nom: 'le-point-v1.mp4', revision: 'r1', titre: 'Le point', duree: 10, analyse: {score: 71}}];
+pt = await lePoint();
+const aNoter = pt.donnees.ensuite.find((x) => x.outil === 'analyser_pour_reseaux');
+essai('une vidéo finie sans note : la faire noter, avec ses arguments tout prêts',
+  json(aNoter?.arguments) === json({video: 'le-point-v2.mp4', revision: 'r2'}) && pt.donnees.videos[0].note_sur_100 === null && pt.donnees.videos[0].duree_s === 12.3 && pt.donnees.videos[1].note_sur_100 === 71 && /pas encore notée/.test(pt.texte), pt);
+videosDuPoint[0].analyse = {score: 83};
+pt = await lePoint();
+essai('… une fois notée : relire sa note et ses corrections', json(pt.donnees.ensuite.find((x) => x.outil === 'lire_analyse_reseaux')?.arguments) === json({video: 'le-point-v2.mp4', revision: 'r2'}) && /notée 83\/100/.test(pt.texte)
+  && !pt.donnees.ensuite.some((x) => x.outil === 'analyser_pour_reseaux'), pt);
+essai('… fenêtre fermée : il prévient que les gestes de montage attendront', /fenêtre de Dérush n’est pas ouverte/.test((await lePoint({vivante: () => false})).texte));
+
+const trouve = (recherche, plus = {}, interne = false) => G.chercherOutils({recherche, ...plus}, interne);
+const nomsTrouves = (r) => trouve(r).map((x) => x.nom);
+essai('chercher_outils : une phrase entière trouve les bons outils (« noter la vidéo finie »)', ['analyser_pour_reseaux', 'lire_analyse_reseaux'].every((n) => nomsTrouves('noter la vidéo finie').slice(0, 4).includes(n)), nomsTrouves('noter la vidéo finie').slice(0, 6));
+essai('… le mot trouvé dans le nom passe devant (« couper », « sous-titres »), sans se soucier des majuscules ni des accents',
+  nomsTrouves('couper').slice(0, 2).join() === 'couper,couper_sur_le_temps' && nomsTrouves('sous-titres')[0] === 'editer_sous_titres' && nomsTrouves('SOUS TITRES')[0] === 'editer_sous_titres'
+  && nomsTrouves('Miniature').every((n) => n.includes('miniature')) && nomsTrouves('Miniature').length >= 5, [nomsTrouves('couper').slice(0, 3), nomsTrouves('Miniature')]);
+essai('… quinze résultats au plus ; sans recherche, tout le catalogue ; la recherche ne se trouve pas elle-même',
+  nomsTrouves('vidéo').length === 15 && trouve('').length === O.DEFINITIONS.length && !nomsTrouves('catalogue recherche').includes('chercher_outils'), [nomsTrouves('vidéo').length, trouve('').length]);
+essai('… « details » joint la description et les arguments ; l’IA de Dérush ne voit pas les outils réservés aux IA extérieures',
+  typeof trouve('couper', {details: true})[0].description === 'string' && trouve('couper', {details: true})[0].arguments?.type === 'object' && !('description' in trouve('couper')[0])
+  && !trouve('projet', {}, true).some((x) => O.RESERVES_EXTERIEUR.has(x.nom)) && trouve('projet').some((x) => x.nom === 'creer_projet'));
+const rien = sansProjet.chercher_outils({recherche: 'xyzzy'});
+const plein = sansProjet.chercher_outils({recherche: 'couper'});
+essai('… la phrase qui accompagne : combien d’outils, ou comment chercher autrement quand il n’y en a aucun',
+  rien.donnees.outils.length === 0 && /Aucun outil ne parle de « xyzzy »/.test(rien.texte) && /lire_guide_derush/.test(rien.texte) && /^15 outils pour « couper »/.test(plein.texte) && /Précise ta recherche/.test(plein.texte), [rien.texte, plein.texte]);
+essai('les consignes données à chaque IA commencent par faire_le_point, et l’outil est lu sans rien changer', /Commence par faire_le_point/.test(O.CONSIGNES ?? init.corps.result.instructions)
+  && O.DEFINITIONS.find((d) => d.name === 'faire_le_point')?.annotations.readOnlyHint === true && O.ouJouer('faire_le_point') === 'serveur');
 
 // ——— 2. le pont, Dérush fermé ———
 titre('Le pont des apps, Dérush fermé');
@@ -1237,6 +1315,345 @@ console.log('Encoded 1/1');
       essai('l’onglet '+onglet+' se charge sans message d’erreur',await jusqua(`document.querySelector('.feuille [data-corps] ${attendu}')`,4000),await js("document.querySelector('.feuille [data-info]')?.textContent"));
     }
     await js("document.querySelector('.feuille [data-fermer]').click()");
+    titre('Un passage protégé « Titres et effets » ne bloque plus le projet');
+    // un geste joué comme le ferait une IA : un refus revient en clair, au lieu de rester en l'air dans la page
+    const geste = (nom, args = {}) => js(`window.derush.porte.jouer(${json(nom)}, ${json(args)}).then((r) => ({ok: true, donnees: r?.donnees ?? null}), (e) => ({ok: false, message: String(e?.message ?? e)}))`);
+    const enregistre = (ms = 8000) => jusqua("document.querySelector('#sauvegarde').textContent === 'Enregistré'", ms);
+    const notesErreur = () => js("[...document.querySelectorAll('#notes .note.erreur')].map((n) => n.textContent)");
+    const erreursAvantProtection = erreursPage.length;
+    const journalAvantProtection = journalServeur.length;
+    const rushLong = await js("window.derush.projet().medias.find((m) => m.type === 'video' && m.duree >= 4.2)?.id ?? null");
+    const amont = (await geste('ajouter_plan', {media: rushLong, entree: 0, duree: 2})).donnees;
+    const aval = (await geste('ajouter_plan', {media: rushLong, entree: 2, duree: 2})).donnees;
+    const titreGarde = (await geste('poser_effet', {modele: 'titre', debut: aval?.debut, fin: aval?.fin, reglages: {texte: 'Gardé'}})).donnees;
+    const garde = (await geste('proteger_passage', {piste: 'indications', debut: aval?.debut, fin: aval?.fin})).donnees?.find((x) => x.piste === 'indications' && x.debut === aval?.debut);
+    // ce qui ne doit pas bouger : la fin du plan d'avant, la place du titre, la taille de l'historique
+    const repere = async () => { const p = await page(); return {sortie: p.montage.find((x) => x.id === amont?.id)?.sortie, titre: p.indic.find((x) => x.id === titreGarde?.id)?.debut, annulables: p.h.annuler}; };
+    const depart = await repere();
+    essai('un titre est accroché au dernier plan, et son passage est protégé', !!garde && depart.sortie === 2 && Math.abs(depart.titre - aval.debut) < 0.05 && (await page()).indic.find((x) => x.id === titreGarde.id)?.ancre?.id === aval.id, {amont, aval, titreGarde, garde, depart});
+    if (!garde) throw new Error('la protection d’essai n’a pas pu être posée');
+
+    // 1. le geste qui bloquait tout : rogner le plan d'avant fait suivre le titre, donc change le passage protégé
+    const rogne = await geste('rogner', {id: amont.id, sortie: 1});
+    essai('rogner le plan d’avant : refusé au geste, par une phrase qui nomme la piste, le passage et la sortie', !rogne.ok && /^Passage protégé \(Titres et effets, de /.test(rogne.message ?? '') && /onglet Protections/.test(rogne.message ?? ''), rogne);
+    essai('… rien n’a bougé dans la fenêtre ni sur le disque, et le montage reste enregistré', await enregistre() && json(await repere()) === json(depart) && disque().indications.find((x) => x.id === titreGarde.id)?.debut === depart.titre, [await repere(), depart]);
+
+    // 1 bis. le même contrôle dès la simulation d'un lot (avant, la proposition était validée puis refusée à la pose)
+    const lotRefuse = await geste('simuler_gestes', {gestes: [{outil: 'supprimer', arguments: {ids: [titreGarde.id]}}]});
+    const lotLibre = await geste('simuler_gestes', {gestes: [{outil: 'poser_marqueur', arguments: {temps: 0, nom: 'Hors du passage'}}]});
+    essai('simuler un lot qui change le passage protégé : refusé dès la simulation, par la même phrase ; un lot qui n’y touche pas est proposé',
+      !lotRefuse.ok && /^Passage protégé \(Titres et effets/.test(lotRefuse.message ?? '') && lotLibre.ok && !!lotLibre.donnees?.proposition && json(await repere()) === json(depart), [lotRefuse, lotLibre]);
+
+    // 2. le même geste à la souris (la poignée droite du plan), qui ne passait par aucun contrôle
+    const tire = await js(`(() => {
+      document.querySelector('#notes').replaceChildren();
+      const poignee = document.querySelector('.clip[data-id="' + ${json(amont.id)} + '"] .poignee.d');
+      if (!poignee) return {erreur: 'poignée introuvable'};
+      const r = poignee.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const souris = (type, dx, cible) => cible.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, clientX: x + dx, clientY: y}));
+      souris('pointerdown', 0, poignee);
+      souris('pointermove', -150, window);
+      souris('pointermove', -300, window);
+      const pendant = window.derush.projet().montage.find((p) => p.id === ${json(amont.id)}).sortie;
+      souris('pointerup', -300, window);
+      return {pendant};
+    })()`);
+    essai('tirer la poignée du plan d’avant à la souris : le plan reprend sa place, la personne lit pourquoi, l’historique ne grossit pas',
+      tire.pendant < 2 && json(await repere()) === json(depart) && (await notesErreur()).some((n) => /^Passage protégé \(Titres et effets/.test(n)) && await enregistre(), [tire, await repere(), await notesErreur()]);
+
+    // 3. le même refus venu d'une touche (Suppr sur le titre) : dit à la personne, sans erreur laissée en l'air
+    const touche = await js(`(() => {
+      document.querySelector('#notes').replaceChildren();
+      window.derush.selectionner(${json(titreGarde.id)});
+      document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Delete', bubbles: true, cancelable: true}));
+      return {reste: window.derush.projet().indications.some((x) => x.id === ${json(titreGarde.id)}), notes: [...document.querySelectorAll('#notes .note.erreur')].map((n) => n.textContent)};
+    })()`);
+    await dormir(200);
+    essai('supprimer le titre protégé au clavier : refusé par la même phrase, et ce refus n’est pas compté comme une panne de la page',
+      touche.reste && touche.notes.some((n) => /^Passage protégé \(Titres et effets/.test(n)) && erreursPage.length === erreursAvantProtection, [touche, erreursPage.slice(erreursAvantProtection)]);
+
+    // 4. un projet déjà bloqué (comme l'ancienne version le laissait) : la fenêtre porte un montage que le serveur refuse
+    const bloquer = () => js(`(async () => {
+      const p = window.derush.projet(), titre = p.indications.find((x) => x.id === ${json(titreGarde.id)});
+      document.querySelector('#notes').replaceChildren();
+      window.derush.ui().annuler.push(JSON.stringify({montage: p.montage, superpositions: p.superpositions, indications: p.indications, marqueurs: p.marqueurs ?? [], compteurs: p.compteurs, style: p.style ?? {}}));
+      p.montage.find((x) => x.id === ${json(amont.id)}).sortie = 1;
+      titre.debut -= 1;
+      titre.fin -= 1;
+      const sortie = await window.derush.avantDeQuitter();
+      const s = document.querySelector('#sauvegarde');
+      return {sortie, texte: s.textContent, detail: s.title, notes: [...document.querySelectorAll('#notes .note.erreur')].map((n) => n.textContent)};
+    })()`);
+    const bloque = await bloquer();
+    essai('le serveur refuse ce montage : la raison reste affichée avec la marche à suivre (plus d’erreur muette)',
+      bloque.texte === 'Non enregistré : passage protégé' && /^Passage protégé \(Titres et effets/.test(bloque.detail) && bloque.notes.some((n) => /^Non enregistré\. Passage protégé/.test(n))
+      && bloque.sortie.enregistre === false && /Passage protégé/.test(bloque.sortie.raison ?? ''), bloque);
+    // quitter le projet dans cet état : la personne est prévenue, et garde son montage si elle répond non
+    await js("(() => { window.__question = null; window.__confirmer = window.confirm; window.confirm = (m) => { window.__question = m; return false; }; document.querySelector('#b-biblio').click(); return true; })()");
+    await jusqua('window.__question !== null', 6000);
+    const question = await js('window.__question');
+    await js('(() => { window.confirm = window.__confirmer; return true; })()');
+    essai('revenir à la bibliothèque sans pouvoir enregistrer : la question est posée avec la raison, et « non » garde le projet et ses retouches',
+      /pas enregistrées/.test(question ?? '') && /Passage protégé/.test(question ?? '') && await js(`window.derush.ui().ecran === 'montage' && window.derush.projet()?.montage.find((x) => x.id === ${json(amont.id)})?.sortie === 1`), question);
+    const boutonLiberer = `document.querySelector('.feuille [data-corps] [data-action="${garde.id}"]')`;
+    await js("document.querySelector('#b-atelier-montage').click()");
+    const surProtections = await jusqua(boutonLiberer, 8000) && await jusqua("document.querySelector('.feuille [data-info]')?.textContent", 3000);
+    const avisAtelier = await js("document.querySelector('.feuille [data-info]')?.textContent ?? ''");
+    const ligneProtection = await js(`${boutonLiberer}?.parentElement.textContent ?? ''`);
+    essai('l’atelier s’ouvre quand même, sur les protections : il dit pourquoi et nomme le passage en clair', surProtections && /pas enregistré/.test(avisAtelier) && /^Titres et effets · Tout le passage · de /.test(ligneProtection), {avisAtelier, ligneProtection});
+    await js("document.querySelector('.feuille [data-fermer]')?.click()");
+    const retour = await geste('historique', {action: 'annuler'});
+    essai('revenir en arrière reste permis : le montage reprend la forme que le serveur accepte, et s’enregistre',
+      retour.ok && await enregistre() && json(await repere()) === json(depart) && disque().montage.find((x) => x.id === amont.id)?.sortie === 2, [retour, await repere()]);
+
+    // 5. bloqué de nouveau : cette fois la personne libère le passage depuis l'atelier
+    await bloquer();
+    await js("document.querySelector('#b-atelier-montage').click()");
+    await jusqua(boutonLiberer, 8000);
+    await js(`${boutonLiberer}?.click()`);
+    const libere = await jusqua(`!window.derush.projet().protections.some((x) => x.id === ${json(garde.id)}) && document.querySelector('#sauvegarde').textContent === 'Enregistré'`, 8000);
+    const surDisque = disque();
+    essai('« Libérer » retire la protection sans enregistrement préalable, puis le montage qui attendait s’enregistre',
+      libere && !(surDisque.protections ?? []).some((x) => x.id === garde.id) && surDisque.montage.find((x) => x.id === amont.id)?.sortie === 1
+      && Math.abs(surDisque.indications.find((x) => x.id === titreGarde.id)?.debut - (depart.titre - 1)) < 1e-6, {libere, protections: surDisque.protections, etat: await js("document.querySelector('#sauvegarde').textContent")});
+    await js("document.querySelector('.feuille [data-fermer]')?.click()");
+    await geste('supprimer', {ids: [titreGarde.id, amont.id, aval.id]});
+    essai('… le tout sans erreur dans la page, ni panne notée par le serveur', await enregistre() && erreursPage.length === erreursAvantProtection && !journalServeur.slice(journalAvantProtection).some((l) => /protégé/i.test(l)),
+      [...erreursPage.slice(erreursAvantProtection), ...journalServeur.slice(journalAvantProtection)].slice(0, 5));
+    titre('Le multicaméra : l’image reste calée sur le son maître');
+    {
+      const {sequence} = await lib('commun.mjs');
+      const cameras = await js("window.derush.projet().medias.filter((m) => m.type === 'video').sort((a, b) => b.duree - a.duree).slice(0, 2).map(({id, duree}) => ({id, duree}))");
+      const avant = await page(), debutPrise = sequence(avant).duree, fps = avant.sortie.fps;
+      const dureePrise = Math.floor((Math.min(...cameras.map((c) => c.duree)) - 0.1) * 50) / 50;
+      // des coupes comme la fenêtre les posait pendant la lecture : tous les 0,02 s, donc hors de la grille d'images
+      const coupes = [0, 0.34, 0.62, 1.1, 1.38, 1.9, 2.22, 2.7, 3.14, 3.5].filter((t) => t < dureePrise - 0.1).map((temps, i) => ({temps, media: cameras[i % 2].id}));
+      const demande = {maitre: cameras[0].id, duree: dureePrise, angles: cameras.map((c) => ({media: c.id, decalage: 0, derive_ms_min: 0})), coupes};
+      const prepare = await geste('preparer_multicam', demande);
+      const pose = prepare.ok ? await geste('appliquer_gestes', prepare.donnees) : prepare;
+      const apres = await page(), film = sequence(apres);
+      const plans = film.segs.filter((s) => !avant.montage.some((x) => x.id === s.it.id));
+      const son = apres.dessus.find((s) => s.son_seul && !avant.dessus.some((x) => x.id === s.id));
+      // l'écart, en images, entre l'instant du son maître où un plan commence et l'instant de son rush qu'il montre
+      const ecarts = plans.map((s) => Math.round((s.debut - debutPrise - s.it.entree) * fps * 100) / 100);
+      essai('des angles coupés hors de la grille d’images : chaque plan montre l’instant du son maître où il commence, sans dérive',
+        pose.ok && cameras.length === 2 && plans.length === coupes.length && ecarts.every((e) => Math.abs(e) <= 0.5), {ecarts, pose});
+      essai('… et le son maître, continu, finit avec le dernier plan',
+        !!son && Math.abs(son.debut - debutPrise) < 1e-6 && Math.abs((son.sortie - son.entree) - (film.duree - debutPrise)) <= 0.5 / fps, {son, fin: film.duree - debutPrise});
+      const defait = await geste('historique', {action: 'annuler'});
+      essai('… posés en un seul geste : un seul retour en arrière les retire', defait.ok && (await page()).montage.length === avant.montage.length && await enregistre(), defait);
+    }
+    titre('Un chapitre ne se colle pas dans sa propre vidéo');
+    {
+      const film = await js('window.derush.projet().sequence');
+      const planDuFilm = (await geste('ajouter_plan', {media: rushLong, entree: 0, duree: 1})).donnees;
+      // une variante du film (elle s'ouvre), posée ensuite dans le film comme chapitre
+      const chapitre = (await geste('creer_variante', {nom: 'Chapitre d’essai'})).donnees?.sequence;
+      await geste('ouvrir_sequence', {sequence: film});
+      // une étape avant le chapitre : elle doit rester annulable après lui (insérer un chapitre vidait l'historique)
+      const jalon = (await geste('poser_marqueur', {temps: 0, nom: 'Avant le chapitre'})).donnees;
+      const pasAvant = (await page()).h.annuler;
+      const bloc = (await geste('imbriquer_sequence', {sequence: chapitre})).donnees?.resultat?.id;
+      const pasApres = (await page()).h.annuler;
+      const defait = await geste('historique', {action: 'annuler'});
+      const sansBloc = await page();
+      essai('insérer un chapitre garde l’historique : un retour en arrière retire le chapitre, l’étape d’avant reste annulable',
+        !!bloc && pasAvant >= 1 && pasApres === pasAvant + 1 && defait.ok && !sansBloc.montage.some((x) => x.id === bloc) && sansBloc.h.annuler === pasAvant
+        && await enregistre() && !disque().montage.some((x) => x.id === bloc), {pasAvant, pasApres, defait});
+      const refait = await geste('historique', {action: 'retablir'});
+      essai('… et le rétablir le repose, lié à sa vidéo', refait.ok && (await page()).montage.find((x) => x.id === bloc)?.sequence_liee === chapitre && await enregistre(), refait);
+      const clavier =(lettre) => `document.body.dispatchEvent(new KeyboardEvent('keydown', {key: '${lettre}', ctrlKey: true, bubbles: true, cancelable: true}))`;
+      const notesDites = "[...document.querySelectorAll('#notes .note.erreur')].map((n) => n.textContent)";
+      // Ctrl+C sur le bloc du chapitre, dans le film ; Ctrl+V dans la vidéo que ce chapitre montre
+      await js(`(() => { window.derush.selectionner(${json(bloc)}); ${clavier('c')}; return true; })()`);
+      await geste('ouvrir_sequence', {sequence: chapitre});
+      const colle = await js(`(() => {
+        document.querySelector('#notes').replaceChildren();
+        const avant = window.derush.projet().montage.length;
+        ${clavier('v')};
+        return {ouverte: window.derush.projet().sequence, avant, apres: window.derush.projet().montage.length, notes: ${notesDites}};
+      })()`);
+      essai('coller un chapitre dans la vidéo qu’il montre : refusé avec la raison, rien n’est posé',
+        !!bloc && colle.ouverte === chapitre && colle.apres === colle.avant && colle.notes.some((n) => /ne peut pas être collé dans cette vidéo/.test(n) && /boucle/.test(n)), {bloc, colle});
+      // une fenêtre qui l'enverrait quand même (une ancienne version) : le serveur retire le lien, la fenêtre le suit et le dit
+      const force = await js(`(async () => {
+        const p = window.derush.projet();
+        document.querySelector('#notes').replaceChildren();
+        p.compteurs.B = (p.compteurs.B ?? 0) + 1;
+        p.montage.push({id: 'B' + p.compteurs.B, type: 'bloc', genre: 'autre', duree: 1, titre: 'Boucle', consigne: '', references: '', sequence_liee: p.sequence});
+        const sortie = await window.derush.avantDeQuitter();
+        return {enregistre: sortie.enregistre, id: p.montage.at(-1).id, lien: p.montage.at(-1).sequence_liee ?? null, notes: ${notesDites}};
+      })()`);
+      const gardee = disque().montage.find((x) => x.id === force.id);
+      essai('… et un bloc en boucle envoyé quand même est enregistré comme une case ordinaire, la personne est prévenue',
+        force.enregistre === true && force.lien === null && !!gardee && !gardee.sequence_liee && force.notes.some((n) => /ne peut pas se contenir elle-même/.test(n)), {force, gardee});
+      await geste('supprimer', {ids: [force.id]});
+      await geste('ouvrir_sequence', {sequence: film});
+      const range = await geste('supprimer', {ids: [bloc, planDuFilm?.id, jalon?.id]});
+      essai('… le film retrouve sa forme, et tout est enregistré', range.ok && await js('window.derush.projet().sequence') === film && await enregistre(), range);
+    }
+    titre('Les panneaux de l’atelier : chutiers, crédits, images clés, sous-titres, séquences, storyboard');
+    {
+      const dansLeCorps = (selecteur) => `document.querySelector('.feuille [data-corps] ${selecteur}')`;
+      const ouvrirOutil = async (onglet, attendu) => {
+        if (!await js("!!document.querySelector('.feuille [data-onglets]')")) await js("document.querySelector('#b-atelier-montage').click()");
+        await jusqua("document.querySelector('.feuille [data-onglets]')");
+        await js(`(() => {
+          const bouton = document.querySelector('.feuille [data-onglets] [data-action="' + ${json(onglet)} + '"]');
+          const groupe = bouton.closest('[data-groupe]');
+          if (groupe.hidden) document.querySelector('.feuille [data-famille="' + groupe.dataset.groupe + '"]').click();
+          bouton.click();
+          return true;
+        })()`);
+        return jusqua(dansLeCorps(attendu), 4000);
+      };
+      const saisir = (selecteur, valeur) => js(`(() => { const champ = ${dansLeCorps(selecteur)}; champ.value = ${json(valeur)}; champ.dispatchEvent(new Event('change', {bubbles: true})); return champ.value; })()`);
+      const cliquer = (action) => js(`(() => { const b = ${dansLeCorps(`[data-action="${action}"]`)}; b?.click(); return !!b; })()`);
+      const lu = (selecteur, propriete = 'value') => js(`${dansLeCorps(selecteur)}?.${propriete} ?? null`);
+      const avis = () => js("document.querySelector('.feuille [data-info]')?.textContent ?? ''");
+      const erreursAvant = erreursPage.length, auDepart = await page();
+      const rushesAvant = await js('window.derush.projet().medias.length');
+      const planCle = (await geste('ajouter_plan', {media: rushLong, entree: 0, duree: 2})).donnees;
+
+      // Chutiers : une règle enregistrée se retire (avant, elle restait pour toujours)
+      const titresDeChutier = "[...document.querySelectorAll('.feuille [data-corps] h4')].map((h) => h.firstChild.textContent.trim())";
+      await ouvrirOutil('Chutiers', '[data-nom]');
+      await saisir('[data-nom]', 'Essai de chutier');
+      await cliquer('garder');
+      const chutierGarde = await jusqua(`${titresDeChutier}.includes('Essai de chutier')`, 4000);
+      await js(`(() => { const h = [...document.querySelectorAll('.feuille [data-corps] h4')].find((x) => x.firstChild.textContent.trim() === 'Essai de chutier'); h?.querySelector('[data-action]').click(); return !!h; })()`);
+      const chutierRetire = await jusqua(`${dansLeCorps('[data-nom]')} && !${titresDeChutier}.includes('Essai de chutier')`, 4000);
+      essai('un chutier enregistré se retire d’un clic : sa règle part, les rushes restent',
+        chutierGarde && chutierRetire && !(await avis()) && await js('window.derush.projet().medias.length') === rushesAvant, {chutierGarde, chutierRetire, avis: await avis()});
+
+      // Crédits : les champs montrent le crédit gardé ; corriger la licence seule ne vide plus l'auteur ni la source
+      await ouvrirOutil('Crédits', '[data-auteur]');
+      await saisir('[data-media]', rushLong);
+      await dormir(300);
+      const garderCredit = async (champs) => {
+        for (const [champ, valeur] of Object.entries(champs)) await saisir(`[data-${champ}]`, valeur);
+        await js(`(() => { ${dansLeCorps('[data-auteur]')}.dataset.ancien = '1'; return true; })()`);
+        await cliquer('credit');
+        // le panneau se redessine : ses champs sont neufs, puis remplis avec ce que le serveur a gardé
+        await jusqua(`${dansLeCorps('[data-auteur]')} && !${dansLeCorps('[data-auteur]')}.dataset.ancien && ${dansLeCorps('[data-licence]')}.value === ${json(champs.licence)}`, 4000);
+        return js(`({rush: ${dansLeCorps('[data-media]')}?.value, auteur: ${dansLeCorps('[data-auteur]')}?.value, source: ${dansLeCorps('[data-source]')}?.value, licence: ${dansLeCorps('[data-licence]')}?.value})`);
+      };
+      const creditGarde = await garderCredit({auteur: 'Autrice d’essai', source: 'Tournage d’essai', licence: 'Tous droits réservés'});
+      const licenceCorrigee = await garderCredit({licence: 'CC BY 4.0'});
+      essai('le crédit gardé d’un rush revient dans les champs, le panneau reste sur ce rush, et corriger la seule licence garde l’auteur et la source',
+        creditGarde.rush === rushLong && creditGarde.auteur === 'Autrice d’essai' && creditGarde.licence === 'Tous droits réservés'
+        && licenceCorrigee.rush === rushLong && licenceCorrigee.auteur === 'Autrice d’essai' && licenceCorrigee.source === 'Tournage d’essai' && licenceCorrigee.licence === 'CC BY 4.0', {creditGarde, licenceCorrigee});
+
+      // Images clés : la valeur proposée ne change rien au plan ; un point se pose d'un double-clic et se fait glisser
+      await ouvrirOutil('Images clés', '[data-graph]');
+      await saisir('[data-plan]', planCle?.id);
+      const proposees = {};
+      for (const parametre of ['zoom', 'gain', 'opacite']) { await saisir('[data-parametre]', parametre); proposees[parametre] = await lu('[data-valeur]'); }
+      essai('la valeur proposée pour un point ne change rien au plan : zoom 1, volume inchangé, opacité 1', proposees.zoom === '1' && proposees.gain === '0' && proposees.opacite === '1', proposees);
+      await jusqua(dansLeCorps('[data-graph] polyline'), 4000);
+      // la place de la courbe à l'écran : à reprendre après chaque point posé, la fenêtre de l'atelier se recentre en grandissant
+      const mesurerCourbe = () => js(`(() => { const g = ${dansLeCorps('[data-graph]')}; g.scrollIntoView({block: 'center'}); const r = g.getBoundingClientRect(); return {x: r.left, y: r.top, l: r.width, h: r.height}; })()`);
+      let cadre = await mesurerCourbe();
+      // une vraie souris (les événements fabriqués dans la page n'ont pas de pointeur à capturer)
+      const souris = (type, [x, y], clics = 0) => cdp('Input.dispatchMouseEvent', {type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: clics});
+      const clic = async (ou, clics = 1) => { await souris('mousePressed', ou, clics); await souris('mouseReleased', ou, clics); };
+      const ici = (fx, fy) => [cadre.x + cadre.l * fx, cadre.y + cadre.h * fy];
+      const pointsPoses = async () => (await geste('lire_images_cles', {id: planCle?.id})).donnees?.opacite ?? [];
+      const attendrePoints = async (pret, ms = 4000) => { const t0 = Date.now(); let points = await pointsPoses(); while (!pret(points) && Date.now() - t0 < ms) { await dormir(120); points = await pointsPoses(); } return points; };
+      const pasAvantCles = (await page()).h.annuler;
+      await clic(ici(0.8, 0.6));
+      await dormir(400);
+      const apresClic = await pointsPoses();
+      await clic(ici(0.5, 0.25));
+      await clic(ici(0.5, 0.25), 2);
+      const apresDouble = await attendrePoints((points) => points.length === 1);
+      await jusqua(dansLeCorps('[data-graph] circle'), 4000);
+      const pasApresDouble = (await page()).h.annuler;
+      essai('un simple clic sur la courbe ne pose rien ; un double-clic y pose un point, en un seul geste',
+        apresClic.length === 0 && apresDouble.length === 1 && Math.abs(apresDouble[0].temps - 1) < 0.05 && Math.abs(apresDouble[0].valeur - 0.75) < 0.05 && pasApresDouble === pasAvantCles + 1, {apresClic, apresDouble, cadre});
+      cadre = await mesurerCourbe();
+      await souris('mousePressed', ici(apresDouble[0]?.temps / 2, 1 - apresDouble[0]?.valeur), 1);
+      await souris('mouseMoved', ici(0.6, 0.4));
+      await souris('mouseMoved', ici(0.7, 0.5));
+      await souris('mouseReleased', ici(0.7, 0.5), 1);
+      const apresGlisse = await attendrePoints((points) => points.length === 1 && points[0].temps > 1.2);
+      const pasApresGlisse = (await page()).h.annuler;
+      await capture('09-images-cles');
+      essai('faire glisser le point le déplace sans en laisser un derrière lui, en un seul geste',
+        apresGlisse.length === 1 && Math.abs(apresGlisse[0].temps - 1.4) < 0.05 && Math.abs(apresGlisse[0].valeur - 0.5) < 0.05 && pasApresGlisse === pasApresDouble + 1, {apresGlisse, pasApresDouble, pasApresGlisse});
+
+      // Sous-titres : une piste écrite garde ses temps ; le panneau prévient quand le montage a bougé sous elle
+      const pisteGardee = () => jusqua("/^Piste active/.test(document.querySelector('.feuille [data-info]')?.textContent ?? '')", 5000);
+      await ouvrirOutil('Sous-titres', '[data-glossaire]');
+      await cliquer('ligne');
+      await js(`(() => {
+        const [debut, fin, texte] = ${dansLeCorps('[data-lignes]')}.lastElementChild.querySelectorAll('input');
+        debut.value = ${(planCle?.debut ?? 0) + 0.2}; fin.value = ${(planCle?.debut ?? 0) + 1}; texte.value = 'Réplique d’essai';
+        return true;
+      })()`);
+      await cliquer('garder');
+      const pisteEcrite = await pisteGardee(), alerteAvant = await js(`!!${dansLeCorps('[data-alerte]')}`);
+      // la personne ferme l'atelier, coupe le début du plan dans la timeline, puis revient (l'atelier enregistre en s'ouvrant)
+      await js("document.querySelector('.feuille [data-fermer]')?.click()");
+      await geste('rogner', {id: planCle?.id, entree: 0.4});
+      await ouvrirOutil('Sous-titres', '[data-glossaire]');
+      const alerte = await js(`${dansLeCorps('[data-alerte]')}?.textContent ?? ''`);
+      await cliquer('garder');
+      const pisteRelue = await pisteGardee(), alerteApres = await js(`!!${dansLeCorps('[data-alerte]')}`);
+      essai('une piste de sous-titres écrite : après une coupe faite avant ses répliques, le panneau prévient ; la piste relue et gardée, il se tait',
+        pisteEcrite && !alerteAvant && /Le montage a changé depuis l’écriture/.test(alerte) && pisteRelue && !alerteApres, {pisteEcrite, alerteAvant, alerte, pisteRelue, alerteApres});
+      // la vidéo d'essai retrouve les sous-titres de sa transcription
+      await cliquer('auto');
+      await jusqua('window.derush.projet().textes_par_sequence?.[window.derush.projet().sequence]?.active === null', 4000);
+
+      // Séquences : « Reporter ce réglage » hors de sa position dit quoi choisir ou quelle vidéo ouvrir
+      const filmOuvert = await js('window.derush.projet().sequence');
+      const varianteDuFilm = disque().sequences.find((s) => s.variante_de === filmOuvert);
+      const nomDuFilm = disque().sequences.find((s) => s.id === filmOuvert)?.nom;
+      const reporterIci = async () => {
+        await ouvrirOutil('Séquences', '[data-sequence]');
+        await cliquer('reporter');
+        await jusqua("document.querySelector('.feuille [data-info]')?.textContent", 3000);
+        return avis();
+      };
+      const surLeFilm = await reporterIci();
+      const libelle = await js(`[...${dansLeCorps('[data-sequence]')}.options].find((o) => o.value === ${json(varianteDuFilm?.id ?? '')})?.textContent ?? ''`);
+      await js("document.querySelector('.feuille [data-fermer]')?.click()");
+      await geste('ouvrir_sequence', {sequence: varianteDuFilm?.id});
+      const surLaVariante = await reporterIci();
+      await js("document.querySelector('.feuille [data-fermer]')?.click()");
+      await geste('ouvrir_sequence', {sequence: filmOuvert});
+      essai('« Reporter ce réglage » hors de sa position dit quoi choisir (une variante) ou quelle vidéo ouvrir (l’origine, par son nom)',
+        libelle.endsWith('· variante de ' + nomDuFilm) && /n’est pas une variante/.test(surLeFilm)
+        && surLaVariante === `Ouvre d’abord « ${nomDuFilm} » : le réglage part d’un de ses plans vers la variante choisie.`
+        && await js('window.derush.projet().sequence') === filmOuvert, {libelle, surLeFilm, surLaVariante});
+
+      // Storyboard : « Fin » laissée vide va jusqu'au bout du rush ; un second clic ne repose pas les cartes
+      await ouvrirOutil('Storyboard', '[data-cartes]');
+      await saisir('[data-media]', rushLong);
+      const finProposee = await lu('[data-fin]', 'placeholder');
+      await saisir('[data-phrase]', 'Carte d’essai');
+      await cliquer('ajouter');
+      const carteGardee = await jusqua(`${dansLeCorps('[data-cartes] p')}?.textContent.includes('Carte d’essai')`, 4000);
+      const carte = await js(`${dansLeCorps('[data-cartes] p')}?.textContent ?? ''`);
+      essai('une carte sans « Fin » va jusqu’au bout du rush choisi (elle était refusée)',
+        carteGardee && Number(finProposee) >= 4.2 && carte.includes('0–' + finProposee + ' s') && !(await avis()), {finProposee, carte, avis: await avis()});
+      const avantPose = await page();
+      await cliquer('monter');
+      await jusqua(`window.derush.projet().montage.length > ${avantPose.montage.length} && ${dansLeCorps('[data-action="monter"]')}?.disabled === false`, 5000);
+      await cliquer('monter');
+      await jusqua("/viennent d’être posées/.test(document.querySelector('.feuille [data-info]')?.textContent ?? '')", 3000);
+      const plansPoses = (await page()).montage.filter((x) => !avantPose.montage.some((y) => y.id === x.id));
+      essai('poser les cartes deux fois de suite : la seconde fois est refusée avec la raison, le montage ne reçoit qu’une pose',
+        plansPoses.length === 1 && plansPoses[0].media === rushLong && /viennent d’être posées/.test(await avis()), {plansPoses, avis: await avis()});
+
+      await cliquer('retirer0');
+      await jusqua(`${dansLeCorps('[data-cartes]')} && !${dansLeCorps('[data-cartes] p')}`, 4000);
+      await js("document.querySelector('.feuille [data-fermer]')?.click()");
+      const range = await geste('supprimer', {ids: [planCle?.id, ...plansPoses.map((x) => x.id)]});
+      essai('… le montage retrouve sa forme, sans erreur dans la page, et tout est enregistré',
+        range.ok && (await page()).montage.length === auDepart.montage.length && await enregistre() && erreursPage.length === erreursAvant, [range, ...erreursPage.slice(erreursAvant)]);
+    }
     if(process.env.DERUSH_ESSAI_HERMES){
       titre('Le client MCP réel de Hermes Agent');
       const {profilsConnecteurs}=await import('../lib/porte-apps.mjs');

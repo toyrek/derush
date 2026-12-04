@@ -11,6 +11,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+// aucune IA de cet ordinateur, même par une route du serveur : seules ces commandes, absentes, seraient essayées
+// (AGENTS.md, « Les fausses commandes des essais ») ; ce banc nomme lui-même les autres
+Object.assign(process.env, {DERUSH_AGY: 'sans-agy-pendant-l-essai'});
 
 if (/^-/.test(process.argv[2] ?? '')) { console.log('node outils/essai-comptes.mjs [dossier où créer le dossier d’essai]'); process.exit(0); }
 const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,7 +28,10 @@ const JOURNAL = path.join(T, 'journal.txt');
 fs.writeFileSync(JOURNAL, '');
 
 // — les fausses commandes : elles notent ce qu'on leur demande, avec le dossier de compte qu'elles ont reçu —
-const faux = (nom, corps) => { const f = path.join(BIN, nom); fs.writeFileSync(f, `#!${process.execPath}\n${corps}`); fs.chmodSync(f, 0o755); return f; };
+// un script Node lancé par son en-tête (« #! ») sur Mac et Linux ; sous Windows, où cet en-tête ne lance rien, un
+// « .cjs » que Dérush lance par Node (commandeLancement, lib/ia.mjs)
+const WIN = process.platform === 'win32';
+const faux = (nom, corps) => { const f = path.join(BIN, WIN ? `${nom}.cjs` : nom); fs.writeFileSync(f, `#!${process.execPath}\n${corps}`); fs.chmodSync(f, 0o755); return f; };
 const dans = (h) => Math.round(Date.now() / 1000 + h * 3600);
 const CLAUDE = faux('claude', `const fs = require('fs'); const path = require('path'); const os = require('os');
 const dossier = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
@@ -64,8 +70,9 @@ process.exit(2);`);
 // AVANT tout import de lib/ : le dossier de Dérush, le dossier personnel et les commandes sont lus au chargement
 Object.assign(process.env, {DERUSH_SUPPORT: SUPPORT, DERUSH_BIBLIOTHEQUE: path.join(T, 'bibliotheque'), DERUSH_SANS_MAJ: '1', DERUSH_SANS_NAVIGATEUR: '1', DERUSH_DRIVE: path.join(T, 'pas-de-drive'),
   HOME: MAISON, USERPROFILE: MAISON, TMPDIR: path.join(T, 'tmp'), DERUSH_CLAUDE: CLAUDE, DERUSH_CODEX: CODEX,
-  // seulement ces fausses commandes : jamais un vrai claude ou codex trouvé dans le PATH
-  PATH: [BIN, path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter)});
+  // seulement ces fausses commandes : jamais un vrai claude ou codex trouvé dans le PATH (sous Windows, les outils du
+  // système restent joignables : « where », « taskkill »)
+  PATH: [BIN, path.dirname(process.execPath), ...(WIN ? [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32')] : ['/usr/bin', '/bin'])].join(path.delimiter)});
 for (const k of ['CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'TREG_TOKEN', 'ANTHROPIC_API_KEY', 'FAUX_SUB', 'FAUX_EMAIL']) delete process.env[k];
 if (os.homedir() !== MAISON) { console.error('Le dossier personnel d’essai n’est pas pris en compte : essais abandonnés.'); process.exit(1); }
 console.error = () => {}; // le journal du serveur : pas affiché
@@ -99,7 +106,8 @@ try {
   essai('Gemini n’en a pas (la commande agy garde un seul compte Google)', C.listerComptes('gemini').length === 0 && leve(() => C.ajouterCompte('gemini'), /ChatGPT|Claude/));
   const asso = C.ajouterCompte('codex', 'L’asso <b>"x"</b>');
   const dossierAsso = C.dossierCompte('codex', asso.id);
-  essai('un compte ajouté : un identifiant sans rien de personnel, un nom propre, son dossier (pour toi seul)', /^c-[a-f0-9]{6}$/.test(asso.id) && !/[<>"]/.test(asso.nom) && asso.nom.startsWith('L’asso') && fs.existsSync(dossierAsso) && (fs.statSync(dossierAsso).mode & 0o077) === 0, asso);
+  // « pour toi seul » : les droits d'Unix ; sous Windows, le dossier de Dérush est déjà réservé au compte de la personne
+  essai('un compte ajouté : un identifiant sans rien de personnel, un nom propre, son dossier (pour toi seul)', /^c-[a-f0-9]{6}$/.test(asso.id) && !/[<>"]/.test(asso.nom) && asso.nom.startsWith('L’asso') && fs.existsSync(dossierAsso) && (WIN || (fs.statSync(dossierAsso).mode & 0o077) === 0), asso);
   essai('ajouter n’en change pas : le principal reste celui que Dérush utilise', C.compteActif('codex').principal && C.plusieursComptes('codex'));
   essai('son dossier passe à Codex par CODEX_HOME ; le principal, par rien', C.envCompte('codex', asso.id).CODEX_HOME === dossierAsso && JSON.stringify(C.envCompte('codex', 'principal')) === '{}' && C.maisonCodex(asso.id) === dossierAsso && C.maisonCodex('principal') === path.join(MAISON, '.codex'));
   essai('… et à Claude Code par CLAUDE_CONFIG_DIR', (() => { const k = C.ajouterCompte('claude', 'Pro'); const ok = C.envCompte('claude', k.id).CLAUDE_CONFIG_DIR === C.dossierCompte('claude', k.id); C.retirerCompte('claude', k.id); return ok; })());

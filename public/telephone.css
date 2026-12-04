@@ -13,6 +13,18 @@
 .feuille.tel .sous-titre { margin: 4px 0 16px; }
 .tel-corps { display: flex; flex-direction: column; gap: 14px; flex: 1; }
 
+/* — les deux façons de relier un téléphone : deux grandes cases, celle qui est montrée est cerclée de rouge — */
+.tel-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.tel-modes button { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: center; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--ligne-forte); background: var(--carte); color: var(--dim); font: inherit; text-align: left; transition: background .15s, border-color .15s, color .15s; }
+.tel-modes button:hover { background: rgba(255, 255, 255, .1); }
+.tel-modes button:focus-visible { outline: 2px solid var(--bleu); outline-offset: 2px; }
+.tel-modes button .ic { width: 20px; height: 20px; }
+.tel-modes button span { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.tel-modes button b { color: var(--texte); font-weight: 600; }
+.tel-modes button small { color: var(--dim-2); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tel-modes button[aria-pressed="true"] { border-color: var(--accent); background: rgba(255, 69, 58, .12); color: var(--accent-2); box-shadow: inset 0 0 0 1px var(--accent); }
+.tel-modes button[aria-pressed="true"] small { color: var(--dim); }
+
 /* — éteint : la maquette du téléphone, et ce que ça apporte — */
 .tel-maquette { position: relative; width: 158px; height: 318px; padding: 14px 11px; border-radius: 32px; background: #0b0b0d; box-shadow: 0 0 0 3px #3a3a40, 0 0 0 4px #1a1a1d, 0 26px 60px rgba(0, 0, 0, .55), 0 0 60px rgba(255, 69, 58, .18); display: flex; flex-direction: column; gap: 8px; transform: rotate(-4deg); animation: tel-flotte 5s ease-in-out infinite; }
 .tel-m-encoche { position: absolute; top: 9px; left: 50%; width: 44px; height: 11px; margin-left: -22px; border-radius: 6px; background: #1c1c20; z-index: 1; }
@@ -60,6 +72,9 @@
 .tel-ok { width: 72px; height: 72px; display: grid; place-items: center; border-radius: 50%; background: rgba(48, 209, 88, .16); color: var(--vert); margin-bottom: 6px; }
 .tel-ok .ic { width: 36px; height: 36px; stroke-width: 2.2; }
 .tel-ok.sans { background: rgba(255, 255, 255, .07); color: var(--dim); }
+/* le lien à distance s'ouvre : un arc tourne autour de l'antenne */
+.tel-ok.tel-tourne { position: relative; color: var(--accent-2); }
+.tel-tourne::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; border: 2px solid rgba(255, 105, 97, .18); border-top-color: var(--accent-2); animation: tel-tour 1.1s linear infinite; }
 
 /* — à droite : les trois gestes, les téléphones, les réglages — */
 .tel-etapes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
@@ -76,10 +91,6 @@
 .tel-appareil.en-ligne .ic { color: var(--vert); }
 .tel-appareil.en-ligne small { color: var(--vert); }
 .tel-option { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; }
-.tel-modes { display:flex; gap:3px; align-self:flex-start; background:var(--carte); border:1px solid var(--ligne-forte); border-radius:12px; padding:3px; margin-bottom:12px; }
-.tel-modes button { border:0; background:transparent; color:var(--dim); border-radius:9px; padding:7px 12px; font:inherit; }
-.tel-modes button[aria-pressed="true"] { background:var(--texte); color:var(--fond,#101012); }
-.tel-usage { color:var(--texte); line-height:1.55; }
 .tel-option > span:last-child { display: flex; flex-direction: column; }
 .tel-option small { color: var(--dim-2); font-size: 12px; }
 .tel-aide { color: var(--dim); }
@@ -90,6 +101,19 @@
 .tel-adresse { height: 26px; margin-left: 4px; border-radius: 7px; border: 1px solid var(--ligne-forte); background: var(--carte); padding: 0 6px; }
 .tel-note { margin: auto 0 0; padding-top: 6px; display: grid; grid-template-columns: 18px 1fr; gap: 9px; color: var(--dim-2); font-size: 12px; line-height: 1.5; }
 .tel-note .ic { width: 16px; height: 16px; margin-top: 1px; }
+.tel-couper { align-self: flex-start; color: var(--accent-2); }
+
+/* — Windows refuse les téléphones : pourquoi, et les trois gestes pour l'autoriser (public/telephone.js, pareFeu) — */
+.tel-feu { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 11px; padding: 12px 14px 14px; border-radius: 12px; background: rgba(255, 159, 10, .1); border: 1px solid rgba(255, 159, 10, .45); color: #ffe2b0; }
+.tel-feu > .ic { width: 20px; height: 20px; margin-top: 1px; color: var(--orange); }
+.tel-feu > div { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.tel-feu > div > b { color: #fff; font-size: 14px; }
+.tel-feu p { margin: 0; line-height: 1.5; }
+.tel-feu ol { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 5px; line-height: 1.5; }
+.tel-feu p b, .tel-feu li b { color: #fff; }
+.tel-feu .btn { background: var(--orange); color: #1c0d05; font-weight: 600; }
+.tel-feu .btn:hover { background: #ffb340; }
+.tel-feu .tel-feu-lien, .tel-feu .tel-feu-lien:hover { height: auto; background: none; color: var(--cyan); font-weight: 500; }
 
 @keyframes tel-pouls { 0% { box-shadow: 0 0 0 2px var(--fenetre), 0 0 0 2px rgba(48, 209, 88, .6); } 100% { box-shadow: 0 0 0 2px var(--fenetre), 0 0 0 9px rgba(48, 209, 88, 0); } }
 @keyframes tel-flotte { 0%, 100% { transform: rotate(-4deg) translateY(0); } 50% { transform: rotate(-3deg) translateY(-7px); } }
@@ -98,6 +122,7 @@
 @keyframes tel-avance { 0% { width: 12%; } 70%, 100% { width: 92%; } }
 @keyframes tel-onde { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(1.9); } }
 @keyframes tel-pop { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes tel-tour { to { transform: rotate(360deg); } }
 
 /* une fenêtre étroite : le code au-dessus, le reste dessous */
 @media (max-width: 760px) {
@@ -108,4 +133,8 @@
   .tel-m-ecran { height: 110px; }
   .tel-droite { overflow: visible; }
 }
-@media (prefers-reduced-motion: reduce) { .tel-maquette, .tel-m-ecran, .tel-m-barre i, .tel-ondes i, .tel-m-voyant b, #b-telephone.en-ligne::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .tel-maquette, .tel-m-ecran, .tel-m-barre i, .tel-ondes i, .tel-m-voyant b, #b-telephone.en-ligne::after { animation: none; }
+  /* sans mouvement : l'arc devient un cercle plein, le texte dit déjà où en est l'ouverture */
+  .tel-tourne::after { animation: none; border-color: var(--accent-2); }
+}
