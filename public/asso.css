@@ -262,6 +262,13 @@
 .reglages-asso { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 270px; }
 .moteur .don-b-logo { width: 46px; height: 32px; border-radius: 9px; }
 .biblio-chemin b { font-weight: 500; color: var(--dim); }
+@media (max-width:640px) {
+  .don-banniere { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:9px 12px; }
+  .don-banniere .don-b-logo { grid-column:1; grid-row:1; }
+  .don-banniere .don-b-txt { grid-column:1 / -1; grid-row:2; }
+  .don-banniere .don-fermer { grid-column:2; grid-row:1; align-self:start; }
+  .don-banniere .btn.claude { justify-self:start; }
+}
 
 .asso-reseaux { display: inline-flex; gap: 6px; flex: none; }
 .feuille.asso h3.asso-h { margin-bottom: 4px; }

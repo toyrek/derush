@@ -1,4 +1,59 @@
-# Dérush 10 — le manuel
+# Dérush — le manuel
+
+## Transformer un dossier de tournage en vlogs
+
+Dans **Bibliothèque → Carnets de vlogs → Choisir un dossier de rushs**, sélectionne le dossier sur le PC, l’espace du créateur, le format et l’IA qui proposera les histoires. Dérush parcourt les sous-dossiers. Les modèles locaux activés dans Réglages décrivent les images et les paroles. Tu peux demander un deuxième regard local. Sans modèle de perception disponible, le conseiller connecté peut lire des planches d’images. La lecture peut être mise en pause et reprise. **Actualiser le dossier** intègre les nouveaux rushs.
+
+Dans **Journal**, choisis une journée. Chaque rush indique d’où vient sa date et affiche les coordonnées de tournage si elles existent. Réponds aux questions pour préciser un lieu, un événement ou ce qui t’intéresse. Une réponse reste dans le carnet. Tu peux aussi demander à Dérush de s’en souvenir pour les futurs projets de cet espace.
+
+Dans **Idées**, retiens les histoires qui te plaisent. Choisis **Monter maintenant** ou active **Programmer un montage par jour**, à l’heure du PC. Dérush vérifie alors le dossier toutes les quinze minutes pour y repérer les nouveaux rushs. Garde Dérush ouvert et le disque de tournage branché. Un jour sans idée retenue reste libre.
+
+Dans **Vidéos**, regarde le montage et sa note pour les réseaux. Tu peux choisir une deuxième IA pour un autre avis, demander une nouvelle version, puis valider et télécharger le MP4. **Créer une copie de montage** place dans la bibliothèque du PC un projet avec les rushs d’origine et les coupes de cette version.
+
+Sur le téléphone, ouvre la **télécommande 5G** avec le droit de pilotage puis **Carnets de vlogs**. Les livraisons y apparaissent même si un autre projet est ouvert sur l’ordinateur. **Me prévenir quand un vlog est prêt** active les notifications de cette session 5G, y compris lorsque la télécommande est fermée. Sur iPhone, ajoute la télécommande à l’écran d’accueil et ouvre-la depuis son icône pour activer cette option. Le texte de la notification est le même pour tous les films. Pour une vidéo livrée dans un projet ordinaire, utilise **Analyser pour les réseaux** sous la vidéo.
+
+## Monter avec un agent externe
+
+Ouvre **Connexions → Ouvre Dérush à tes IA → Autre app**, choisis ton client et copie les réglages sur l’ordinateur où tourne Dérush. Un *harness* est le programme qui fait tourner l’agent et lui donne accès aux outils. Le pont Dérush lui parle en MCP. La commande `node outils/derush-mcp.mjs --verifier` vérifie la connexion. Les options `--profils`, `--guide` et `--catalogue` donnent les réglages, le guide et les schémas de cette installation.
+
+Dans **OpenBot → Serveurs MCP → Connecter un MCP personnalisé**, choisis **STDIO**. Dérush fournit un bouton de copie pour la commande, chaque argument et la variable d’environnement. Clique sur **Tester**, puis enregistre le serveur. Dans Hermes Agent, copie la section `mcp_servers` dans `config.yaml`. [Intégrations d’OpenBot](https://github.com/nightly-labs/openbot/blob/v0.82.0/docs/architecture/integrations.md)
+
+Exemple de demande à OpenBot ou Hermes : « Monte les rushes de ce projet, rends une première version, puis demande à Dérush sa note pour les réseaux. Montre-moi les deux corrections les plus importantes et les secondes concernées. » Les gestes, le rendu et l’analyse ont leurs propres états. Le monteur peut reprendre une version, la corriger et rendre une seconde vidéo. [Guide des commandes](../competences/derush-piloter/SKILL.md)
+
+Tu peux aussi dire « Confie ce montage à Claude dans Dérush. Si son forfait est épuisé, passe à GPT‑6.2 Astra au maximum et termine dans le même projet. » L’agent consulte les modèles de ton compte et confie le relais à Dérush dès le départ. Tu peux alors fermer le chat en laissant Dérush ouvert. Si le quota s’est épuisé avant le choix du relais, demande « Reprends ce montage dans Dérush avec Astra au maximum ». Les rushes, la timeline, les fichiers de travail et les consignes restent dans le projet.
+
+## Piloter le montage en 5G
+
+Pour **piloter le montage** depuis ton téléphone, clique sur **Téléphone** dans la bibliothèque du PC ou dans le menu du projet, puis **À distance · 5G → Ouvrir la 5G avec le chat**. Scanne le QR ou ouvre son lien sur ton téléphone. Compare les deux chiffres et clique **Relier ce téléphone** sur le PC. Tu peux faire ce jumelage en Wi-Fi avant de partir, puis basculer en 5G. Depuis le menu du téléphone, **Ouvrir un projet du PC** permet de choisir un montage de la bibliothèque.
+
+Le chat permet de lancer le montage, d’envoyer une correction ou de l’arrêter. Le direct montre les images du rendu, les vues de l’IA ou un aperçu du plan au curseur du PC. Touche une version livrée pour la lire avec le son ou l’enregistrer. L’invitation vaut dix minutes. Le téléphone relié fonctionne tant que Dérush et l’accès restent ouverts, avec une connexion Internet sur les deux appareils. **Couper la 5G** ferme le relais et déconnecte les appareils. Une nouvelle ouverture crée un autre lien. [Relais HTTPS temporaire de Cloudflare](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+
+## Faire enregistrer la voix off sur un téléphone
+
+Ouvre la vidéo concernée, puis **Outils → Inviter une voix off** ou **Médias → Enregistrer → Voix off sur téléphone**. Le studio reprend son prompteur. Tu peux aussi coller un texte ou donner un brief à **Faire écrire le texte par mon IA**, même avant le tournage. Avec des rushes préparés, Dérush s’appuie sur leurs repères et sur le découpage du film. Pour un TikTok, un Reel ou un Short, précise le réseau, le sujet et à qui la personne parle.
+
+Un texte collé garde ses mots et sa ponctuation. Si le prompteur contient déjà un script, **Coller un autre texte** te permet de repartir de ton manuscrit. Si tu veux une variante, ouvre **Reformuler mon texte** et choisis ensuite **Utiliser cette version** ou **Garder mon texte**. Pour un dialogue, renseigne **Narrateur** sur chaque phrase, puis clique sur **Créer les liens des narrateurs**. Chaque nom a son lien et son QR. Le téléphone montre uniquement les répliques de cette personne, même si elles alternent avec une autre voix. Le projet reçoit un MP4 par narrateur et garde la position de chaque réplique dans le dialogue.
+
+Dans un chat connecté à Dérush par MCP, tu peux écrire « Garde mon texte mot pour mot. Léa lit la première et la dernière phrase, Sami lit celle du milieu. Donne-moi leurs liens ici avec leurs répliques. » L’agent peut utiliser son propre connecteur de messagerie si tu lui demandes un envoi par e-mail.
+
+1. Clique sur **Préparer les phrases**. Relis les mots à dire et donne à chaque phrase une intention ou une respiration. **Garder dans le prompteur** enregistre tes retouches pour cette vidéo. Pour conserver une habitude de rédaction ou de jeu, ouvre **Préférence pour les prochains scripts**. Dérush la garde dans le carnet de l’espace du projet si son apprentissage est actif.
+2. Clique sur **Créer le lien d’enregistrement**. Copie le lien pour la personne de ton choix, ou scanne le QR avec ton propre téléphone. Toute personne qui possède ce lien peut lire le script et écouter ou refaire ses prises ouvertes. Tu peux le fermer depuis la liste des séances.
+3. Sur le téléphone, ouvre le lien dans le navigateur, lis la première phrase et sa direction, puis appuie sur **Enregistrer ma voix**. Après **Arrêter**, tu peux écouter, recommencer ou **Garder cette prise**. La dernière étape est **Envoyer ma voix off à Dérush**. Le micro s’active au clic et la séance se fait sans compte.
+4. Une fois la séance envoyée, ouvre son projet dans Dérush. La voix apparaît dans les médias sous **Voix off · [titre]**, en MP4 audio. Les prises sont assemblées dans l’ordre du script. Le fichier `phrases.json` à côté du MP4 conserve les bornes exactes de chaque prise et les repères prévus dans le montage. Tu peux t’en servir pour remplacer une voix témoin ElevenLabs.
+
+**Depuis OpenBot, Claude ou Hermes** tu peux demander « Écris une voix off TikTok de trente secondes à partir de ces rushes. Mets une intention par phrase et donne-moi un lien pour la faire enregistrer. » Après la prise, « Récupère la voix de cette séance et pose-la à la place du témoin dans cette vidéo. » Le guide du Studio voix est accessible aux agents reliés. [Compétence Studio voix](../competences/derush-voix-invitee/SKILL.md)
+
+**Hébergement.** Par défaut, Dérush ouvre une adresse HTTPS temporaire avec Cloudflare au moment de créer le lien. Le téléphone peut être sur un autre réseau. Garde Dérush ouvert et l’ordinateur éveillé. Après un redémarrage, **Voir le lien** redonne une adresse à transmettre. L’invitation expire au bout de sept jours. Le relais efface ses copies audio dès que le projet confirme la réception. [Fonctionnement des tunnels temporaires Cloudflare](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+
+**Pour une adresse permanente**, sur un hébergement Node avec un volume persistant, lance `node outils/heberger-voix.mjs` derrière un serveur HTTPS. Donne au service `DERUSH_VOIX_DONNEES` (son dossier privé d’écriture) et `DERUSH_VOIX_RELAIS_CLE` (une clé aléatoire de 32 à 128 caractères en base64url, identique sur le poste). Il écoute sur `127.0.0.1:8041` par défaut. `PORT` et `DERUSH_VOIX_ECOUTE` règlent le port et l’adresse d’écoute de ce service. Transmets les requêtes à ce seul port depuis le serveur HTTPS et autorise les envois de 8 Mio par prise. Pour générer la clé, utilise `node -p "require('node:crypto').randomBytes(32).toString('base64url')"` sur le poste d’administration. Sur l’ordinateur de montage, range `DERUSH_VOIX_RELAIS_URL` (l’origine HTTPS sans chemin) et la même clé dans le `.env.local` du dossier de Dérush. Les nouvelles séances restent accessibles pendant que l’ordinateur est éteint. Rouvre leur projet avant l’expiration pour récupérer les prises.
+
+## Reprendre un montage dans l’Atelier
+
+**Passages** aligne deux films à partir de leur carte des rushes. Pour une ancienne livraison sans carte, le lecteur indique qu’il utilise le temps des deux films. **Gestes** permet de revoir un changement et de restaurer un champ encore dans l’état laissé par l’agent. Dans **Séquences**, tu peux reprendre l’intro d’une variante. Choisis la version source et les rangs des plans, puis lis l’effet sur la durée avant d’appliquer. Les titres, les sous-titres et les repères de la vidéo ouverte suivent le changement de durée. Tu peux aussi insérer un chapitre lié ou reporter un seul réglage. **Images clés** permet de poser et déplacer les points à la souris ou de saisir les valeurs. **Sous-titres** garde les langues de la vidéo et peut reprendre le lexique de son espace client.
+
+**Caméras** prend le premier rush comme son maître. Ajuste le décalage et la dérive au besoin, choisis les changements d’image avec les boutons ou les touches 1 à 6, puis pose les angles dans la timeline. **Voix** regroupe les passages transcrits par ressemblance de timbre. Écoute les répliques avant de nommer les personnes. Un nom corrigé à la main survit à la prochaine analyse.
+
+**Contrôle** ouvre l’image signalée du MP4. Si le passage peut être retrouvé dans la timeline actuelle, **Ouvrir le bloc** le sélectionne dans l’inspecteur. **Rétention** accepte un CSV avec le temps en secondes et la rétention en pourcentage. La lecture directe de YouTube Analytics prend l’identifiant de la vidéo et un jeton OAuth en lecture seule du compte propriétaire, conservé en mémoire pendant une heure au plus. [Droits de lecture YouTube Analytics](https://developers.google.com/youtube/analytics/reference/reports/query)
 
 > **À lire d'abord.** Dans ce manuel, « Claude » désigne l'IA qui monte : **Claude** (compte Claude), **Codex** (compte ChatGPT) ou **Gemini** (compte Google), selon ton choix dans **Connexions**. L'installation, les connexions, la publication et les mises à jour sont dans le [README](../README.md) et dans [INSTALLER.md](../INSTALLER.md). Ce manuel décrit l'écran et les gestes ; les chemins cités (`~/Movies`, `~/Library/…`) sont ceux du Mac, et leurs équivalents sur Windows et Linux sont dans le README.
 
@@ -99,7 +154,7 @@ Le mode se change ensuite dans *Brief et format* (menu « … » de la conversat
 
 La colonne de droite est une vraie conversation. Clique « Demander à Claude », ou clique dans le vide.
 
-1. **Écris ce que tu veux**, comme à un monteur. Des idées toutes faites sont proposées : un clic les recopie, tu les adaptes. Un long brief se colle tel quel (jusqu'à 24 000 caractères) ; plus long, mets-le dans un fichier et joins-le.
+1. **Écris ce que tu veux**, comme à un monteur. Un clic sur une idée la recopie et tu peux l’adapter. Tu peux aussi coller jusqu’à 24 000 caractères en un seul message, même pendant le montage. Le texte défile dans son champ et la flèche d’envoi reste visible. Pour un texte plus long, joins un fichier avec le trombone.
 2. **Joins ce qui l'aide** : le trombone (fenêtre « Ouvrir » du Mac), le nuage (directement dans ton Google Drive), ou glisse les fichiers sur la colonne de Claude, ou colle-les (`⌘V`, une capture d'écran par exemple).
    - Tout se joint : vidéos de référence, rushes en plus, charte graphique (PDF, images, zip), logo, polices, musiques, scripts, modèles 3D, fichiers Photoshop ou Illustrator…
    - Chaque pièce jointe a un **rôle** (Référence, Charte graphique, Logo, Police, Musique ou son, Rush à monter, Texte ou script) : Dérush le devine, tu peux le changer d'un clic.
@@ -439,7 +494,7 @@ node derush.mjs construire-app --zip ~/Desktop
 ## Limites connues
 
 - Claude a besoin d'Internet et de ton abonnement Claude. Si la limite de l'abonnement est atteinte, il s'arrête et le dit dans la conversation.
-- Pendant que ton IA travaille, Dérush empêche le Mac de s'endormir (l'écran peut s'éteindre). Un portable dont on ferme le capot s'endort quand même. Sous Windows et Linux, règle la mise en veille toi-même pour un long travail.
+- Sur Windows et Mac, Dérush demande de différer la veille automatique pendant le travail de ton IA. L’écran peut s’éteindre. Si tu mets le portable en veille, le travail est suspendu. Au réveil, la fenêtre se reconnecte et tu retrouves le texte que tu étais en train d’écrire. Sous Linux, règle la mise en veille pour la durée d’un long montage.
 - **Enregistrer** (voix, webcam) : essayé sur Mac, dans l'app et dans Chrome. Sur Windows et Linux, il passe par la fenêtre de Chrome ou d'Edge, qui pose sa propre question pour le micro et la caméra : pas encore essayé sur ces systèmes. Pendant une prise, tu ne t'entends pas dans le casque. Dans l'aperçu, un seul son posé par-dessus s'entend à la fois ; la vidéo finale, elle, les a tous.
 - Dans l'aperçu, les débordements de son (J-cut et L-cut) ne se chevauchent pas encore. Ils sont exacts dans la vidéo.
 - L'aperçu peut être décalé d'une image. La vidéo, elle, est exacte, car chaque plan est recoupé depuis le rush d'origine.

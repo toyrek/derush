@@ -7,6 +7,32 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const ic = (nom, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${document.getElementById(`i-${nom}`) ? nom : 'etincelle'}"/></svg>`;
 const APP = $('#app');
+const aDistance = location.protocol === 'https:';
+let ouvrirLivraisons=new URLSearchParams(location.search).get('vlogs')==='1';
+navigator.serviceWorker?.addEventListener('message',e=>{
+  if(e.data?.ouvrir==='vlogs' && location.origin===e.origin){
+    if(E?.vlogs && !document.querySelector('.vg-fenetre[open]'))$('#m-carnets')?.click();else ouvrirLivraisons=true;
+  }
+});
+function notificationsDesVlogs(){
+  if(!aDistance || typeof E?.vlogs?.alerte!=='boolean')return null;
+  if(!('Notification' in window && 'PushManager' in window && navigator.serviceWorker))
+    return {guide:'Pour les notifications sur iPhone, ajoute la télécommande à l’écran d’accueil et ouvre-la depuis son icône.'};
+  const preparation=Promise.all([navigator.serviceWorker.register('/alerte-vlogs.js').then(()=>navigator.serviceWorker.ready),
+    appel('GET','/api/alerte-vlogs')]).catch(()=>null);
+  return {active:E.vlogs.alerte,async changer(active){
+    if(active && await Notification.requestPermission()!=='granted')throw Error('Autorise les notifications de Dérush dans les réglages du téléphone pour les recevoir.');
+    const r=await preparation;if(!r)throw Error('Rouvre la télécommande pour préparer les notifications.');
+    const [service,etat]=r;let abonnement=await service.pushManager.getSubscription();
+    if(!active){
+      await appel('POST','/api/alerte-vlogs',{abonnement:null});await abonnement?.unsubscribe();return;
+    }
+    const base=etat.cle.replace(/-/g,'+').replace(/_/g,'/'),cle=Uint8Array.from(atob(base),c=>c.charCodeAt(0));
+    if(abonnement && String(new Uint8Array(abonnement.options.applicationServerKey))!==String(cle)){await abonnement.unsubscribe();abonnement=null;}
+    abonnement??=await service.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:cle});
+    await appel('POST','/api/alerte-vlogs',{abonnement:abonnement.toJSON()});
+  }};
+}
 /** Le dernier d'une liste (écrit ainsi pour les téléphones d'il y a quelques années). */
 const dernierDe = (l) => (l && l.length ? l[l.length - 1] : undefined);
 
@@ -110,13 +136,13 @@ function ecranRelier({etat = 'saisie', nom = null, nombre = null, message = null
         ${nom ? `<p class="m-appareil">${ic('telephone')}<span>Ce téléphone s’appelle <b>${esc(nom)}</b> dans Dérush.</span></p>` : ''}
       ` : `
         <h1 class="m-titre">${etat === 'refuse' ? 'Demande refusée' : 'Relie ton téléphone'}</h1>
-        <p class="m-texte">${esc(message ?? 'Sur ton ordinateur, ouvre Dérush et clique sur le téléphone, en haut. Scanne le code avec ton appareil photo, ou tape ici les six chiffres affichés.')}</p>
-        <form class="m-chiffres" id="m-chiffres" autocomplete="off">
+        <p class="m-texte">${esc(message ?? (aDistance ? 'Dans Dérush sur le PC, ouvre le téléphone puis « À distance · 5G ». Scanne le code ou ouvre le lien d’invitation sur ce téléphone.' : 'Sur ton ordinateur, ouvre Dérush et clique sur le téléphone, en haut. Scanne le code avec ton appareil photo, ou tape ici les six chiffres affichés.'))}</p>
+        <form class="m-chiffres" id="m-chiffres" autocomplete="off" ${aDistance ? 'hidden' : ''}>
           <input id="m-code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" placeholder="000 000" aria-label="Le code à six chiffres" autocomplete="one-time-code">
           <button class="m-bouton" id="m-relier">Relier</button>
         </form>
       `}
-      <p class="m-pied">Ton téléphone et ton ordinateur doivent être sur le même Wi-Fi.</p>
+      <p class="m-pied">${aDistance ? 'Accès à distance · Connexion HTTPS' : 'Ton téléphone et ton ordinateur doivent être sur le même Wi-Fi.'}</p>
     </main>`;
   const f = $('#m-chiffres');
   if (f) {
@@ -145,7 +171,7 @@ async function relier({code = null, chiffres = null} = {}) {
     try { r = await appel('POST', '/api/jumeler', {code, chiffres, moi: moi()}); echecs = 0; } catch (e) {
       if (tour !== jumelageEnCours) return;
       if (e.code === 429) return ecranRelier({message: 'Trop d’essais depuis ce téléphone. Attends quelques minutes, puis recommence.'});
-      if (++echecs >= 4) return ecranRelier({message: 'Dérush ne répond pas. Vérifie que ton téléphone est sur le même Wi-Fi que ton ordinateur, puis recommence.'});
+      if (++echecs >= 4) return ecranRelier({message: aDistance ? 'Dérush ne répond pas. Vérifie que le PC est éveillé et que l’accès 5G est ouvert.' : 'Dérush ne répond pas. Vérifie que ton téléphone est sur le même Wi-Fi que ton ordinateur, puis recommence.'});
       await new Promise((ok) => setTimeout(ok, 1500));
       continue;
     }
@@ -170,6 +196,7 @@ async function relier({code = null, chiffres = null} = {}) {
     if (r.etat === 'occupe') return ecranRelier({message: 'D’autres téléphones attendent déjà une réponse. Réponds-leur sur l’ordinateur, puis recommence.'});
     // sans code du tout (une page rechargée dont la demande n'est plus là) : l'écran de départ
     if (!depart.code && !depart.chiffres) return ecranRelier();
+    if (aDistance) return ecranRelier({message:'Cette invitation a expiré ou a déjà servi. Sur le PC, crée une invitation dans « À distance · 5G ».'});
     return ecranRelier({message: r.etat === 'perime' || depart.code ? 'Ce code ne vaut plus : il dure dix minutes et ne sert qu’une fois. Rouvre « Suivre sur mon téléphone » sur ton ordinateur, puis scanne le nouveau code ou tape ses six chiffres.' : 'Ce n’est pas le bon code. Regarde les six chiffres affichés sur ton ordinateur.'});
   }
 }
@@ -196,10 +223,22 @@ function construireSuivi() {
     <header class="m-haut">
       ${MARQUE}
       <span class="m-projet" id="m-projet"></span>
+      <button class="m-rond" id="m-chat" aria-label="Aller au chat" title="Chat">${ic('bulle')}</button>
       <button class="m-rond" id="m-menu" aria-label="Menu">${ic('points')}</button>
     </header>
     <div class="m-hors" id="m-hors" hidden><i class="m-bobine petite"></i><span><b>Dérush ne répond plus.</b> <span id="m-hors-detail">Nouvel essai…</span></span></div>
     <main class="m-corps" id="m-corps">
+      <div class="m-acces"><span>Télécommande</span><button id="m-carnets" aria-haspopup="dialog" hidden>${ic('film')}<span>Carnets de vlogs</span><b hidden></b></button></div>
+      <section class="m-etat" id="m-etat">
+        <p class="m-sur" id="m-sur"></p>
+        <h1 class="m-titre" id="m-titre"></h1>
+        <p class="m-meta" id="m-meta"></p>
+        <div class="m-avancee" id="m-avancee" hidden>
+          <div class="m-barre"><i id="m-jauge"></i></div>
+          <ol class="m-etapes" id="m-etapes">${ETAPES.map(([k, n]) => `<li data-etape="${k}"><i></i><span>${n}</span></li>`).join('')}</ol>
+        </div>
+        <p class="m-alerte" id="m-alerte" hidden></p>
+      </section>
       <section class="m-scene">
         <div class="m-ecran" id="m-ecran">
           <img id="m-image" alt="" hidden>
@@ -210,17 +249,17 @@ function construireSuivi() {
           <div class="m-tampon" id="m-tampon" hidden><b>C’est prêt</b></div>
         </div>
         <button class="m-retour-direct" id="m-retour-direct" hidden>${ic('retour')}<span>Revenir au direct</span></button>
-      </section>
-      <section class="m-etat" id="m-etat">
-        <p class="m-sur" id="m-sur"></p>
-        <h1 class="m-titre" id="m-titre"></h1>
-        <p class="m-meta" id="m-meta"></p>
-        <div class="m-avancee" id="m-avancee" hidden>
-          <div class="m-barre"><i id="m-jauge"></i></div>
-          <ol class="m-etapes" id="m-etapes">${ETAPES.map(([k, n]) => `<li data-etape="${k}"><i></i><span>${n}</span></li>`).join('')}</ol>
-        </div>
-        <p class="m-alerte" id="m-alerte" hidden></p>
-        <div class="m-actions" id="m-actions" hidden></div>
+        <div class="m-livraison"><button class="m-bouton sombre" id="m-analyser" aria-label="Analyser cette vidéo pour les réseaux" hidden>${ic('etincelle')}Analyse réseaux</button>
+          <div class="m-actions" id="m-actions" hidden></div></div>
+        <p class="m-description" id="m-description-video" hidden></p>
+        <details class="m-outil" id="m-commentaire" hidden><summary>${ic('bulle')}Commenter un passage</summary>
+          <form id="m-revue"><label>Commentaire à l’image affichée<input maxlength="1200" name="texte" required></label>
+            <label>Fin du passage en secondes (facultatif)<input type="number" step=".01" min="0" name="fin"></label>
+            <button type="submit" class="m-bouton sombre">Enregistrer le retour</button><small role="status"></small></form></details>
+        <details class="m-outil" id="m-collecte" hidden><summary>${ic('dossier')}Déposer ou noter une prise</summary>
+          <a target="_blank" rel="noopener noreferrer">Déposer une prise dans Google Drive ${ic('lien')}</a>
+          <form><label>Nom de la prise<input name="nom" maxlength="200" required></label><label>Note de tournage<input name="note" maxlength="1200" required></label>
+          <button type="submit" class="m-bouton sombre">Garder la note</button><small role="status"></small></form></details>
       </section>
       <section class="m-bloc" id="m-file-bloc" hidden><div class="m-file" id="m-file"></div></section>
       <section class="m-bloc" id="m-gestes-bloc" hidden><h2>En ce moment</h2><ul class="m-gestes" id="m-gestes"></ul></section>
@@ -242,6 +281,33 @@ function construireSuivi() {
 
   // — écrire à l'IA —
   const champ = $('#m-message');
+  $('#m-carnets').onclick=async()=>{
+    const {ouvrirCarnetsVlogs}=await import('/vlogs.js');
+    await ouvrirCarnetsVlogs({api:appel,mobile:true,alerte:notificationsDesVlogs(),film:(id,idee,revision)=>avecBillet('/video/vlog/'+id+'/'+idee+'/'+revision)});
+  };
+  $('#m-analyser').onclick=async()=>{
+    const lecteur=$('#m-video'), v=E?.videos?.find(x=>x.nom===lecteur.dataset.nom && x.revision===lecteur.dataset.revision);
+    if(!v)return;
+    lecteur.pause();
+    const cible=E.projet.cible, args={video:v.nom,revision:v.revision,cible};
+    const {ouvrirRevueVlog}=await import('/vlogs.js');
+    let essai=null;
+    ouvrirRevueVlog({titre:v.titre,nom:v.nom,url:avecBillet(v.src),
+      consulter:()=>appel('POST','/api/note-reseaux',args),lancer:(moteur,refaire)=>appel('POST','/api/analyse-reseaux',{...args,moteur,refaire}),
+      retoucher:async texte=>{
+        if(cible!==E?.projet?.cible || !E.videos.some(x=>x.nom===v.nom&&x.revision===v.revision))throw Error('Rouvre la vidéo du projet avant de la corriger.');
+        if(essai?.texte!==texte)essai={texte,id:Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')};
+        const r=await appel('POST','/api/ecrire',{id:essai.id,cible,message:'Corrige la vidéo « '+v.nom+' » : '+texte},{delai:20000});
+        if(r.etat==='quota_atteint')throw Error('Le forfait est épuisé. Dérush a gardé la demande.');relire(true);
+      }});
+  };
+  let essaiEnvoi = null;
+  $('#m-chat').onclick = () => {
+    const fil = $('#m-fil-bloc');
+    if (!fil.hidden) fil.scrollIntoView({block:'start',behavior:'smooth'});
+    else if (!$('#m-bas').hidden) champ.focus();
+    else note('Le chat est en lecture seule. La conversation apparaîtra ici.');
+  };
   const ajuster = () => { champ.style.height = 'auto'; champ.style.height = `${Math.min(132, champ.scrollHeight)}px`; };
   champ.addEventListener('input', ajuster);
   let envoi = false;
@@ -252,12 +318,18 @@ function construireSuivi() {
     envoi = true;
     $('#m-envoi').disabled = true;
     try {
-      const r = await appel('POST', '/api/ecrire', {message: texte}, {delai: 20000});
-      champ.value = '';
+      const cible=E?.projet?.cible;
+      if (essaiEnvoi?.message!==texte || essaiEnvoi.cible!==cible) {
+        const octets=crypto.getRandomValues(new Uint8Array(16));
+        essaiEnvoi={id:Array.from(octets,b=>b.toString(16).padStart(2,'0')).join(''),cible,message:texte};
+      }
+      const r = await appel('POST', '/api/ecrire', essaiEnvoi, {delai: 20000});
+      essaiEnvoi=null;
+      if (champ.value.trim()===texte) champ.value = '';
       ajuster();
       champ.blur();
       const qui = E?.travail?.nom_ia ?? E?.ia?.nom ?? 'Ton IA';
-      note(r.lance ? `C’est parti : ${qui} s’y met.` : r.lu_en_route ? `Envoyé : ${qui} le lira à son prochain geste.` : 'Envoyé : ton message partira à la fin du travail.');
+      note(r.etat==='quota_atteint' ? 'Le forfait de l’IA est épuisé. Dérush a gardé ta demande.' : r.lance ? `C’est parti : ${qui} s’y met.` : r.lu_en_route ? `Envoyé : ${qui} le lira à son prochain geste.` : 'Envoyé : ton message partira à la fin du travail.');
       relire(true);
     } catch (err) {
       if (err.code === 401) return perdu();
@@ -272,11 +344,25 @@ function construireSuivi() {
     if (!b) return;
     $('#m-confirme').hidden = true;
     if (b.dataset.stop !== 'oui') return;
-    try { await appel('POST', '/api/arreter'); note('Arrêt demandé : l’IA termine son geste en cours.'); relire(true); } catch (err) { if (err.code === 401) return perdu(); note(err.message, true); }
+    try { await appel('POST', '/api/arreter',{cible:E?.projet?.cible}); note('Arrêt demandé : l’IA termine son geste en cours.'); relire(true); } catch (err) { if (err.code === 401) return perdu(); note(err.message, true); }
   });
 
   // — le moniteur, les vidéos, la conversation —
   $('#m-retour-direct').addEventListener('click', () => { videoChoisie = null; afficher(E, E, true); });
+  $('#m-collecte form').onsubmit=async(e)=>{
+    e.preventDefault();const f=e.currentTarget;
+    try {await appel('POST','/api/note-de-prise',{id:f.dataset.collecte,nom:f.elements.nom.value,texte:f.elements.note.value,cible:E?.projet?.cible});f.reset();f.querySelector('small').textContent='Note gardée.';}
+    catch(err){f.querySelector('small').textContent=err.message;}
+  };
+  $('#m-revue').onsubmit = async (e) => {
+    e.preventDefault(); const f = e.currentTarget, v = $('#m-video'), t = v.currentTime;
+    const video = v.dataset.nom, revision = v.dataset.revision;
+    const b = f.querySelector('button'); b.disabled = true;
+    try { const fin=f.elements.fin.value===''?null:Number(f.elements.fin.value);if(fin!==null && (fin<t || fin>v.duration))throw new Error('Choisis la fin du passage après l’image affichée et dans la durée de la vidéo.');
+      await appel('POST','/api/commenter',{video,revision,temps:t,fin,texte:f.elements.texte.value,cible:E?.projet?.cible});
+      if(v.dataset.nom===video && v.dataset.revision===revision){f.reset();f.querySelector('small').textContent='Retour gardé à '+t.toFixed(2)+' s.';} }
+    catch (err) { f.querySelector('small').textContent = err.message; } finally { b.disabled = false; }
+  };
   $('#m-videos').addEventListener('click', (e) => {
     const c = e.target.closest('[data-video]');
     if (!c || e.target.closest('a')) return;
@@ -314,7 +400,8 @@ function menu() {
   f.className = 'm-feuille';
   f.innerHTML = `<div class="m-feuille-carte" role="dialog" aria-label="Menu">
       <p class="m-feuille-titre">${ic('telephone')}<span><b>${esc(E?.appareil ?? 'Ce téléphone')}</b><small>relié à ${esc(E?.ordinateur ?? 'ton ordinateur')} · Dérush ${esc(E?.version ?? '')}</small></span></p>
-      <p class="m-feuille-texte">Cette page passe par ton Wi-Fi, sans Internet. Elle marche tant que Dérush est ouvert sur ton ordinateur.</p>
+      <p class="m-feuille-texte">${aDistance ? 'Cette télécommande fonctionne en 4G, en 5G et en Wi-Fi. Garde Dérush ouvert et le PC éveillé.' : 'Cette page passe par ton Wi-Fi, sans Internet. Elle marche tant que Dérush est ouvert sur ton ordinateur.'}</p>
+      ${E?.peut?.projets ? `<button class="m-ligne" data-menu="projets">${ic('film')}<span>Ouvrir un projet du PC</span></button>` : ''}
       <button class="m-ligne" data-menu="recharger">${ic('maj')}<span>Actualiser</span></button>
       <button class="m-ligne rouge" data-menu="oublier">${ic('fermer')}<span>Ne plus suivre sur ce téléphone</span></button>
       <button class="m-bouton sombre large" data-menu="fermer">Fermer</button>
@@ -324,6 +411,7 @@ function menu() {
     const b = e.target.closest('[data-menu]');
     if (!b && e.target !== f) return;
     const a = b?.dataset.menu;
+    if (a === 'projets') { f.remove(); return choisirProjet(); }
     if (a === 'recharger') return location.reload();
     if (a === 'oublier') {
       if (b.dataset.sur !== '1') { b.dataset.sur = '1'; $('span', b).textContent = 'Touche encore pour confirmer'; return; }
@@ -335,8 +423,33 @@ function menu() {
   });
 }
 
+async function choisirProjet() {
+  if ($('#m-choix-projet')) return;
+  const cible=E?.projet?.cible ?? null;
+  const f=document.createElement('div');
+  f.id='m-choix-projet'; f.className='m-feuille';
+  f.innerHTML='<div class="m-feuille-carte" role="dialog" aria-label="Projets du PC"><h2>Projets du PC</h2><div class="m-projets-liste" role="status">Lecture de la bibliothèque…</div><button class="m-bouton sombre" data-fermer>Fermer</button></div>';
+  document.body.append(f);
+  const liste=f.querySelector('.m-projets-liste');
+  f.querySelector('[data-fermer]').onclick=()=>f.remove();
+  try {
+    const r=await appel('GET','/api/projets');
+    liste.innerHTML=r.projets.map(p=>`<button class="m-ligne" data-id="${esc(p.id)}">${ic('film')}<span><b>${esc(p.titre)}</b><small>${p.ouvert ? 'Projet ouvert · ' : ''}${Number(p.rushes)} rush${p.rushes>1?'s':''}</small></span></button>`).join('') || 'La bibliothèque de Dérush est vide.';
+  } catch(e) { liste.textContent=e.message; return; }
+  let ouverture=false;
+  liste.onclick=async ev=>{
+    const b=ev.target.closest('[data-id]');
+    if (!b || ouverture) return;
+    ouverture=true; b.disabled=true;
+    try { await appel('POST','/api/ouvrir-projet',{id:b.dataset.id,cible},{delai:25000}); f.remove(); relire(true); }
+    catch(e) {note(e.message,true);}
+    finally {ouverture=false; b.disabled=false;}
+  };
+}
+
 /** Le jeton ne vaut plus (téléphone retiré sur l'ordinateur) : retour à « Relie ton téléphone ». */
-function perdu(message = 'Ce téléphone n’est plus relié à Dérush. Rouvre « Suivre sur mon téléphone » sur ton ordinateur, puis scanne le code ou tape ses six chiffres.') {
+function perdu(message = aDistance ? 'Ce téléphone a été déconnecté. Sur le PC, crée une invitation dans « À distance · 5G ».' : 'Ce téléphone n’est plus relié à Dérush. Rouvre « Suivre sur mon téléphone » sur ton ordinateur, puis scanne le code ou tape ses six chiffres.') {
+  for(const d of document.querySelectorAll('dialog.vg-fenetre[open]'))d.close();
   jeton = null;
   garde.retirer(CLE_JETON);
   E = null;
@@ -354,6 +467,12 @@ function poser(cle, element, html) {
 
 function afficher(e, avant = null, force = false) {
   if (!e || !$('#m-ecran')) return;
+  if (avant && avant.projet?.cible !== e.projet?.cible) {
+    const image=$('#m-image'), video=$('#m-video');
+    delete image.dataset.src; image.hidden=true; image.removeAttribute('src');
+    delete video.dataset.video; video.pause(); video.removeAttribute('src'); video.removeAttribute('poster'); video.load();
+    videoChoisie=null; fetePour=null; avant=null; force=true;
+  }
   if (force) for (const k of ['etat', 'videos', 'fil', 'gestes', 'file']) vu[k] = null;
   const t = e.travail;
   const videos = e.videos ?? [];
@@ -365,7 +484,23 @@ function afficher(e, avant = null, force = false) {
   }
   if (t && !avant?.travail) { fetePour = null; videoChoisie = null; }
   if (videoChoisie && !videos.some((x) => x.nom === videoChoisie)) videoChoisie = null;
-  const montree = videoChoisie ? videos.find((x) => x.nom === videoChoisie) : !t ? videos[0] ?? null : null;
+  if (fetePour && avant?.travail && !t) videoChoisie=fetePour;
+  const montree = videoChoisie ? videos.find((x) => x.nom === videoChoisie) : !t && !e.moniteur ? videos[0] ?? null : null;
+  const carnets=$('#m-carnets');
+  carnets.hidden=!e.vlogs;
+  if(e.vlogs) {
+    const compteur=carnets.querySelector('b');
+    compteur.hidden=!e.vlogs.a_revoir;
+    compteur.textContent=e.vlogs.a_revoir?e.vlogs.a_revoir+' à revoir':'';
+    if(avant?.vlogs && e.vlogs.dernieres.some(r=>!avant.vlogs.dernieres.includes(r)))note('Un nouveau vlog est arrivé. Ouvre les carnets pour le regarder.');
+    if(ouvrirLivraisons && !document.querySelector('.vg-fenetre[open]')){
+      ouvrirLivraisons=false;history.replaceState(null,'',location.pathname);queueMicrotask(()=>carnets.click());
+    }
+  }else if(!e.peut?.ecrire){for(const d of document.querySelectorAll('dialog.vg-fenetre[open]'))d.close();}
+  $('#m-analyser').hidden=!(montree?.revision && e.peut?.analyser);
+  const description=$('#m-description-video');
+  description.hidden=!montree?.description;
+  description.textContent=montree?.description ?? '';
 
   // — le haut —
   $('#m-projet').textContent = e.projet?.titre ?? '';
@@ -373,8 +508,21 @@ function afficher(e, avant = null, force = false) {
 
   // — le moniteur —
   const ecran = $('#m-ecran');
+  ecran.hidden = !e.projet && !montree && !t && !e.moniteur;
   const image = $('#m-image');
   const video = $('#m-video');
+  const commentaire=$('#m-commentaire');
+  commentaire.hidden=!(montree?.revision && e.peut?.ecrire);
+  if(commentaire.hidden || video.dataset.revision!==(montree?.revision ?? '') || video.dataset.nom!==(montree?.nom ?? '') || commentaire.dataset.projet!==(e.projet?.cible ?? '')){
+    commentaire.open=false;$('#m-revue').reset();$('#m-revue small').textContent='';
+  }
+  commentaire.dataset.projet=e.projet?.cible ?? '';
+  const collecte=$('#m-collecte'),formulaire=collecte.querySelector('form');
+  collecte.hidden=!(e.collecte && e.peut?.ecrire);
+  if(collecte.hidden || formulaire.dataset.collecte!==(e.collecte?.id ?? '')) {collecte.open=false;formulaire.reset();formulaire.querySelector('small').textContent='';}
+  formulaire.dataset.collecte=e.collecte?.id ?? '';
+  if(e.collecte)collecte.querySelector('a').href=e.collecte.lien;else collecte.querySelector('a').removeAttribute('href');
+  video.dataset.nom = montree?.nom ?? ''; video.dataset.revision = montree?.revision ?? '';
   const vide = $('#m-vide');
   const tally = $('#m-tally');
   const legende = $('#m-legende');
@@ -397,7 +545,7 @@ function afficher(e, avant = null, force = false) {
     legende.hidden = true;
   } else {
     if (!video.hidden) { video.pause?.(); video.hidden = true; }
-    const im = t?.image ?? null;
+    const im = t?.image ?? e.moniteur ?? null;
     if (im) {
       const src = avecBillet(im.src);
       if (image.dataset.src !== src) {
@@ -405,12 +553,13 @@ function afficher(e, avant = null, force = false) {
         // l'image suivante remplace l'ancienne une fois chargée : jamais de trou noir entre deux images
         const pre = new Image();
         pre.onload = () => { if (image.dataset.src === src) { image.src = src; image.hidden = false; vide.hidden = true; } };
+        pre.onerror = () => { if (image.dataset.src === src) { delete image.dataset.src; if (E) E.v=null; } };
         pre.src = src;
       } else if (image.src) { image.hidden = false; vide.hidden = true; }
       if (im.largeur && im.hauteur) format(im.largeur, im.hauteur);
       tally.hidden = !im.direct;
       legende.hidden = false;
-      legende.textContent = im.legende ?? '';
+      legende.textContent = (im.legende ?? '')+(Number.isFinite(im.temps)?' · '+chrono(im.temps):'');
     } else {
       image.hidden = true;
       image.removeAttribute('src');
@@ -431,10 +580,10 @@ function afficher(e, avant = null, force = false) {
         : !e.projet ? 'Aucun projet ouvert' : 'Pas encore de vidéo';
     }
   }
-  $('#m-retour-direct').hidden = !(t && montree);
+  $('#m-retour-direct').hidden = !((t || e.moniteur) && montree);
 
   // — où on en est —
-  const etatHtml = JSON.stringify([t ? [t.titre, t.etape, t.nom_ia, t.niveau, t.arret, t.habituel_s, t.publication] : null, montree?.nom, montree?.le, fetePour, !!e.projet, videos.length, dernierDe(e.fil)?.erreur]);
+  const etatHtml = JSON.stringify([t ? [t.titre, t.etape, t.nom_ia, t.niveau, t.arret, t.habituel_s, t.publication] : null, montree?.nom, montree?.le, fetePour, e.projet?.cible, e.peut?.ecrire, e.peut?.projets, videos.length, dernierDe(e.fil)?.erreur]);
   if (vu.etat !== etatHtml) {
     vu.etat = etatHtml;
     const sur = $('#m-sur');
@@ -453,12 +602,18 @@ function afficher(e, avant = null, force = false) {
       titre.textContent = fetePour === montree.nom ? 'C’est prêt' : montree.titre;
       meta.textContent = [fetePour === montree.nom ? montree.titre : null, montree.duree ? dureeVideo(montree.duree) : null, montree.largeur && montree.hauteur ? `${montree.largeur} × ${montree.hauteur}` : null, montree.taille_lisible, ilYA(montree.le)].filter(Boolean).join(' · ');
       actions.hidden = false;
-      actions.innerHTML = `<a class="m-bouton" href="${esc(avecBillet(montree.src, '&dl=1'))}" download="${esc(montree.nom)}">${ic('importer')}<span>Enregistrer sur mon téléphone</span></a>${montree.description ? `<p class="m-description">${esc(montree.description)}</p>` : ''}`;
+      actions.innerHTML = `<a class="m-bouton" href="${esc(avecBillet(montree.src, '&dl=1'))}" download="${esc(montree.nom)}">${ic('importer')}<span>Télécharger</span></a>`;
     } else {
       sur.textContent = e.projet ? 'Au repos' : 'Sur ton ordinateur';
       titre.textContent = e.projet ? 'Rien en cours' : 'Aucun projet ouvert';
       meta.textContent = e.projet ? (e.peut?.ecrire ? 'Écris ta demande ci-dessous : ton IA monte la vidéo sur ton ordinateur, et tu suis l’avancée ici.' : 'Lance un montage depuis ton ordinateur : tu suivras l’avancée ici.') : 'Ouvre un projet dans Dérush, sur ton ordinateur.';
       actions.hidden = true;
+      if (!e.projet && e.peut?.projets) {
+        meta.textContent='Choisis le projet à monter sur ton PC.';
+        actions.innerHTML='<button class="m-bouton">Ouvrir un projet du PC</button>';
+        actions.querySelector('button').onclick=choisirProjet;
+        actions.hidden=false;
+      }
     }
     if (!t && !montree) meta.classList.add('texte'); else meta.classList.remove('texte');
   }
@@ -562,7 +717,7 @@ async function relire(toutDeSuite = false) {
     const avant = E;
     if (r.pareil) { if (E?.travail && r.depuis_s != null) { E.travail.depuis_s = r.depuis_s; debutLocal = Date.now() - r.depuis_s * 1000; } } else { E = r; afficher(E, avant); }
     if (echecs) { echecs = 0; $('#m-hors').hidden = true; APP.classList.remove('hors'); }
-    pause = E.travail ? (E.travail.rendu ? 900 : 1300) : E.file ? 1600 : 4000;
+    pause = E.travail ? (E.travail.rendu ? 900 : 1300) : E.moniteur || E.file ? 1600 : 4000;
   } catch (e) {
     if (!suivi) return;
     if (e.code === 401) return perdu();
@@ -570,7 +725,7 @@ async function relire(toutDeSuite = false) {
     if (echecs >= 2) {
       $('#m-hors').hidden = false;
       APP.classList.add('hors');
-      $('#m-hors-detail').textContent = e.code === 429 ? 'Trop de demandes : nouvel essai dans un instant.' : echecs > 5 ? 'Ton ordinateur dort, Dérush est fermé, ou ton téléphone a changé de Wi-Fi.' : 'Nouvel essai…';
+      $('#m-hors-detail').textContent = e.code === 429 ? 'Trop de demandes : nouvel essai dans un instant.' : echecs > 5 ? 'Vérifie la connexion du téléphone et que Dérush est ouvert sur le PC.' : 'Nouvel essai…';
     }
     pause = Math.min(8000, 1500 + echecs * 700);
   } finally {

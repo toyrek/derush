@@ -392,6 +392,7 @@ html.natif .biblio { background-image: linear-gradient(var(--fond), rgba(18, 18,
 .carte-arret { width: min(420px, 100%); padding: 30px 28px 24px; border-radius: 18px; background: var(--panneau); border: 1px solid var(--ligne-forte); box-shadow: var(--ombre); text-align: center; }
 .carte-arret h2 { margin: 0 0 8px; font-size: 19px; font-weight: 650; letter-spacing: -.01em; }
 .carte-arret p { margin: 0 0 22px; color: var(--dim); font-size: 14px; line-height: 1.5; }
+#connexion-interrompue { position: fixed; z-index: 9999; top: 10px; left: 50%; transform: translateX(-50%); pointer-events: none; animation: none; }
 @keyframes voile-entree { from { opacity: 0; } to { opacity: 1; } }
 
 /* — Ciseaux, aimant, sélection multiple, essentiel, références — */
@@ -829,6 +830,9 @@ h3.cat-transition .ic, h3.cat-titre .ic, h3.cat-ambiance .ic, h3.cat-son .ic { c
    au-delà des deux tiers, elles défilent entre elles ; la zone d'écriture reste en bas, la conversation garde sa place */
 .cl-pied:not(.attente) { display: flex; flex-direction: column; min-height: 0; max-height: 66%; }
 .cl-pied:not(.attente) > * { flex: none; }
+.cl-pied > .cl-compose { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
+.cl-compose .cl-complements { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.cl-compose :is(.cl-envoi, .cl-delai) { flex: none; }
 .cl-pied > .cl-cartes { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px; }
 .cl-pied > .cl-cartes.deborde { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); }
 .cl-pied .cl-matiere { margin: 0 0 8px; }
@@ -1779,7 +1783,7 @@ body.tire-col iframe, body.tire-lig iframe, body.tire-col video, body.tire-lig v
 /* ——— Les styles vidéo (recettes adaptées d'OpenMotion) : la feuille de choix ——— */
 .feuille.styles { width: min(860px, calc(100vw - 32px)); }
 /* les deux collections (Styles vidéo, Tableaux en mouvement) : un choix large, au-dessus des familles */
-.st-collections { display: flex; margin: 2px 0 8px; padding: 3px; border-radius: 11px; }
+.st-collections { display: flex; flex-wrap: wrap; margin: 2px 0 8px; padding: 3px; border-radius: 11px; }
 .st-collections button { flex: 1; padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .st-collections button small { margin-left: 6px; padding: 1px 7px; border-radius: 99px; background: rgba(255, 255, 255, .1); color: var(--dim); font-size: 10.5px; font-weight: 600; }
 .st-collections button.actif small { background: rgba(255, 122, 60, .22); color: var(--braise-2); }
@@ -2194,4 +2198,100 @@ details[open] > summary .deplier { transform: rotate(-90deg); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .outils-editeur[open] .outils-liste, .cl-fil > .cl-b.cl-arrive { animation: apparait .18s ease-out; }
+}
+
+.at-comparer{position:relative;background:#141414;aspect-ratio:16/9;margin:.8rem 0}.at-comparer video{position:absolute;width:100%;height:100%;object-fit:contain;inset:0}.at-comparer video:last-child{clip-path:inset(0 0 0 50%)}
+.at-angles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.75rem}.at-angles video,[data-corps]>video{width:100%;max-height:34vh;object-fit:contain;background:#161616}
+[data-corps] label{display:inline-flex;align-items:center;gap:.45rem;margin:.3rem .6rem .35rem 0}
+.at-curve,[data-courbe]{display:block;width:100%;height:124px;margin:.7rem 0;background:#25262a;color:#87cbbc;touch-action:none}.at-curve circle{fill:#fff;stroke:#398b7a;stroke-width:2}.at-texte{white-space:pre-wrap}
+.at-vignette{display:inline-block;vertical-align:middle;margin-right:.5rem;border-radius:4px}
+
+/* La bibliothèque met d’abord les projets à portée de main. */
+.biblio-tete { position:relative; z-index:2; flex-wrap:wrap; gap:14px; padding-bottom:24px; margin-bottom:30px; border-bottom:1px solid var(--ligne-forte); }
+.biblio-tete > div { min-width:0; flex:0 1 auto; }
+.biblio-tete p { white-space:normal; }
+.biblio-navigation, .biblio-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.biblio-navigation { margin-left:auto; }
+.biblio-navigation .outils-liste { z-index:4; }
+.biblio-navigation > .btn, .biblio-navigation summary { height:36px; }
+.biblio-section { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:14px; margin-bottom:22px; }
+.biblio-section h2 { margin:0; font:400 clamp(29px,3vw,40px)/1.12 var(--affiche); text-transform:uppercase; }
+.biblio-actions .btn { height:40px; }
+.btn.biblio-creer, .btn.studio-principal { background:var(--braise); color:#210f09; font-weight:700; }
+.btn.biblio-creer:hover, .btn.studio-principal:hover { filter:brightness(1.09); }
+.biblio-filtres { margin:0 0 16px; }
+.biblio-vide { padding:24px; color:var(--texte); border:1px dashed var(--ligne-forte); border-radius:var(--r); }
+.biblio-vide p { margin:5px 0 0; color:var(--dim); }
+.projet button.affiche { width:100%; padding:0; border:0; border-radius:0; }
+.projet button.affiche:not([style]) .ic { width:30px; height:30px; color:rgba(255,255,255,.4); }
+.projet:focus-within .menu-projet { display:flex; }
+.projet button.affiche:focus-visible { outline-offset:-4px; }
+.biblio-livraisons { display:flex; align-items:center; gap:7px; width:100%; min-height:36px; padding:7px 13px; border:0; border-top:1px solid var(--ligne); background:transparent; color:var(--texte); font-size:12px; font-weight:600; text-align:left; }
+.biblio-livraisons .ic { width:14px; height:14px; color:var(--braise-2); }
+.biblio-livraisons:hover { background:var(--panneau-2); }
+.biblio-guide { margin:24px 0; }
+.biblio-guide > summary { width:fit-content; color:var(--dim); padding:7px 0; font-weight:600; }
+.biblio-guide[open] .guide { margin-top:12px; }
+#biblio-projets + .don-banniere { margin-top:24px; }
+.biblio :where(button,summary):focus-visible, .medias-dossiers :focus-visible,
+.feuille-atelier :focus-visible, .feuille-voix :focus-visible { outline:2px solid var(--braise-2); outline-offset:2px; }
+.medias-dossiers { min-width:0; margin:2px 0; color:var(--dim); }
+.medias-dossiers summary { display:flex; align-items:center; gap:7px; padding:7px 4px; font-size:12px; font-weight:600; list-style:none; }
+.medias-dossiers summary::-webkit-details-marker { display:none; }
+.medias-dossiers summary::after { content:'›'; margin-left:auto; padding-inline:4px; font:18px/1 var(--tc); }
+.medias-dossiers[open] summary::after { transform:rotate(90deg); }
+.medias-dossiers .ic { width:15px; color:var(--braise-1); }
+.medias-dossiers .btn { display:grid; justify-content:start; text-align:left; height:auto; width:100%; padding:8px 12px; margin-block:3px; gap:1px; white-space:normal; }
+.medias-dossiers small { font-size:11px; color:var(--dim); }
+
+/* Même en-tête pour les outils de montage et le studio voix. */
+.feuille.feuille-atelier, .feuille.feuille-voix { width:min(940px,calc(100vw - 32px)); padding:0; background:var(--fenetre); }
+.feuille.feuille-voix { width:min(740px,calc(100vw - 32px)); }
+.studio-entete { display:flex; align-items:center; gap:12px; padding:17px 22px; border-bottom:1px solid var(--ligne-forte); background:var(--panneau); }
+.studio-signe { flex:none; width:36px; height:36px; display:grid; place-items:center; border-radius:9px; background:rgba(255,122,60,.13); color:var(--braise-2); }
+.studio-entete h3 { margin:0; font:400 27px/1.16 var(--affiche); text-transform:uppercase; letter-spacing:.02em; }
+.studio-entete h3:focus { outline:none; }
+.studio-fermer { margin-left:auto; width:36px; height:36px; }
+.at-disposition { display:grid; grid-template-columns:154px minmax(0,1fr); min-height:min(350px,60vh); }
+.at-disposition [data-familles] { padding:14px 8px; border-right:1px solid var(--ligne); background:var(--panneau); }
+.at-disposition [data-familles] button { display:flex; align-items:center; gap:9px; width:100%; padding:11px; margin-bottom:3px; background:transparent; color:var(--dim); text-align:left; border:0; border-radius:7px; font-weight:600; }
+.at-disposition [data-familles] button:hover { color:var(--texte); background:var(--panneau-2); }
+.at-disposition [data-familles] button[aria-pressed=true] { color:#ffb48a; background:rgba(255,122,60,.13); }
+.at-travail { min-width:0; padding:18px 22px 24px; }
+.at-travail [data-onglets] { padding-bottom:14px; border-bottom:1px solid var(--ligne); margin-bottom:17px; }
+.at-travail [data-groupe]:not([hidden]), .at-commandes { display:flex; align-items:center; flex-wrap:wrap; gap:5px; }
+.at-travail [data-onglets] .btn { min-height:32px; height:auto; padding:6px 9px; color:var(--dim); background:transparent; }
+.at-travail [data-onglets] .btn[aria-pressed=true] { color:var(--texte); background:var(--carte); }
+.at-travail [data-corps] { min-width:0; overflow-wrap:anywhere; }
+.at-travail [data-corps] > h4 { margin:10px 0; font-size:17px; }
+.at-travail [data-corps] .rangee { flex-wrap:wrap; }
+.at-travail :is(input:not([type=checkbox],[type=range]),select,textarea) { max-width:100%; min-width:0; background:var(--fond); border:1px solid var(--ligne-forte); border-radius:7px; color:var(--texte); padding:7px 8px; }
+.at-travail [data-corps] .btn { min-height:30px; height:auto; white-space:normal; }
+.at-travail .at-formulaire { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)); margin:12px 0 18px; }
+.at-travail .at-formulaire label { display:grid; gap:5px; margin:0; color:var(--dim); font-size:12px; }
+.at-formulaire .at-large { grid-column:1 / -1; }
+.at-commandes [data-action=ajouter] { background:var(--braise); color:#210f09; font-weight:700; }
+.at-travail [data-info]:empty { display:none; }
+.at-travail [data-info] { color:var(--dim); }
+@media(max-width:720px) {
+  .biblio-interieur { padding:22px 16px 40px; }
+  .biblio-tete { margin-bottom:22px; padding-bottom:16px; }
+  .biblio-navigation { width:100%; margin:0; }
+  .biblio-navigation .outils-editeur { margin-left:auto; }
+  .biblio-tete > img { width:44px; height:44px; }
+  .biblio-tete > div { flex:1; }
+  .biblio-tete h1.marque { font-size:32px; }
+  .biblio-tete h1.marque img.iabai { height:38px; }
+  .biblio-tete p { font-size:12px; }
+  .biblio-pied { flex-wrap:wrap; }
+  .biblio-chemin { flex:1 1 74%; min-width:0; overflow-wrap:anywhere; }
+  .biblio-pied .espace { display:none; }
+  .biblio-actions .btn, .biblio-navigation .btn { min-height:44px; }
+  .grille-projets { grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr)); }
+  .at-disposition { display:block; min-height:0; }
+  .at-disposition [data-familles] { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:2px; padding:6px; border:0; border-bottom:1px solid var(--ligne); }
+  .at-disposition [data-familles] button { flex-direction:column; justify-content:center; gap:2px; padding:7px 2px; margin:0; }
+  .at-travail { padding:12px; }
+  .at-travail [data-onglets] .btn { min-height:40px; }
+  .studio-entete { padding:12px 14px; }
 }

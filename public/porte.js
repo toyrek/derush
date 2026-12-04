@@ -4,6 +4,9 @@
 import {FORMATS, CADENCES, GENRES_BLOC, sequence, segmentA, surGrille, borner, arrondi, nouvelId, couleurPropre, couleurAuto, dureeLisible, REGLAGES_COULEUR, vitesseDe, sourceDe, fonduPropre, VITESSE_MIN, VITESSE_MAX, nomVitesse, transitionPropre, transitionsDuMontage, AMBIANCES} from '/commun.js';
 import {CATALOGUE, LOOKS, POLICES, STYLES_SOUS_TITRES, styleComplet, reglagesDe, resumeEffet} from '/moteur.js';
 import {jpegMiniature} from './miniatures.js';
+import {PARAMETRES_CLES, clesPropres} from '/moteur.js';
+import {contenuMontage, revisionMontage, differences, retablirChamp, interpreterRetouche, GESTES_LOT} from './revision.js';
+import {gestesMulticam} from './multicam.js';
 
 const t3 = (x) => arrondi(Number(x) || 0, 3);
 const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -39,6 +42,7 @@ export function creerPorte(c) {
   let curseur = null;
   let effacer = null;
   function presence(ia, {t = null, id = null, texte = ''} = {}) {
+    if (c.simulation) return;
     try {
       const tl = document.querySelector('#tl-interieur');
       if (!tl) return;
@@ -142,7 +146,110 @@ export function creerPorte(c) {
   }
   const sonNeuf = (actif) => ({actif, gain_db: 0, version: 'original', avant_s: 0, apres_s: 0});
 
+  const propositions = new Map(), journal = [];
+  const cleProjet = () => (c.cleProjet?.() ?? P().titre) + '/' + P().sequence;
+  const revision = () => revisionMontage(P(), cleProjet());
+  async function ajouterAuJournal(nom, ia, avant, apres) {
+    const gestes = differences(avant, apres);
+    if (!gestes.length) return;
+    const entree={id: crypto.randomUUID(), projet: cleProjet(), demande: c.demande?.() ?? null, nom, ia, le: Date.now(), gestes};
+    journal.unshift(entree);
+    if (journal.length > 100) journal.pop();
+    if(c.garderJournal)await c.garderJournal(P().sequence,entree).catch(()=>{});
+  }
+  async function journalCourant() {
+    const cle=cleProjet(),enMemoire=journal.filter(j=>j.projet===cle);
+    if(!c.lireJournal)return enMemoire;
+    const gardes=await c.lireJournal().catch(()=>[]);
+    if(cle!==cleProjet())return [];
+    return [...new Map([...enMemoire,...gardes].map(j=>[j.id,j])).values()].sort((a,b)=>b.le-a.le).slice(0,100);
+  }
+  async function simuler({gestes}, ia) {
+    if (!Array.isArray(gestes) || !gestes.length || gestes.length > 50) refus('Propose de 1 à 50 gestes de montage.');
+    const p = P(), cle = cleProjet(), copie = structuredClone(p), avant = contenuMontage(p);
+    const rev = await revisionMontage(copie, cle);
+    const essai = creerPorte({...c, simulation: true, P: () => copie, media: (id) => copie.medias.find((m) => m.id === id),
+      modifier: (f) => f(), rafraichirMedias: () => {}, recaler: () => {}, ancrer: () => {}});
+    const resultats = [];
+    for (const g of gestes) {
+      if (!GESTES_LOT.includes(g?.outil) || (g.outil === 'regler_son' && g.arguments?.version === 'clair')) refus('Ce geste nécessite un appel individuel : ' + g?.outil);
+      resultats.push((await essai.jouer(g.outil, g.arguments ?? {}, ia)).donnees);
+    }
+    const token = crypto.randomUUID(), apres = contenuMontage(copie);
+    propositions.set(token, {cle, rev, avant:JSON.stringify(avant), apres, applique: false});
+    if (propositions.size > 40) propositions.delete(propositions.keys().next().value);
+    return {donnees: {proposition: token, revision: rev, duree_avant: sequence(p).duree, duree_apres: sequence(copie).duree, changements: differences(avant, apres), resultats}};
+  }
   const GESTES = {
+    preparer_multicam(a,ia) {return simuler({gestes:gestesMulticam(P(),a,sequence(P()).duree)},ia);},
+    imbriquer_sequence(a){return c.changerSequence('/api/atelier-editorial/chapitre',a);},
+    reporter_correction(a){return c.changerSequence('/api/atelier-editorial/report',a);},
+    async reprendre_plans_variante(a){
+      if(a.revision!==undefined)return c.changerSequence('/api/atelier-editorial/plans-variante',a);
+      if(await c.sauverMaintenant?.()===false)refus('La séquence ouverte doit être enregistrée.');
+      const r=await c.api('POST','/api/atelier-editorial/plans-variante',a);return {donnees:r.resultat};
+    },
+    async proteger_passage(a) { const p=P(); if(await c.sauverMaintenant?.()===false) refus('Enregistrement impossible.');
+      const r=await c.api('POST','/api/atelier-editorial/regler_protection',a);if(c.P()===p)p.protections=r.donnees;return r; },
+    lire_protections() { return {donnees:(P().protections ?? []).filter((x)=>x.sequence===P().sequence)}; },
+    async editer_sous_titres(a) { const p=P(),id=p.sequence; if(await c.sauverMaintenant?.()===false) refus('Enregistrement impossible.');
+      const r=await c.api('POST','/api/atelier-editorial/regler_sous_titres',a);
+      if(c.P()===p){p.textes_par_sequence={...p.textes_par_sequence,[id]:r.donnees};c.rafraichirTexte?.();}return r; },
+    regler_image_cle(args) {
+      const {it}=trouver(args.id), k=args.parametre, t=args.temps;
+      if (!it.media || !Object.hasOwn(PARAMETRES_CLES,k) || !Number.isFinite(t) || t<0 || t>(it.sortie-it.entree)/vitesseDe(it)+0.001) refus('Point ou plan hors limites.');
+      const [min,max]=PARAMETRES_CLES[k];
+      if(!args.retirer && (!Number.isFinite(args.valeur) || args.valeur<min || args.valeur>max)) refus('Valeur attendue entre '+min+' et '+max+'.');
+      const points=(it.cles?.[k] ?? []).filter((p)=>Math.abs(p.temps-t)>0.0001);
+      if(!args.retirer) points.push({temps:t,valeur:args.valeur,courbe:args.courbe});
+      if(points.length>200) refus('Deux cents points au maximum par paramètre.');
+      c.modifier(()=>{it.cles=clesPropres({...it.cles,[k]:points});}); return {donnees:it.cles};
+    },
+    lire_images_cles({id}) { return {donnees:trouver(id).it.cles ?? {}}; },
+    remplacer_prise(args, ia) {
+      const x=trouver(args.id), m=media(args.media);
+      if(x.ou!=='montage' || x.it.type!=='plan') refus('Sélectionne le plan contenant la réplique à remplacer.');
+      const {a,b}=passage(m,args);
+      c.modifier(()=>Object.assign(x.it,{media:m.id,entree:a,sortie:b}));
+      presence(ia,{id:x.it.id,texte:'remplace la prise'}); return {donnees:{id:x.it.id,media:m.id,entree:a,sortie:b}};
+    },
+    async monter_storyboard(_, ia) {
+      const {donnees} = await c.api('POST','/api/atelier-editorial/lire_storyboard',{});
+      return simuler({gestes:donnees.cartes.map((x) => x.manque?{outil:'ajouter_case',arguments:{genre:'scene',duree:x.a,titre:x.texte,consigne:x.texte}}:{outil:'ajouter_plan',arguments:{media:x.media,entree:x.de,duree:x.a-x.de,titre:x.texte}})},ia);
+    },
+    creer_variante(a) { return c.changerSequence('/api/sequences',{copier:a.sequence || P().sequence,nom:String(a.nom || '').slice(0,80),ouvrir:true}); },
+    ouvrir_sequence(a) { return c.changerSequence('/api/sequences/activer',{id:a.sequence}); },
+    reprendre_livraison(a) { return c.changerSequence('/api/sequences/depuis-ia',{version:a.version,video:a.video ?? 0,ouvrir:true}); },
+    simuler_gestes: simuler,
+    async appliquer_gestes({proposition, revision: attendue}, ia) {
+      const q = propositions.get(proposition);
+      if (!q || q.cle !== cleProjet() || q.rev !== attendue) refus('Proposition inconnue pour cette séquence et cette révision. Simule à nouveau.');
+      if (q.applique) return {donnees: {applique: true, deja: true}};
+      const empreinte = await revision();
+      if (q.applique) return {donnees: {applique: true, deja: true}};
+      const p = P(), avant = contenuMontage(p);
+      if (q.cle !== cleProjet() || empreinte !== q.rev || JSON.stringify(avant)!==q.avant) refus('La timeline a changé. Relis le montage et simule les gestes à nouveau.');
+      c.modifier(() => Object.assign(p, structuredClone(q.apres)));
+      q.applique = true;
+      await ajouterAuJournal('Lot de gestes', ia, avant, p);
+      return {donnees: {applique: true, deja: false}};
+    },
+    async revoir_gestes() { return {donnees: (await journalCourant()).map(({projet,...entree})=>entree)}; },
+    async restaurer_changement({demande, numero}) {
+      const entree = (await journalCourant()).find((j) => j.id === demande);
+      const geste = Number.isInteger(numero) && entree?.gestes[numero];
+      if (!geste) refus('Changement inconnu. Relis revoir_gestes.');
+      const copie = contenuMontage(P());
+      retablirChamp(copie, geste);
+      c.modifier(() => { P()[geste.piste] = copie[geste.piste]; });
+      return {texte: 'Changement rétabli.'};
+    },
+    async retouche_locale({texte, id, temps}, ia) {
+      const t = nombre(temps) ?? c.tete(), it = id ? trouver(id).it : segmentA(seq(), t)?.it;
+      const geste = interpreterRetouche(texte, {temps: t, id: it?.id, gain: it?.son?.gain_db ?? 0});
+      const r = await simuler({gestes: [geste]}, ia);
+      return {donnees: {...r.donnees, geste}};
+    },
     async dessiner_miniature({cible, lot, recette, sources}) {
       const urls = Object.fromEntries(sources.map((image) => [image, '/miniature?' + new URLSearchParams({...cible, image, lot, j: c.jeton})]));
       return {jpeg: await jpegMiniature(recette, urls)};
@@ -178,10 +285,11 @@ export function creerPorte(c) {
     ajouter_plan(args, ia) {
       const m = media(args.media);
       const {a, b} = passage(m, args);
+      if(args.vitesse!==undefined && (m.type==='image' || !Number.isFinite(args.vitesse) || args.vitesse<VITESSE_MIN || args.vitesse>VITESSE_MAX))refus('Vitesse de lecture invalide.');
       const k = place(args);
       let it;
       c.modifier(() => {
-        it = {id: nouvelId(P(), 'P'), type: 'plan', media: m.id, entree: a, sortie: b, titre: String(args.titre ?? '').slice(0, 200), notes: '', tags: [], son: sonNeuf(true)};
+        it = {id: nouvelId(P(), 'P'), type: 'plan', media: m.id, entree: a, sortie: b, titre: String(args.titre ?? '').slice(0, 200), notes: '', tags: [], son: sonNeuf(args.son!==false),...(args.vitesse && args.vitesse!==1 ? {vitesse:args.vitesse}:{})};
         P().montage.splice(k, 0, it);
       });
       const s = segDe(it.id);
@@ -194,9 +302,13 @@ export function creerPorte(c) {
       const {a, b} = passage(m, args);
       const cadre = args.cadre === 'incrustation' ? 'incrustation' : 'plein';
       const son = args.son === undefined ? m.type === 'audio' : !!args.son;
+      if(args.son_seul && (m.type!=='video' || !son))refus('Choisis un rush vidéo et active son son.');
+      if(args.voix_off && (!son || (m.type!=='audio' && !args.son_seul)))refus('La voix off doit être un son audible.');
       let s;
       c.modifier(() => {
         s = {id: nouvelId(P(), 'S'), media: m.id, entree: a, sortie: b, debut, titre: String(args.titre ?? '').slice(0, 200), notes: '', cadre, son: sonNeuf(son)};
+        if(args.son_seul)s.son_seul=true;
+        if(args.voix_off)s.voix_off=true;
         P().superpositions.push(s);
       });
       presence(ia, {t: debut, id: s.id, texte: `pose « ${m.nom} » par-dessus`});
@@ -668,7 +780,7 @@ export function creerPorte(c) {
       if (!['annuler', 'retablir'].includes(args.action)) refus('« action » : annuler ou retablir.');
       const avant = c.historique();
       if ((args.action === 'annuler' ? avant.annuler : avant.refaire) === 0) refus(args.action === 'annuler' ? 'Rien à annuler.' : 'Rien à rétablir.');
-      c.annuler(args.action === 'annuler' ? 1 : -1);
+      if(c.annuler(args.action === 'annuler' ? 1 : -1)===false)refus('Une protection empêche cette modification.');
       presence(ia, {t: c.tete(), texte: args.action === 'annuler' ? 'annule' : 'rétablit'});
       return {texte: args.action === 'annuler' ? 'Dernier changement annulé.' : 'Changement rétabli.', donnees: c.historique()};
     },
@@ -681,9 +793,9 @@ export function creerPorte(c) {
     const f = GESTES[appel.nom];
     try {
       if (!f) throw new Error(`« ${appel.nom} » ne se joue pas dans la fenêtre.`);
-      const resultat = await f(appel.args ?? {}, appel.ia || 'Une IA');
+      const resultat = await executer(appel.nom, appel.args ?? {}, appel.ia || 'Une IA');
       // enregistré avant la réponse : ce que l'IA demande ensuite au serveur (une image, la vidéo finale) est à jour
-      if (c.P()) await c.sauverMaintenant?.();
+      if (c.P() && await c.sauverMaintenant?.() === false) throw new Error('La fenêtre n’a pas pu enregistrer le montage.');
       await c.api('POST', '/api/porte/reponse', {id: appel.id, resultat});
     } catch (e) {
       await c.api('POST', '/api/porte/reponse', {id: appel.id, erreur: String(e?.message ?? e)}).catch(() => {});
@@ -716,11 +828,17 @@ export function creerPorte(c) {
       setTimeout(fin, ms * 4 + 2000);
     });
   }
+  async function executer(nom, args, ia) {
+    const avant = !c.simulation && GESTES_LOT.includes(nom) ? contenuMontage(P()) : null;
+    const r = await GESTES[nom](args, ia);
+    if (avant) await ajouterAuJournal(nom, ia, avant, P());
+    return r;
+  }
   return {
     demarrer() { if (!enMarche) { enMarche = true; attendre(400).then(tour); } },
     etat: () => ({actif, en_marche: enMarche, tours}),
     /** Pour les essais : jouer un geste directement, sans passer par le serveur. */
-    jouer: (nom, args, ia = 'Essai') => GESTES[nom](args ?? {}, ia),
+    jouer: (nom, args, ia = 'Essai') => executer(nom, args ?? {}, ia),
     gestes: () => Object.keys(GESTES),
   };
 }

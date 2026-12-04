@@ -10,6 +10,7 @@
 <link rel="icon" href="/icone.svg">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/publication.css">
+<link rel="stylesheet" href="/vlogs.css">
 <link rel="stylesheet" href="/tuto.css">
 <link rel="stylesheet" href="/createur.css">
 <link rel="stylesheet" href="/enregistrer.css">
@@ -197,7 +198,8 @@
       <div class="outils-liste" role="group" aria-label="Outils du projet">
         <button id="b-retours"><svg class="ic"><use href="#i-bulle"/></svg>Retours de l’IA<span id="nb-retours" class="cache"></span></button>
         <button id="b-miniature"><svg class="ic"><use href="#i-image"/></svg>Créer une miniature</button>
-        <button id="b-telephone"><svg class="ic"><use href="#i-tel-direct"/></svg>Suivre sur mon téléphone</button>
+        <button id="b-telephone"><svg class="ic"><use href="#i-tel-direct"/></svg>Piloter depuis mon téléphone</button>
+        <button id="b-studio-voix"><svg class="ic"><use href="#i-micro"/></svg>Inviter une voix off</button>
         <button id="b-tableau"><svg class="ic"><use href="#i-tableau"/></svg>Tableau de bord</button>
         <button id="b-reglages"><svg class="ic"><use href="#i-reglages"/></svg>Réglages et moteurs</button>
         <button id="b-aide"><svg class="ic"><use href="#i-aide"/></svg>Raccourcis clavier<kbd>?</kbd></button>
@@ -205,6 +207,7 @@
     </details>
     <button class="btn connexion-editeur" id="b-connexions" title="Connexions aux IA et aux services"><svg class="ic"><use href="#i-prise"/></svg>Connexions</button>
     <button class="icone-btn coeur" id="b-soutenir" title="Dérush est gratuit : découvre l’association qui le fait, et soutiens-la"><svg class="ic"><use href="#i-coeur"/></svg></button>
+    <button class="btn" id="b-atelier-montage" title="Comparer, organiser les prises et revoir les gestes"><svg class="ic"><use href="#i-tableau"/></svg><span>Atelier</span></button>
     <button class="btn exporter" id="b-exporter" title="Exporter ta vidéo : ta timeline ou celle de l’IA, en 1080p, 2K ou 4K"><svg class="ic"><use href="#i-rendu"/></svg><span>Exporter</span></button>
     <button class="btn claude" id="b-claude" title="Écris ce que tu veux : ton IA monte la vidéo à partir de tes rushes"><svg class="ic plein"><use href="#i-etincelle"/></svg><span>Demander à l’IA</span></button>
   </header>
@@ -222,7 +225,11 @@
         <button class="importer-grand" data-a="importer" title="Choisir des vidéos, des sons ou des photos sur ton ordinateur"><svg class="ic"><use href="#i-importer"/></svg><span><b>Importer</b><small>ou glisse tes fichiers ici</small></span></button>
         <button class="importer-grand enregistrer-grand" data-a="enregistrer" title="Enregistrer ta voix (micro) ou te filmer (webcam), sans quitter Dérush"><svg class="ic"><use href="#i-micro"/></svg><span><b>Enregistrer</b><small>ta voix ou ta webcam</small></span></button>
         <button class="importer-grand drive-grand" data-a="drive" title="Retrouver tes rushes dans ton Google Drive : écris ce que tu cherches (« le vendredi au Japon »), ou choisis dossier par dossier"><span class="logo l-drive" style="--t:26px"><img src="/logos/googledrive.svg" alt="" draggable="false"></span><span><b><i class="long">Depuis mon </i>Drive</b><small>« le vendredi au Japon »</small></span></button>
-        <button class="btn disque-local" data-a="disque-local" title="Indexer un dossier de tournage et retrouver un passage"><svg class="ic"><use href="#i-dossier"/></svg>Dérusher un disque<svg class="ic" aria-hidden="true"><use href="#i-img-plus"/></svg></button>
+        <details class="medias-dossiers">
+          <summary><svg class="ic" aria-hidden="true"><use href="#i-dossier"/></svg>Dossiers de tournage</summary>
+          <button type="button" class="btn" data-a="disque-local">Dérusher un disque<small>Retrouver un passage dans les rushs</small></button>
+          <button type="button" class="btn" data-a="carnets-vlogs">Carnets de vlogs<small>Préparer des vidéos par journée</small></button>
+        </details>
         <div class="trouver"><svg class="ic"><use href="#i-loupe"/></svg><input id="trouver" type="search" placeholder="Chercher dans les rushes…" aria-label="Chercher une image ou des mots prononcés dans les rushes" autocomplete="off" spellcheck="false"></div>
         <div id="trouver-res" class="trouver-res cache"></div>
         <div id="grille-medias" class="grille-medias"></div>
@@ -354,6 +361,7 @@
 <div id="voile" class="voile cache"><div id="feuille" class="feuille"></div></div>
 <div id="bulle" class="bulle cache"></div>
 <div id="notes" class="notes"></div>
+<div id="connexion-interrompue" class="note cache" role="status">Connexion à Dérush interrompue. Cette fenêtre se reconnecte automatiquement. Si tu as quitté Dérush, rouvre l’application.</div>
 <div id="depot" class="depot cache"><svg class="cadre-depot" aria-hidden="true"><rect x="14" y="14" width="96%" height="94%" rx="22"/></svg><div><svg class="ill" viewBox="0 0 160 120" aria-hidden="true"><use href="#ill-rushes"/></svg><b>Lâche tout ici</b><small>Vidéos, sons, photos : ils restent à leur place sur ton ordinateur, même très lourds.<br>Sur la timeline, ils se posent là où tu lâches.</small></div></div>
 <input type="file" id="f-pieces" multiple hidden>
 <script type="module" src="/app.js"></script>

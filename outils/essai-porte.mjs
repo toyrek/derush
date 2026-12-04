@@ -76,6 +76,12 @@ const a = process.argv.slice(2);
 const v = a[a.lastIndexOf('--mcp-config') + 1];
 const cfg = JSON.parse(v.trim().startsWith('{') ? v : fs.readFileSync(v, 'utf8'));
 const srv = cfg.mcpServers.derush;
+if (!srv && fs.existsSync('contexte.md')) {
+  const axes = ['accroche','structure','rythme','son','texte','format','fin','originalite'].map((id) => ({id,note:8,constat:'Passage examiné.',conseil:'Garder la coupe.'}));
+  fs.writeFileSync('reponse.json', JSON.stringify({axes,verdict:'Film d’essai.',reseaux:{youtube:{note:8}},priorites:[{titre:'Raccourcir la pause',demande:'Revoir la pause après la première phrase.'}]}));
+  console.log(JSON.stringify({type:'result',subtype:'success',result:'Analyse écrite.'}));
+  process.exit(0);
+}
 const classique = a.includes('--input-format');
 fs.writeFileSync('lancement.json', JSON.stringify({args: a, permis: a[a.indexOf('--allowedTools') + 1] ?? null, classique, consignes: classique ? fs.readFileSync(a[a.indexOf('--append-system-prompt-file') + 1], 'utf8').slice(0, 4000) : null}));
 const out = (j) => process.stdout.write(JSON.stringify(j) + '\\n');
@@ -238,7 +244,7 @@ const notif = await demander({jsonrpc: '2.0', method: 'notifications/initialized
 essai('une notification : 202, sans corps', notif.code === 202 && notif.corps === null);
 const ping = await demander({jsonrpc: '2.0', id: 'p', method: 'ping'});
 essai('ping : une réponse vide', ping.code === 200 && json(ping.corps) === json({jsonrpc: '2.0', id: 'p', result: {}}));
-const lot = await demander([{jsonrpc: '2.0', id: 7, method: 'ping'}, {jsonrpc: '2.0', method: 'notifications/cancelled'}, {jsonrpc: '2.0', id: 8, method: 'resources/list'}]);
+const lot = await demander([{jsonrpc: '2.0', id: 7, method: 'ping'}, {jsonrpc: '2.0', method: 'notifications/cancelled'}, {jsonrpc: '2.0', id: 8, method: 'methode/inconnue'}]);
 essai('un lot : une réponse par demande, dans l’ordre (une méthode inconnue : −32601)', Array.isArray(lot.corps) && lot.corps.length === 2 && lot.corps[0].id === 7 && lot.corps[1].error?.code === -32601, lot.corps);
 const sansCle = await demander({jsonrpc: '2.0', id: 1, method: 'ping'}, {entetes: {authorization: 'Bearer 1234'}});
 const site = await demander({jsonrpc: '2.0', id: 1, method: 'ping'}, {entetes: {origin: 'https://site-etranger.example'}});
@@ -352,7 +358,7 @@ setTimeout(() => process.exit(0), 90000);
   const r1 = await p1.outil('lister_projets');
   const lanc = fs.existsSync(path.join(ouvSupport, 'lancement.json')) ? JSON.parse(fs.readFileSync(path.join(ouvSupport, 'lancement.json'), 'utf8')) : null;
   essai('la liste des outils ne lance rien ; l’appel d’un outil ouvre Dérush (sur son dernier port), attend sa porte, et passe l’appel',
-    l1.result?.tools?.length === O.DEFINITIONS.length && !lanceAvant && !r1.isError && /faux Dérush ouvert par le pont répond à lister_projets/.test(r1.content?.[0]?.text ?? '') && lanc?.args.join(' ') === `--port ${portOuv}`,
+    l1.result?.tools?.length === O.definitionsPour('2025-11-25', true).length && !lanceAvant && !r1.isError && /faux Dérush ouvert par le pont répond à lister_projets/.test(r1.content?.[0]?.text ?? '') && lanc?.args.join(' ') === `--port ${portOuv}`,
     {r1: r1.content?.[0]?.text, args: lanc?.args, erreurs: p1.erreurs.join('').slice(-300)});
   essai('… Dérush est lancé sans ce qui appartient à l’app d’IA (session de Claude Code, clés, nom du curseur)',
     !!lanc && !lanc.env.some((k) => /^(CLAUDE|ANTHROPIC|OPENAI)|^DERUSH_PORTE_IA$/i.test(k)) && lanc.env.includes('DERUSH_SUPPORT'), lanc?.env.filter((k) => /CLAUDE|ANTHROPIC|OPENAI|DERUSH/i.test(k)));
@@ -397,7 +403,7 @@ fs.appendFileSync(${JSON.stringify(TRACE)}, JSON.stringify({a, dossier: process.
 const f = process.env.HOME + '/.claude.json';
 const j = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {};
 j.mcpServers ??= {};
-if (a[0] === 'mcp' && a[1] === 'add') j.mcpServers[a[4]] = {type: 'stdio', command: a[6], args: a.slice(7)};
+if (a[0] === 'mcp' && a[1] === 'add') {const k=a.indexOf('--');j.mcpServers[a[4]] = {type: 'stdio', command:a[k+1],args:a.slice(k+2)};}
 if (a[0] === 'mcp' && a[1] === 'remove') delete j.mcpServers[a[4]];
 fs.writeFileSync(f, JSON.stringify(j));
 `);
@@ -407,7 +413,7 @@ const rc = PA.brancherApp('claude-code', {claude: FAUX_CLAUDE});
 const trace = fs.readFileSync(TRACE, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 delete process.env.CLAUDE_CONFIG_DIR;
 essai('Claude Code : la commande officielle « claude mcp add --scope user derush -- /bin/sh <lanceur> », sur le compte principal de la personne',
-  rc.fait && JSON.stringify(trace.at(-1).a) === JSON.stringify(['mcp', 'add', '--scope', 'user', 'derush', '--', L.command, ...L.args]) && trace.every((x) => x.dossier === null) && PA.etatApps({claude: FAUX_CLAUDE})['claude-code'].branchee, trace);
+  rc.fait && JSON.stringify(trace.at(-1).a) === JSON.stringify(['mcp', 'add', '--scope', 'user', 'derush','--env','DERUSH_SUPPORT='+SUPPORT, '--', L.command, ...L.args]) && trace.every((x) => x.dossier === null) && PA.etatApps({claude: FAUX_CLAUDE})['claude-code'].branchee, trace);
 PA.debrancherApp('claude-code', {claude: FAUX_CLAUDE});
 essai('… débranché par « claude mcp remove »', !PA.brancheClaudeCode() && JSON.stringify(fs.readFileSync(TRACE, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).at(-1).a) === JSON.stringify(['mcp', 'remove', '--scope', 'user', 'derush']));
 if (WINDOWS) {
@@ -711,7 +717,12 @@ console.log('Encoded 1/1');
     essai('fondu à 0 et vitesse 1 : le plan redevient comme avant', !rf0.isError && !rv1.isError && !(await page()).montage.find((x) => x.id === idV).fondu && !(await page()).montage.find((x) => x.id === idV).vitesse);
 
     titre('Arrêt sur image, à l’envers, son détaché, marqueurs, couleurs copiées (Dérush 12)');
-    const donneesDe = (r) => JSON.parse(r.content.at(-1).text.split('\n').slice(1).join('\n'));
+    const donneesDe = (r) => {
+      const texte = r.content.at(-1).text;
+      if (r.isError) throw new Error(texte);
+      if (r.structuredContent) return r.structuredContent.donnees;
+      return JSON.parse(texte.slice(texte.indexOf('\n') + 1));
+    };
     const pa = await page();
     const cible = pa.montage.find((x) => x.type === 'plan' && x.media === 'M1');
     const nAvant = pa.montage.length;
@@ -1078,6 +1089,41 @@ console.log('Encoded 1/1');
       && exd.formes?.[0]?.forme === 'carre' && fs.existsSync(exd.formes[0].video) && exd.wav && fs.existsSync(exd.wav) && Math.abs(lufsEx + 16) < 1, {ex: ex.content.at(-1).text, nouveaux, lufsEx});
     const ev = await ia.outil('etat_video');
     essai('etat_video : la dernière vidéo, sa durée, son niveau sonore', !ev.isError && /Dernière vidéo/.test(ev.content[0].text));
+    {
+    const livrees = donneesDe(await ia.outil('lister_livraisons')).videos;
+    const cible = {video:livrees[0].nom,revision:livrees[0].revision};
+    const debutAnalyse = await ia.outil('analyser_pour_reseaux',{...cible,web:false,qualite:'rapide'});
+    let analyse = donneesDe(debutAnalyse);
+    for (let k=0; k<160 && !['fini','erreur'].includes(analyse.etat); k++) {
+      await new Promise((ok) => setTimeout(ok,250));
+      analyse = donneesDe(await ia.outil('lire_analyse_reseaux',cible));
+    }
+    essai('le MP4 rendu passe par les mesures réelles et le conseiller de test : 80/100, huit axes et une priorité',
+      analyse.resultat?.score === 80 && analyse.resultat.axes.length === 8 && analyse.resultat.priorites[0]?.demande && analyse.mesures?.duree > 0, analyse);
+    const rapport = await ia.outil('lire_rapport_publication',cible), imagesAnalyse = await ia.outil('voir_planche_analyse',cible);
+    essai('la même analyse se relit sans refaire le conseil, avec sa planche, son rapport et sans chemin privé', !rapport.isError && !rapport.content[0].text.includes(T) && imagesAnalyse.content[0]?.type === 'image' && donneesDe(await ia.outil('analyser_pour_reseaux',cible)).etat === 'fini');
+    essai('une autre révision du MP4 est refusée', (await ia.outil('lire_analyse_reseaux',{...cible,revision:'ancienne'})).isError);
+    const projetAvant = donneesDe(await ia.outil('lire_projet'));
+    const sim = donneesDe(await ia.outil('simuler_gestes',{gestes:[{outil:'poser_marqueur',arguments:{temps:0.3,nom:'Essai proposition'}}]}));
+    const simCible = {proposition:sim.proposition,revision:sim.revision};
+    const avantLot = donneesDe(await ia.outil('lire_projet'));
+    const fait = donneesDe(await ia.outil('appliquer_gestes',simCible)), bis = donneesDe(await ia.outil('appliquer_gestes',simCible));
+    const apresLot = donneesDe(await ia.outil('lire_projet'));
+    essai('simuler puis rejouer deux fois le lot crée exactement un marqueur', projetAvant.marqueurs.length === avantLot.marqueurs.length && apresLot.marqueurs.length === avantLot.marqueurs.length+1 && fait.applique && bis.deja);
+    const avis = donneesDe(await ia.outil('revoir_gestes'))[0];
+    essai('restaurer ce seul geste conserve le reste du montage', !(await ia.outil('restaurer_changement',{demande:avis.id,numero:0})).isError && donneesDe(await ia.outil('lire_projet')).marqueurs.length === avantLot.marqueurs.length);
+    const locale = donneesDe(await ia.outil('retouche_locale',{texte:'Place un marqueur ici',temps:0.7}));
+    await ia.outil('poser_marqueur',{temps:1,nom:'Manuel'});
+    essai('la proposition locale devient caduque après une autre retouche', locale.geste.outil === 'poser_marqueur' && (await ia.outil('appliquer_gestes',{proposition:locale.proposition,revision:locale.revision})).isError);
+    const origine=donneesDe(await ia.outil('lister_sequences')).find(s=>s.ouverte);
+    const rang=projetAvant.montage.findIndex(p=>/^P\d+$/.test(p.id))+1;
+    await ia.outil('creer_variante',{nom:'Tester une autre intro',sequence:origine.id});
+    const intro={sequence:origine.id,de_source:rang,a_source:rang,de_cible:rang,a_cible:rang};
+    const apercuIntro=donneesDe(await ia.outil('reprendre_plans_variante',intro));
+    const repriseIntro=donneesDe(await ia.outil('reprendre_plans_variante',{...intro,revision:apercuIntro.revision}));
+    essai('l’agent prévisualise puis reprend une intro entre deux versions depuis la fenêtre',apercuIntro.applique===false && repriseIntro.resultat?.applique===true && repriseIntro.resultat.plans_pris.length===1,[apercuIntro,repriseIntro]);
+    await ia.outil('ouvrir_sequence',{sequence:origine.id});
+    }
     await ia.fermer();
 
     titre('Le montage à distance (12.2) : une IA extérieure (OpenBot) crée un projet, importe du Drive, confie le montage, suit, envoie');
@@ -1177,6 +1223,76 @@ console.log('Encoded 1/1');
 
     }
 
+    titre('Les onglets de l’atelier éditorial dans la vraie fenêtre');
+    await js("document.querySelector('#b-atelier-montage').click()");
+    essai('l’atelier s’ouvre sur le projet',await jusqua("document.querySelector('.feuille [data-onglets]')"));
+    for (const [onglet,attendu] of [['Storyboard','[data-cartes]'],['Prises','[data-phrase]'],['Voix','[data-rush]'],['Collecte','[data-dossier]'],['Séquences','[data-sequence]'],['Images clés','[data-graph]'],['Sous-titres','[data-glossaire]'],['Contrôle','[data-film]'],['Rétention','[data-film]'],['Texte seul','[data-contexte]']]) {
+      await js(`(() => {
+        const bouton = document.querySelector('.feuille [data-onglets] [data-action="'+${json(onglet)}+'"]');
+        const groupe = bouton.closest('[data-groupe]');
+        if (groupe.hidden) document.querySelector('.feuille [data-famille="'+groupe.dataset.groupe+'"]').click();
+        if (groupe.hidden || !bouton.getClientRects().length) throw Error('Outil invisible après le choix de son étape');
+        bouton.click();
+      })()`);
+      essai('l’onglet '+onglet+' se charge sans message d’erreur',await jusqua(`document.querySelector('.feuille [data-corps] ${attendu}')`,4000),await js("document.querySelector('.feuille [data-info]')?.textContent"));
+    }
+    await js("document.querySelector('.feuille [data-fermer]').click()");
+    if(process.env.DERUSH_ESSAI_HERMES){
+      titre('Le client MCP réel de Hermes Agent');
+      const {profilsConnecteurs}=await import('../lib/porte-apps.mjs');
+      const homeHermes=path.join(T,'profil-hermes');fs.mkdirSync(homeHermes);
+      fs.writeFileSync(path.join(homeHermes,'config.yaml'),profilsConnecteurs().find(x=>x.nom==='Hermes Agent').texte);
+      const programme=path.join(T,'passage-hermes.py');
+      fs.writeFileSync(programme, `import asyncio, json, os
+from hermes_cli.config import load_config
+from tools.mcp_tool_discovery import _connect_server
+
+async def essai():
+    config = load_config()["mcp_servers"]["derush"]
+    serveur = await _connect_server("derush",config)
+    try:
+        async def outil(nom, arguments=None):
+            r = await serveur.session.call_tool(nom, arguments=arguments or {})
+            if getattr(r,"is_error",getattr(r,"isError",False)):
+                raise ValueError(r.content[0].text)
+            structure=getattr(r,"structured_content",None) or getattr(r,"structuredContent",None)
+            if structure:
+                return structure["donnees"]
+            return json.loads(r.content[-1].text.splitlines()[-1])
+        p = await outil("lire_projet")
+        medias = await outil("lister_medias")
+        assert medias and p
+        script = await outil("preparer_script_voix",{"phrases":[{"texte":"Tu entends le vent ?","ton":"Curieux"}]})
+        assert script["moments"][0]["ton"] == "Curieux"
+        assert (await outil("lire_prompteur"))["texte"]["moments"][0]["texte"] == "Tu entends le vent ?"
+        assert isinstance(await outil("lister_seances_voix"),list)
+        plan = await outil("ajouter_plan",{"media":medias[0]["id"],"entree":0,"duree":1.5})
+        await outil("couper",{"temps":plan["debut"]+.75})
+        fichier = await outil("exporter_timeline",{"format":"edl"})
+        print(json.dumps({"lecture":True,"coupe":True,"fichier":fichier["fichier"]}))
+    finally:
+        await serveur.shutdown()
+
+asyncio.run(essai())
+`);
+      const {execFile}=await import('node:child_process'),{promisify}=await import('node:util');
+      const client=await promisify(execFile)(process.env.DERUSH_ESSAI_HERMES,[programme],{timeout:100000,env:{...process.env,HERMES_HOME:homeHermes,PYTHONIOENCODING:'utf-8'}});
+      const preuve=JSON.parse(client.stdout.trim().split('\n').at(-1));
+      essai('Hermes lit le projet, pose son plan, le coupe et remet un vrai fichier EDL',preuve.lecture && preuve.coupe && fs.statSync(path.join(ctx.P.racine,preuve.fichier)).size>40);
+    }
+    if(process.env.DERUSH_ESSAI_OPENBOT){
+      titre('Le client MCP officiel d’OpenBot');
+      const {profilsConnecteurs}=await import('../lib/porte-apps.mjs');
+      const {execFile}=await import('node:child_process'),{promisify}=await import('node:util');
+      const fiche=path.join(T,'serveur-openbot.json');
+      fs.writeFileSync(fiche,profilsConnecteurs().find(x=>x.nom==='OpenBot').texte);
+      const client=await promisify(execFile)(process.env.DERUSH_ESSAI_BUN || 'bun',
+        [path.join(D,'outils','essai-client-openbot.mjs'),process.env.DERUSH_ESSAI_OPENBOT,fiche],
+        {cwd:process.env.DERUSH_ESSAI_OPENBOT,timeout:120000});
+      const preuve=JSON.parse(client.stdout.trim().split('\n').at(-1));
+      essai('OpenBot valide sa configuration, découvre le catalogue complet, pose et coupe un plan puis exporte en EDL',
+        preuve.outils===O.DEFINITIONS.length && fs.statSync(path.join(ctx.P.racine,preuve.fichier)).size>40,preuve);
+    }
     titre('La page et le serveur');
     essai('aucune erreur dans la page', erreursPage.length === 0, erreursPage.slice(0, 5));
     essai('aucune erreur inattendue dans le serveur', tombes.length === 0 && !journalServeur.some((l) => /porte|mcp/i.test(l)), [...tombes.map((e) => e.message), ...journalServeur].slice(0, 5));

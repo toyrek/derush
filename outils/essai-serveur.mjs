@@ -57,8 +57,9 @@ const Su = await lib('suivi.mjs');
 const K = await lib('carnet.mjs');
 const B = await lib('bibliotheque.mjs');
 const {Projet} = await lib('projet.mjs');
+const {WINDOWS} = await lib('plateforme.mjs');
 const {FileDAttente, FFMPEG} = await lib('outils.mjs');
-const {demarrerServeur, cleFenetre, forceDemandee} = await lib('serveur.mjs');
+const {demarrerServeur, cleFenetre, forceDemandee, suivreFenetres} = await lib('serveur.mjs');
 const SOURCE = fs.readFileSync(path.join(D, 'lib', 'serveur.mjs'), 'utf8');
 const APP = fs.readFileSync(path.join(D, 'public', 'app.js'), 'utf8');
 
@@ -72,8 +73,23 @@ const titre = (t) => console.log(`\n${t}`);
 const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const empreinte = (b) => crypto.createHash('sha1').update(b).digest('hex').slice(0, 10);
 const CORBEILLE = path.join(MAISON, '.Trash');
-/** Tout ce qu'il y a dans la corbeille d'essai (Mac : .Trash ; Linux : .local/share/Trash/files), chemins relatifs. */
+/** Retrouve les dossiers du banc réellement mis à la corbeille du système. */
 function dansLaCorbeille() {
+  if (WINDOWS) {
+    const commandes = [
+      '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)',
+      '$corbeille = (New-Object -ComObject Shell.Application).NameSpace(10)',
+      'foreach ($element in $corbeille.Items()) {',
+      '  $origine = [string]$element.ExtendedProperty("System.Recycle.DeletedFrom")',
+      '  if ($origine.StartsWith($env:DERUSH_ESSAI_ORIGINE, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath (Join-Path $element.Path "derush.json"))) {',
+      '    [Console]::WriteLine($element.Name + "/derush.json")',
+      '  }',
+      '}',
+    ].join('\n');
+    const r = spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',commandes],{
+      env:{...process.env,DERUSH_ESSAI_ORIGINE:T+path.sep},encoding:'utf8',windowsHide:true,timeout:15000});
+    return (r.stdout ?? '').trim().split(/\r?\n/).filter(Boolean);
+  }
   const r = [];
   const tour = (d, pre = '') => { let es = []; try { es = fs.readdirSync(d, {withFileTypes: true}); } catch { return; } for (const e of es) { r.push(pre + e.name); if (e.isDirectory()) tour(path.join(d, e.name), `${pre}${e.name}/`); } };
   tour(CORBEILLE);
@@ -128,6 +144,30 @@ try {
   essai('le serveur ne coupe plus un envoi de plus de 5 minutes (requestTimeout à 0)', serveur.requestTimeout === 0, serveur.requestTimeout);
 
   titre('La clé de la fenêtre (quand le lanceur la donne)');
+  let heure = 0;
+  const fenetres = suivreFenetres(() => heure);
+  const verifierDans = (ms) => { heure += ms; return fenetres.toutesFermees(); };
+  essai('une nuit de veille au lancement laisse à la fenêtre le temps de s’ouvrir', !verifierDans(14 * 3600e3));
+  fenetres.signe('première');
+  essai('une fenêtre ouverte traverse 14 heures de veille', !verifierDans(14 * 3600e3) && fenetres.nombre === 1);
+  fenetres.signe('seconde');
+  fenetres.fermer('première');
+  essai('fermer une des deux fenêtres garde l’autre en vie', !verifierDans(2000) && fenetres.nombre === 1);
+  fenetres.fermer('seconde');
+  essai('une veille après la fermeture laisse le délai pour rouvrir', !verifierDans(14 * 3600e3));
+  fenetres.signe('rouverte');
+  essai('une fenêtre rouverte pendant le délai garde la main', !verifierDans(2000));
+  fenetres.fermer('rouverte');
+  for (let i = 0; i < 4; i++) verifierDans(2000);
+  essai('la dernière fenêtre vraiment fermée permet de quitter', verifierDans(2000));
+  const absentes = suivreFenetres(() => heure);
+  for (let i = 0; i < 301; i++) { heure += 2000; absentes.toutesFermees(); }
+  essai('après dix minutes éveillées sans première fenêtre, le lanceur peut quitter', absentes.toutesFermees());
+  absentes.signe('sans nouvelles');
+  for (let i = 0; i < 12 * 1800; i++) { heure += 2000; absentes.toutesFermees(); }
+  heure += 2000;
+  essai('une fenêtre disparue depuis plus de douze heures éveillées finit par expirer', absentes.toutesFermees() && absentes.nombre === 0);
+
   const cle = cleFenetre();
   const fichierCle = path.join(SUPPORT, 'cle-fenetre');
   essai('cleFenetre : 48 signes, la même à chaque appel, rangée dans le dossier de Dérush pour la personne seule', /^[a-f0-9]{48}$/.test(cle) && cleFenetre() === cle && fs.readFileSync(fichierCle, 'utf8') === cle && (process.platform === 'win32' || (fs.statSync(fichierCle).mode & 0o777) === 0o600), (fs.statSync(fichierCle).mode & 0o777).toString(8));
@@ -228,7 +268,11 @@ try {
   essai('lib/serveur.mjs ne teste plus le système lui-même (process.platform) : la recherche marche aussi sous Windows et Linux', !/process\.platform/.test(SOURCE) && /!MAC \? fichiers\.map\(\(\) => null\)/.test(SOURCE));
   // un dossier personnel de 16 000 dossiers, et le fichier cherché tout au bout de l'exploration
   const docs = path.join(MAISON, 'Documents');
-  for (let a = 0; a < 16; a++) for (let b = 0; b < 1000; b++) fs.mkdirSync(path.join(docs, `tournage-${String(a).padStart(2, '0')}`, `jour-${String(b).padStart(4, '0')}`), {recursive: true});
+  for (let a = 0; a < 16; a++) {
+    const parents=path.join(docs,`tournage-${String(a).padStart(2,'0')}`);
+    await fs.promises.mkdir(parents,{recursive:true});
+    for(let b=0;b<1000;b+=50)await Promise.all(Array.from({length:50},(_,n)=>fs.promises.mkdir(path.join(parents,`jour-${String(b+n).padStart(4,'0')}`))));
+  }
   const nomCherche = `rush-essai-${crypto.randomBytes(4).toString('hex')}.mov`;
   const cache = path.join(docs, 'tournage-15', 'jour-0999', nomCherche);
   fs.writeFileSync(cache, Buffer.alloc(4321, 9));
@@ -308,7 +352,7 @@ try {
   await api('DELETE', `/api/enregistrements/${r.j?.id}`);
   const apresPrise = (await fetch(`${base}/api/ping`).then((x) => x.json())).occupe;
   essai('/api/ping dit « occupé » pendant une prise de voix (la fenêtre qui se ferme ne coupe plus la prise)', avantPrise === false && pendantPrise === true && apresPrise === false, {avantPrise, pendantPrise, apresPrise});
-  essai('la mise à jour, la corbeille et /api/ping lisent le même « travail en cours », analyses de l’IA comprises', /const travailEnCours = \(\) => .*claudeTravaille\(\).*conseilEnCours\(\).*publicationEnCours\(\).*enregistrementEnCours\(\)/.test(SOURCE) && /if \(travailEnCours\(\)\) throw new Error\('Un travail est en cours/.test(SOURCE) && /occupe: travailEnCours\(\)/.test(SOURCE));
+  essai('la mise à jour et /api/ping comptent les travaux du PC, la corbeille vérifie aussi le carnet du projet', /const travailEnCours = \(\) => .*claudeTravaille\(\).*conseilEnCours\(\).*publicationEnCours\(\).*enregistrementEnCours\(\)/.test(SOURCE) && SOURCE.includes('travailEnCours() || carnets.occupe()') && SOURCE.includes('if (travailSurPC()) throw new Error') && SOURCE.includes('occupe: travailSurPC()') && SOURCE.includes('if (carnets.occupeProjet(d))'));
 
   titre('Connexions : Gemini');
   r = await api('POST', '/api/connexions/gemini/action-qui-n-existe-pas', {});
@@ -569,6 +613,10 @@ try {
     // une seule fenêtre modifie : l'aperçu d'un import, qui ne change rien, reste permis aux autres
     ctx.fenetrePrincipale = FENETRE;
     const autre = async (methode, p, corps) => { const x = await fetch(`${base}${p}`, {method: methode, headers: {'x-derush-jeton': jeton, 'x-derush-fenetre': 'autre-fenetre', 'content-type': 'application/json'}, body: JSON.stringify(corps)}); return {code: x.status, j: await x.json().catch(() => null)}; };
+    const signe = await autre('POST', '/api/signe');
+    const principale = await api('POST', '/api/signe');
+    essai('au réveil, le signe de vie distingue la fenêtre remplacée et garde la fenêtre principale',
+      signe.j?.remplacee === true && principale.j?.remplacee === false && ctx.fenetrePrincipale === FENETRE);
     const apercu = await autre('POST', '/api/drive/importer/apercu', {fichiers: []});
     const chercher = await autre('POST', '/api/drive/chercher', {demande: 'les vidéos du Japon'});
     const nouvelle = await autre('POST', '/api/sequences', {});
@@ -602,8 +650,10 @@ try {
 } finally {
   serveur?.close();
   serveur2?.close();
-  if (bons === total) fs.rmSync(T, {recursive: true, force: true});
-  else console.log(`\nLe dossier d’essai est gardé pour comprendre : ${T}`);
+  if (bons === total) {
+    try { fs.rmSync(T, {recursive:true,force:true,maxRetries:5,retryDelay:120}); }
+    catch { console.log(`Le système garde encore un fichier d’essai ouvert dans ${T}.`); }
+  } else console.log(`\nLe dossier d’essai est gardé pour comprendre : ${T}`);
 }
 console.log(`\n${bons} essais réussis sur ${total}`);
 process.exit(bons === total ? 0 : 1); // obligatoire : les états des moteurs en cours de calcul retiennent le processus

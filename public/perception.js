@@ -1,6 +1,6 @@
 // Le dossier reste sur son disque. Une recherche ramène le passage et permet d'importer son rush.
 export async function ouvrirDisque(outils, dossierChoisi = '') {
-  const {api, feuille, fermerFeuille, feuilleParcourir, importerChemins, esc, note} = outils;
+  const {api, feuille, fermerFeuille, feuilleParcourir, importerChemins, poserPassage, ecouterPassage, esc, note} = outils;
   const noms = {e4b: 'Gemma 4 E4B', '12b': 'Gemma 4 12B', qwen: 'Qwen2.5-Omni 7B', personnel: 'Mon modèle GGUF'};
   const temps = (s) => Math.floor(s / 60) + ' min ' + String(Math.floor(s % 60)).padStart(2, '0') + ' s';
   let e;
@@ -22,6 +22,7 @@ export async function ouvrirDisque(outils, dossierChoisi = '') {
     </details>
     <div data-biblio><label class="champ"><span>Chercher dans un catalogue</span><select data-catalogues></select></label>
       <form class="disque-commandes" data-recherche><input class="entree" type="search" aria-label="Mots à chercher" placeholder="Un lieu, un son, une phrase…" required><button class="btn" type="submit">Chercher</button></form>
+      <label><input type="checkbox" data-sens${e.disponibles.includes('e4b') ? '' : ' disabled'}> Chercher aussi des formulations proches avec Gemma</label>
       <div class="disque-resultats" data-resultats aria-live="polite"></div></div>
     <div class="pied"><button class="btn" data-fermer>Fermer</button></div></section>`, true);
   const el = (s) => f.querySelector(s);
@@ -71,11 +72,19 @@ export async function ouvrirDisque(outils, dossierChoisi = '') {
     ev.preventDefault();
     const sortie = el('[data-resultats]');
     try {
-      const {resultats} = await api('POST', '/api/perception/chercher', {id: el('[data-catalogues]').value, demande: ev.target.querySelector('input').value});
-      sortie.innerHTML = resultats.map((r, i) => `<article><b>${esc(r.chemin.split(/[\\/]/).pop())}</b><small>${temps(r.de)} – ${temps(r.a)}</small><p>${esc(r.texte)}</p><button class="btn petit" data-import="${i}">Importer le rush</button></article>`).join('') || 'Aucun passage trouvé.';
-      sortie.onclick = (event) => {
-        const b = event.target.closest('[data-import]');
-        if (b) { fermerFeuille(); importerChemins([resultats[Number(b.dataset.import)].chemin]); }
+      const {resultats} = await api('POST', '/api/perception/chercher', {id: el('[data-catalogues]').value, demande: ev.target.querySelector('input').value,sens:el('[data-sens]').checked});
+      sortie.innerHTML = resultats.map((r, i) => `<article data-passage="${i}"><b>${esc(r.chemin.split(/[\\/]/).pop())}</b><small>${temps(r.de)} – ${temps(r.a)}</small><p>${esc(r.texte)}</p><button class="btn petit" data-action="lire">Voir le passage</button> <button class="btn petit" data-action="plan">Ajouter ce passage</button> <button class="btn petit" data-action="dessus">Poser en plan de coupe</button> <button class="btn petit" data-action="rush">Importer le rush entier</button></article>`).join('') || 'Aucun passage trouvé.';
+      sortie.onclick = async (event) => {
+        const b = event.target.closest('[data-action]');
+        if (!b || b.disabled) return;
+        const r = resultats[Number(b.closest('article').dataset.passage)];
+        b.disabled = true;
+        try {
+          if (b.dataset.action === 'rush') { fermerFeuille(); return await importerChemins([r.chemin]); }
+          if (b.dataset.action === 'lire') await ecouterPassage(r);
+          else await poserPassage(r, b.dataset.action === 'dessus');
+          fermerFeuille();
+        } catch (e) { note(e.message, true); } finally { b.disabled = false; }
       };
     } catch (err) { note(err.message, true); }
   };

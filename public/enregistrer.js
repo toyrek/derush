@@ -608,11 +608,12 @@ export function creerEnregistreur(o) {
     try { c = o.voixOff?.conseil?.() ?? null; } catch { c = null; }
     const conseil = c?.allume ? `<div class="enr-conseil">${ic('etincelle', 'plein')}<span>${esc(c.pourquoi)}</span>${c.questions || c.sansQuestions
       ? `<button class="btn petit" data-enr="questions">${ic('dialogue')}${c.questions ? 'Réponds à mes questions' : 'Pose-moi des questions'}</button>` : ''}</div>` : '';
-    const f = feuille(`<h3>Enregistrer</h3><p class="sous-titre">Sans quitter Dérush : ta voix sur tes images, ou toi devant ta webcam. Tout reste sur ton ordinateur.</p>
+    const f = feuille(`<h3>Enregistrer</h3><p class="sous-titre">Enregistre ici avec ton micro ou ta webcam. Pour faire lire le texte à quelqu’un, prépare une séance sur téléphone.</p>
       <div class="enr-choix"><button class="enr-carte${c?.allume ? ' conseille' : ''}" data-enr="voix"><span class="enr-rond">${ic('micro')}</span><b>Ma voix</b><small>${c?.texte
     ? 'Ta voix off : ton texte s’affiche et défile pendant que tu parles. Tu peux le retoucher avant.'
     : 'Une voix off : tu parles pendant que ton montage défile. Ton IA pourra la nettoyer, la sous-titrer, remonter les images dessus.'}</small></button>
         <button class="enr-carte" data-enr="camera"><span class="enr-rond">${ic('camera')}</span><b>Me filmer</b><small>Un podcast ou un face caméra, avec ta webcam et ton micro. La vidéo arrive tout de suite dans ton projet.</small></button></div>
+      <button class="btn" data-enr="studio">${ic('micro')}Voix off sur téléphone</button>
       ${conseil}
       <div class="pied"><span class="espace"></span><button class="btn" data-fermer>Fermer</button></div>`);
     f.addEventListener('click', (e) => {
@@ -621,6 +622,7 @@ export function creerEnregistreur(o) {
       if (a === 'voix') voix();
       if (a === 'camera') { fermerFeuille(); pause(60).then(camera); }
       if (a === 'questions') o.voixOff?.questions?.();
+      if (a === 'studio') o.voixOff?.studio?.();
     });
   }
 
@@ -864,7 +866,7 @@ export function creerVoixOff(o) {
     } else if (et === 'choisi') {
       if (E.choix === 'moi' && E.texte) {
         corps += `<p>Ton texte est prêt : ${pluriel(E.texte.moments, 'moment')}, ${dureeParlee(E.texte.lecture_s)} à lire. Il défile pendant que tu parles.</p>
-          <div class="vo-act"><button class="btn rouge petit" data-cl="vo-enregistrer">${ic('micro')}Enregistrer en le lisant</button>${changer}</div>`;
+          <div class="vo-act"><button class="btn rouge petit" data-cl="vo-enregistrer">${ic('micro')}Enregistrer en le lisant</button><button class="btn petit" data-cl="vo-studio">Sur téléphone</button>${changer}</div>`;
       } else if (E.choix === 'moi') {
         corps += `<p>${qui} peut préparer le prompteur à partir des rushes et des plans déjà posés, pendant que le montage avance.</p>
           <div class="vo-act"><button class="btn principal petit" data-cl="vo-rediger" data-quoi="texte">${ic('texte')}Écrire mon texte</button><button class="btn petit" data-cl="vo-enregistrer">${ic('micro')}Sans texte</button>${changer}</div>`;
@@ -902,6 +904,7 @@ export function creerVoixOff(o) {
         return;
       }
       if (act === 'vo-ouvrir') return ouvrir();
+      if (act === 'vo-studio') return o.studio();
       if (act === 'vo-choix') return await choisir(el?.dataset.choix);
       if (act === 'vo-changer') return await suivre(await api('POST', '/api/voix-off/choix', {choix: null}));
       if (act === 'vo-arreter') return await arreterQuestions();

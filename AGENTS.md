@@ -16,6 +16,8 @@ Suis **[INSTALLER.md](INSTALLER.md)** pas à pas. Ne modifie pas le code pour «
 
 ## Les règles de ce dépôt
 
+- Pour un montage délégué par MCP, `lister_ia_montage` lit les modèles du compte choisi. `demander_montage.relais` autorise la relève sur quota pour cette demande, y compris en Classique. `suivre_montage` rend l’interruption et sa référence pour `reprendre_montage`. Le serveur garde le même projet, la séquence, l’espace, le brief et les fichiers. Le crédit API de Claude et le choix des comptes restent entre les mains de la personne.
+
 - Le **mode Switch** de « Ton équipe » permet de cocher les IA de relais en Hollywood. Une demande de montage passe à une IA autorisée à 10 % restants ou moins sur une fenêtre générale de moins de dix minutes. Une prise de relais garde le compte choisi dans Connexions. Une consigne reçue pendant le travail peut attendre le prochain tour.
 - Le bouton **Écrire mon texte** lance un assistant rapide à part du monteur. Il reçoit les planches et les paroles déjà prêtes, le brief et les repères du montage. Le texte du prompteur se range par vidéo. Sur une timeline encore vide, la personne peut lire sur les rushes et utiliser sa prise comme voix off dès l’enregistrement.
 - Tout est en **français simple** : l'interface, les messages, les commentaires, les noms de fonctions.
@@ -50,6 +52,14 @@ Suis **[INSTALLER.md](INSTALLER.md)** pas à pas. Ne modifie pas le code pour «
   `earshot llm` reste coupé : il envoie le son à Google.
 
 ## Les moteurs locaux de voix et de perception
+
+- **Notifications de livraison des vlogs** (`lib/notifications-vlogs.mjs`, `public/mobile/alerte-vlogs.js`) utilise Web Push après accord sur le téléphone relié en 5G. Clé VAPID et abonnements restent en mémoire pour cette session. Retirer le droit de pilotage ou fermer la 5G coupe les alertes. Le signal chiffré est identique pour chaque livraison. `node outils/essai-notifications-vlogs.mjs` en vérifie la signature, le déchiffrement et la révocation. Avec `DERUSH_ESSAI_RELAIS_PUBLIC=1` et `DERUSH_ESSAI_PUSH_REEL=1`, le banc des carnets en `--interface` utilise le service push du profil Chrome jetable.
+
+- **Carnets de vlogs** (`lib/vlogs*.mjs`, `public/vlogs.js`) parcourt le dossier choisi sur le PC. Les observations locales et le carnet se reprennent depuis le dossier de Dérush. Chaque carnet appartient à un espace et à un projet identifié sur disque. Uniquement les idées retenues entrent dans la file quotidienne. Le rendu crée un MP4 versionné, puis lance l’analyse pour les réseaux de cette livraison. La télécommande 5G avec droit de pilotage reçoit les journées, les idées et les livraisons. La sélection du dossier et la copie de timeline restent sur le PC. Essai isolé avec FFmpeg : `node outils/essai-carnets-vlogs.mjs`. L’option `--ia` fait aussi appel aux modèles locaux et à Claude sur deux mires de test.
+
+- **Piloter le montage en 5G** (`lib/telephone-distance.mjs`) ouvre une porte temporaire sur la boucle locale pour le relais HTTPS, sur demande depuis la fenêtre du PC. Elle réutilise la page mobile et la source du téléphone. Son invitation se trouve dans le fragment du lien, elle se confirme sur le PC. Ses appareils et leur droit d’écriture vivent en mémoire pour cette session. Une nouvelle tentative d’envoi avec le même identifiant retrouve la réponse au premier message. `node outils/essai-telephone-distance.mjs` vérifie ce parcours sur une porte de test locale.
+
+- **Le Studio voix** (`lib/seances-voix.mjs`, `public/studio-voix/`) partage une copie des phrases, du ton et des respirations de la vidéo choisie. Son relais HTTPS sert exclusivement la collecte (`lib/studio-voix-web.mjs`). Les jetons restent dans le dossier de Dérush, jamais dans le projet ou le pack. Après réception, le projet retrouve un média MP4 audio et une carte des prises. Pour les agents, lire la compétence `derush-voix-invitee`. `node outils/essai-studio-voix.mjs` vérifie le parcours MCP avec des sons de synthèse.
 
 - `lib/voix-locale.mjs` traite les fichiers du projet avec Maxine, Studio Voice dans NVIDIA Broadcast ou ClearerVoice. La porte propose `clarifier_voix` puis `regler_son` avec la version `clair`. Le serveur prépare et garde une piste synchronisée. Pour Codex et Gemini, la commande `derush-son clair` échange du PCM par la route `/voix` du relais. Les chemins transmis à Broadcast sont choisis par Dérush.
 - `lib/perception.mjs` indexe les passages d’un dossier choisi. Les résultats horodatés sont mis en cache sur l’ordinateur. Seules les fiches des rushes du projet vont dans `contexte/perception` du montage. Parakeet fournit les mots, Gemma ou Qwen les observations. La fenêtre « Dérusher un disque » et la commande `derusher-disque` partagent ce catalogue.

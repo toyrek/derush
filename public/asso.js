@@ -37,7 +37,7 @@ export function creerAsso(o) {
       <span class="don-b-txt"><b>Dérush est gratuit et open source.</b> Il a été imaginé par les jeunes de l’association ${esc(b.nom)}, qui financent eux-mêmes leurs voyages au Japon. ${projet}</span>
       ${b.projet?.logo ? `<img class="don-b-defi" src="${esc(b.projet.logo)}" alt="" draggable="false">` : ''}
       <button class="btn claude petit" data-don="ouvrir">${COEUR}<span>Soutenir</span></button>
-      <button class="icone-btn don-fermer" data-don="masquer" title="Masquer pendant 30 jours (le cœur reste en haut)">${ic('fermer')}</button>
+      <button class="icone-btn don-fermer" data-don="masquer" title="Masquer cette bannière pendant 30 jours">${ic('fermer')}</button>
     </div>`;
   }
   /** Les liens du bas de l'accueil : soutenir, écrire, signaler un bug, les réseaux. */
@@ -55,7 +55,7 @@ export function creerAsso(o) {
         const carte = b.closest('.don-banniere');
         carte?.classList.add('part');
         setTimeout(() => carte?.remove(), 260);
-        try { await api('POST', '/api/asso/banniere/masquer'); note('Bannière masquée pour 30 jours. Le cœur, en haut, ouvre toujours la page de l’association.'); } catch (err) { note(err.message, true); }
+        try { await api('POST', '/api/asso/banniere/masquer'); note('Bannière masquée pour 30 jours. Tu retrouveras « Soutenir l’association » dans le menu.'); } catch (err) { note(err.message, true); }
       } else if (a === 'ouvrir') { e.stopPropagation(); soutenir(); }
       else if (a === 'contact') contact();
       else if (a === 'bug') bug();

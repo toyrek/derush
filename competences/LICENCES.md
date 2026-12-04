@@ -10,6 +10,8 @@ Real SFX (Clipwing/skills) et le guide d’Earshot (Leonxlnx/earshot) ne sont pa
 | `sons-openverse` | Montage | écrite pour Dérush (API Openverse, sans clé) | celle de Dérush | IABAI |
 | `derush-createur` | Réseaux sociaux | écrite pour Dérush (lecture des comptes du créateur avec Treg, en lecture seule) | celle de Dérush | IABAI |
 | `derush-viralite` | Réseaux sociaux | écrite pour Dérush (grille d'analyse et repères datés, sources citées dans `reperes.md`) | celle de Dérush | IABAI |
+| `derush-piloter` | Montage | écrite pour Dérush (pilotage MCP, livraison, notation et révision) | celle de Dérush | IABAI |
+| `derush-voix-invitee` | Montage | écrite pour Dérush (script oral, direction de lecture, prise sur téléphone et retour par MCP) | celle de Dérush | IABAI |
 | `derush-publier` | Réseaux sociaux | écrite pour Dérush (publication avec Treg, seulement sur demande) | celle de Dérush | IABAI |
 | `derush-serie-animee` | Montage | écrite pour Dérush (une série animée en images générées, sans que le personnage change ; d'après la méthode d'un article public de Movez, 12 novembre 2026, réécrite) | celle de Dérush | IABAI |
 | `audio-production` | Montage | https://github.com/kajisho5/audio-production-skill | MIT | kajisho5 |

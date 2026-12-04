@@ -425,6 +425,16 @@ activerSequence(film, premiere);
 await essai('retrouver la première vidéo retrouve aussi ses mots et son repère source', () => premiere !== deuxieme && V.texteALire(film)?.moments[0].source_s === 2 && V.texteALire(film)?.source === 'prompteur');
 
 // la fin : seul le dossier que cet essai a créé est effacé (gardé si un essai a échoué, pour regarder)
+const {ajouterLecons}=await import('../lib/carnet.mjs'),{creerClient}=await import('../lib/espaces.mjs');
+const client=creerClient({nom:'Atelier démo'});vide.d.espace=client.id;
+ajouterLecons(['Pour la voix, garder le ton d’une conversation.'],{espace:client.id});
+ajouterLecons(['Pour la voix de Moi, écrire en rimes.'],{espace:'moi'});
+process.env.FAUX_REPONSE=JSON.stringify({titre:'Une question',phrases:[{texte:'Tu entends ce petit clic ?',ton:'Avec curiosité',pause:'Écoute.'}]});
+V.redigerPourPrompteur(vide,{moteur:'claude',pourStudio:true,demande:'Un TikTok avant de tourner, sur le bruit du déclencheur.'});
+await attendre(()=>V.redactionPrompteur(vide)?.etat!=='en_cours');
+await essai('un brief TikTok avant tournage produit un script humain avec son ton et sa respiration',()=>V.texteALire(vide)?.moments[0].pause==='Écoute.' && V.texteALire(vide).moments[0].ton==='Avec curiosité');
+await essai('la rédaction reçoit seulement les préférences du client de ce film',()=>journal().at(-1)?.rushes.includes('ton d’une conversation') && !journal().at(-1).rushes.includes('en rimes'));
+
 const tousBons = bons === total;
 const garder = !!process.env.DERUSH_ESSAI_GARDER; // pour relire ce que l'IA a reçu (journal.jsonl, contexte/voix-off.md)
 if (tousBons && !garder) fs.rmSync(T, {recursive: true, force: true});

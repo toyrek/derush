@@ -1,5 +1,25 @@
 # Dérush — ce qui est nouveau, version après version
 
+**13.6.0 — Un studio plus lisible.** Depuis la bibliothèque, crée un projet, retrouve tes carnets ou ouvre une vidéo terminée pour la revoir. L’Atelier regroupe ses outils sous Préparer, Monter, Habiller et Vérifier. Dans le Studio voix, prépare ton texte puis attribue les phrases aux narrateurs. Sur le téléphone, le titre, le direct et l’analyse sont à portée de main. Les commentaires et les notes de tournage s’ouvrent au besoin. Les carnets et la revue reprennent les couleurs et les caractères de Dérush.
+
+**13.5.0 — Un carnet pour tes vlogs.** Choisis un dossier de tournage. Dérush reconstitue tes journées, rapproche les images et les paroles, puis propose des histoires adaptées à ton espace. Réponds aux questions, retiens les idées et lance leur montage ou programme une vidéo par jour. Le téléphone peut te prévenir à chaque livraison. Tu peux lire la note pour les réseaux, demander une retouche, valider le MP4 ou reprendre les coupes dans la timeline du PC. La télécommande propose aussi l’analyse sur les autres vidéos terminées.
+
+**13.4.0 — Monter depuis son téléphone en 5G.** Le bouton téléphone propose « À distance · 5G ». Relie ton téléphone sur le PC, lance un montage depuis le chat, corrige-le en cours de route et regarde les images du rendu ou l’aperçu au curseur de la timeline. Tu peux lire et enregistrer la vidéo terminée. Fermer l’accès déconnecte les téléphones de cette session.
+
+**13.3.0 — Un relais de montage sur quota depuis le MCP.** Un agent peut confier le montage à Claude et prévoir Codex avec le modèle et le raisonnement de son choix. Dérush reprend dans la même vidéo. L’agent peut aussi reprendre une demande déjà en pause. Le suivi indique le quota, le passage de main, le modèle utilisé et la livraison de cette demande. Le niveau maximal de Codex suit les capacités annoncées par le modèle du compte connecté.
+
+**13.2.0 — Un lien de voix off par narrateur.** Colle ton texte dans le Studio voix, puis attribue chaque réplique à la personne qui la lit. Chaque téléphone présente sa partie avec le ton et les respirations. Dérush retrouve l’ordre du dialogue quand les MP4 reviennent. Le texte fourni garde ses mots et sa ponctuation. **Reformuler mon texte** prépare une proposition à relire. Sur demande, un agent MCP remet les liens nominatifs et leurs répliques directement dans la conversation.
+
+**13.1.0 — Une voix humaine depuis un téléphone.** Dans **Médias → Enregistrer → Voix off sur téléphone**, prépare un script, ajoute une intention à chaque phrase et partage le lien ou le QR. La personne peut écouter et refaire chaque prise. Dérush récupère le MP4 audio dans le projet et retrouve les temps de chaque phrase. OpenBot, Claude, Hermes et les autres clients MCP ont accès au même parcours. Le prompteur peut écrire avant le tournage ou à partir des rushes, avec les compétences TikTok, Reels ou Shorts et les préférences de l’espace.
+
+**13.0.0 — Du montage à la note pour les réseaux.** Un agent relié choisit le MP4 livré, lance la même analyse que dans **Avant de publier**, retrouve sa note sur 100, ses huit axes et les planches de l’accroche, de l’ensemble et de la fin. Il peut comparer deux rendus après une correction. Le plan de partage se prépare sur une demande distincte.
+
+- **Brancher un agent.** Dans **Connexions → Ouvre Dérush à tes IA → Autre app**, choisis le profil de ton client. OpenBot utilise le pont MCP local. Hermes Agent utilise la section `mcp_servers` de sa configuration YAML. Les agents trouvent le guide et la liste à jour des commandes dans les ressources MCP.
+- **Monter et revenir sur une décision.** Dans **Atelier**, compare deux livraisons à partir du rush commun, organise le storyboard, retrouve une autre prise de la même phrase, règle les images clés et protège un passage. Les variantes et les chapitres liés restent éditables. Une simulation annonce ses effets avant application et garde sa révision.
+- **Tourner à plusieurs.** L’atelier synchronise de deux à six caméras à partir du son, garde une piste maître continue et propose des groupes de voix à vérifier à l’écoute. Le téléphone appairé peut commenter une livraison et ouvrir le dossier Drive de collecte associé au tournage.
+- **Livrer et mesurer.** L’export de timeline remet un XML Final Cut Pro 7, un OTIO ou une EDL, les crédits et les sous-titres disponibles. Une courbe de rétention importée de YouTube Studio ou lue avec une autorisation YouTube Analytics renvoie aux plans lorsque le fichier possède sa carte des rushes.
+- **Essayer.** La bibliothèque propose une interview de Wikimedia Commons. Elle prépare deux extraits, leurs crédits, un premier montage et sa vidéo de douze secondes. Le téléchargement est déclenché par le bouton de démonstration.
+
 **12.5.1 — Un seul téléchargement par mise à jour.** Dérush reconnaît une mise à jour déjà installée, même si l’ancienne fenêtre est encore ouverte.
 
 Dans **Connexions → Version**, clique sur **Redémarrer** pour ouvrir la version installée. Les nouveautés s’affichent une seule fois, même si tu fermes la fenêtre sans cliquer sur OK.

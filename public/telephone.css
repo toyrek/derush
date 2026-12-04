@@ -76,6 +76,10 @@
 .tel-appareil.en-ligne .ic { color: var(--vert); }
 .tel-appareil.en-ligne small { color: var(--vert); }
 .tel-option { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; }
+.tel-modes { display:flex; gap:3px; align-self:flex-start; background:var(--carte); border:1px solid var(--ligne-forte); border-radius:12px; padding:3px; margin-bottom:12px; }
+.tel-modes button { border:0; background:transparent; color:var(--dim); border-radius:9px; padding:7px 12px; font:inherit; }
+.tel-modes button[aria-pressed="true"] { background:var(--texte); color:var(--fond,#101012); }
+.tel-usage { color:var(--texte); line-height:1.55; }
 .tel-option > span:last-child { display: flex; flex-direction: column; }
 .tel-option small { color: var(--dim-2); font-size: 12px; }
 .tel-aide { color: var(--dim); }

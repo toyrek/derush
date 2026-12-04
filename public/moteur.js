@@ -3,6 +3,28 @@
 // Aucune dépendance. Tout se calcule à partir du temps t (en secondes) : rien ne dépend d'une horloge.
 
 const borner = (x, a, b) => Math.min(b, Math.max(a, x));
+export const PARAMETRES_CLES = {gain:[-60,24,0],x:[-100,100,0],y:[-100,100,0],zoom:[0.1,8,1],opacite:[0,1,1]};
+export function clesPropres(cles) {
+  const resultat = {};
+  for (const [k,[min,max]] of Object.entries(PARAMETRES_CLES)) {
+    if (!Array.isArray(cles?.[k])) continue;
+    const points = new Map();
+    for (const p of cles[k].slice(0,200)) if (Number.isFinite(p?.temps) && p.temps >= 0 && Number.isFinite(p.valeur)) {
+      points.set(p.temps,{temps:p.temps,valeur:borner(p.valeur,min,max),courbe:p.courbe === 'douce' ? 'douce' : 'lineaire'});
+    }
+    if (points.size) resultat[k]=[...points.values()].sort((a,b)=>a.temps-b.temps);
+  }
+  return resultat;
+}
+export function valeurCle(cles,k,t,defaut=PARAMETRES_CLES[k][2]) {
+  const points=cles?.[k]; if (!points?.length) return defaut;
+  const i=points.findIndex((p)=>p.temps>=t);
+  if(i<0) return points.at(-1).valeur;
+  if(i===0) return points[0].valeur;
+  const a=points[i-1], b=points[i]; let part=(t-a.temps)/(b.temps-a.temps);
+  if(a.courbe==='douce') part=part*part*(3-2*part);
+  return a.valeur+(b.valeur-a.valeur)*part;
+}
 export const EASE = {
   lin: (x) => x,
   in3: (x) => x * x * x,

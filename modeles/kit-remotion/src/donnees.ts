@@ -5,6 +5,7 @@ import motsJson from '../../sous-titres/mots.json';
 export type Temps = {s: number; image: number; tc: string};
 export type PointCadrage = {t: number; x: number; y: number; fenetre?: number[]; coupe?: boolean};
 export type Plan = {
+  cles?: Record<string, {temps:number; valeur:number; courbe:string}[]>;
   n?: number;
   id: string;
   type: 'plan';

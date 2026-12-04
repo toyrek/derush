@@ -168,6 +168,9 @@ export async function resolve(specifier, context, next) {
     const RUSHES = path.join(T, 'rushes');
     fs.mkdirSync(RUSHES, {recursive: true});
     const ff = (args) => { const r = spawnSync(FFMPEG, ['-v', 'error', '-y', ...args]); if (r.status !== 0) throw new Error(`FFmpeg : ${r.stderr?.toString().slice(-300)}`); };
+    // Le micro par défaut de Chrome alterne de longs silences et un bip. Ici le test choisit lui-même quand le couper.
+    const sonMicro = path.join(T, 'micro-continu.wav');
+    ff(['-f','lavfi','-i','sine=frequency=440:sample_rate=48000:duration=2','-ac','1','-c:a','pcm_s16le',sonMicro]);
     const video = (nom, quand, d, son = true) => {
       const f = path.join(RUSHES, nom);
       ff(['-f', 'lavfi', '-i', `testsrc=d=${d}:s=320x180:r=15`, ...(son ? ['-f', 'lavfi', '-i', `sine=f=330:d=${d}`] : []), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', ...(son ? ['-c:a', 'aac', '-shortest'] : ['-an']),
@@ -204,6 +207,11 @@ export async function resolve(specifier, context, next) {
     essai('le projet d’essai : trois rushes du vendredi, datés, qui parlent très peu (l’avis conseille une voix off)',
       P.d.medias.length === 3 && avis0.conseillee && avis0.muets === 1 && !!M1.tournage?.date, {avis: avis0, date: M1.tournage});
 
+    const {creerStudioVoix} = await lib('seances-voix.mjs');
+    let lienMobile,lienNarrateur;
+    ctx.studioVoix=creerStudioVoix(ctx,{tunnel:async url=>{
+      let arreter;const fermeture=new Promise(ok=>{arreter=ok;});return {url,arreter,fermeture};
+    }});
     ({serveur} = await demarrerServeur(ctx, {port: 0}));
     const base = `http://127.0.0.1:${serveur.address().port}`;
 
@@ -211,7 +219,7 @@ export async function resolve(specifier, context, next) {
     const portLibre = () => new Promise((ok, ko) => { const s = net.createServer(); s.on('error', ko); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
     const PORT_CDP = await portLibre();
     chrome = spawn(CHROME, ['--headless=new', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${path.join(T, 'chrome')}`, '--window-size=1480,1063',
-      '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required',
+      '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture='+sonMicro, '--autoplay-policy=no-user-gesture-required',
       `--remote-debugging-port=${PORT_CDP}`, `${base}/`], {stdio: 'ignore', env: {...process.env, HOME: MAISON_REELLE, USERPROFILE: MAISON_REELLE}});
     let ws = null;
     for (let i = 0; i < 120 && !ws; i++) {
@@ -238,10 +246,17 @@ export async function resolve(specifier, context, next) {
       return r.result.value;
     };
     const jusqua = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await js(`!!(${expr})`)) return true; await dormir(120); } return false; };
+    // Vérifie la cible à sa place, avant tout scrollIntoView du pilote de clics.
+    const envoiVisible = () => js(`(() => {
+      const b = document.querySelector('#cl-envoyer'), r = b.getBoundingClientRect();
+      return !b.disabled && r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth
+        && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })()`);
+    const longMessage = Array.from({length: 160}, (_, i) => `Plan ${i + 1} — garde la fin de la phrase.`).join('\n') + '\nhttps://youtu.be/exemple';
     /** Un vrai clic de souris au milieu de l'élément (amené à l'écran). */
-    const clic = async (sel) => {
+    const clic = async (sel, defiler = true) => {
       await js("document.querySelectorAll('#notes .note').forEach((n) => n.remove()); true");
-      const p = await js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({block: 'center'}); const b = e.getBoundingClientRect(); return {x: b.left + b.width / 2, y: b.top + b.height / 2}; })()`);
+      const p = await js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; if (${defiler}) e.scrollIntoView({block: 'center'}); const b = e.getBoundingClientRect(); return {x: b.left + b.width / 2, y: b.top + b.height / 2}; })()`);
       if (!p) return false;
       for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', {type, x: p.x, y: p.y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1});
       await dormir(100);
@@ -275,6 +290,7 @@ export async function resolve(specifier, context, next) {
         let corps = null;
         try { corps = typeof opts.body === 'string' ? JSON.parse(opts.body) : null; } catch { corps = null; }
         window.__appels.push({m, u, corps});
+        if (window.__coupure && u.startsWith('/api/')) throw new TypeError('Connexion interrompue pour l’essai');
         if (u.startsWith('/api/choisir')) return json({erreur: 'coupé pendant l’essai'}, 400);
         if (u.startsWith('/api/lien')) return json({ok: true});
         if (m === 'POST' && /^\\/api\\/claude\\/(demander|ajouter)/.test(u)) return json({ok: true});
@@ -318,6 +334,11 @@ export async function resolve(specifier, context, next) {
     essai('sur un portable, le chat, le zoom, les deux vues et le lecteur sont accessibles en Suivi', await js(`['#cl-texte', '.outils-tl [data-a=tout]', '[data-a=tl-precis]', '.rush-apercu'].every((s) => {const e=document.querySelector(s), b=e.getBoundingClientRect();return b.height>0 && b.bottom<=innerHeight && b.right<=innerWidth && e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));})`));
     essai('la préférence de mouvement réduit est respectée', await js("parseFloat(getComputedStyle(document.querySelector('.rush-image')).transitionDuration) === 0"));
     await capture('01d-portable');
+    await cdp('Emulation.setDeviceMetricsOverride', {width: 1024, height: 600, deviceScaleFactor: 1, mobile: false});
+    await taper('#cl-texte', longMessage);
+    essai('un long message avec une vidéo de référence défile et laisse la flèche accessible sur un portable',
+      await envoiVisible() && await js("document.querySelector('#cl-texte').scrollHeight > document.querySelector('#cl-texte').clientHeight"));
+    await js("const champEssai = document.querySelector('#cl-texte'); champEssai.value = ''; champEssai.dispatchEvent(new Event('input', {bubbles:true}));");
     await cdp('Emulation.clearDeviceMetricsOverride');
     await cdp('Emulation.setEmulatedMedia', {features: []});
     await clic('#claude .vo-carte [data-cl="vo-replier"]');
@@ -541,12 +562,49 @@ export async function resolve(specifier, context, next) {
       return [...document.querySelectorAll('#claude .vo-carte .vo-puce')].map((b) => b.dataset.choix);
     })()`);
     essai('ElevenLabs branché : la carte propose aussi « Voix ElevenLabs »', JSON.stringify(voixPossibles) === '["moi","ia","aucune"]', voixPossibles);
-    await js(`(() => { const x = structuredClone(window.derush.voixOff.etat()); Object.assign(x, {choix: 'ia', elevenlabs: false, micro: {allume: false, pourquoi: null}}); x.choix_possibles.ia.ok = false; window.derush.voixOff.poser(x); return true; })()`);
-    essai('« Ton IA l’écrit et la fait dire » choisi, puis ElevenLabs débranché : la carte le dit et renvoie vers Connexions',
-      await jusqua("document.querySelector('#claude .vo-carte .vo-attention') && document.querySelector('#claude .vo-carte [data-cl=vo-connexions]')"));
+    const debranche = await js(`(() => { const x = structuredClone(window.derush.voixOff.etat()); Object.assign(x, {choix: 'ia', elevenlabs: false, micro: {allume: false, pourquoi: null}}); x.choix_possibles.ia.ok = false; window.derush.voixOff.poser(x);
+      return !!(document.querySelector('#claude .vo-carte .vo-attention') && document.querySelector('#claude .vo-carte [data-cl=vo-connexions]')); })()`);
+    essai('« Ton IA l’écrit et la fait dire » choisi, puis ElevenLabs débranché : la carte le dit et renvoie vers Connexions',debranche);
     await capture('16-elevenlabs-debranche');
     await js('window.derush.voixOff.charger()');
     essai('… et l’état du serveur revient à la lecture suivante', await jusqua("document.querySelector('#claude .vo-carte[data-etape=proposer]')", 8000));
+
+    titre('Inviter une personne à enregistrer depuis le panneau Médias');
+    await clic('.enregistrer-grand');
+    await clic('[data-enr="studio"]');
+    essai('le studio de la vidéo propose de préparer un script',await jusqua("document.querySelector('.studio-prises [data-texte]')"));
+    essai('le lien attend la préparation des phrases',await js("document.querySelector('.studio-prises [data-action=inviter]').getClientRects().length === 0"));
+    await taper('.studio-prises [data-texte]','Tu entends ce clic ? On recommence ensemble.');
+    await clic('[data-action="decouper"]');
+    essai('le texte se découpe en deux phrases éditables',await jusqua("document.querySelectorAll('.studio-prises fieldset').length===2"));
+    await clic('.studio-prises .studio-indications summary');
+    await taper('.studio-prises [data-ton]','Avec curiosité');
+    await taper('.studio-prises [data-pause]','Respire à la fin');
+    await clic('.studio-prises [data-action="inviter"]');
+    essai('le monteur obtient le lien et le QR dans l’éditeur',await jusqua("document.querySelector('.studio-prises [data-lien]')?.value.includes('/#') && document.querySelector('.studio-prises [data-qr] svg path')"));
+    lienMobile=await js("document.querySelector('.studio-prises [data-lien]').value");
+    await taper('.studio-prises fieldset:nth-of-type(1) [data-narrateur]','Léa');
+    await taper('.studio-prises fieldset:nth-of-type(2) [data-narrateur]','Sami');
+    await clic('.studio-prises [data-action="coller"]');
+    await taper('.studio-prises [data-texte]','Un autre manuscrit.');
+    await clic('.studio-prises [data-action="revenir"]');
+    essai('revenir au script après un collage retrouve les mots et les voix',await js("document.querySelector('.studio-prises [data-source]').hidden && document.querySelector('.studio-prises [data-dit]').value==='Tu entends ce clic ?' && document.querySelector('.studio-prises [data-narrateur]').value==='Léa'"));
+    await clic('.studio-prises [data-revision] summary');
+    const ancienneReponse=process.env.FAUX_REPONSE;
+    process.env.FAUX_REPONSE=JSON.stringify({repliques:[{numero:1,texte:'Tu as entendu le déclic ?'},{numero:2,texte:'On réessaie tous les deux.'}]});
+    await clic('.studio-prises [data-action="reformuler"]');
+    essai('la proposition laisse les mots originaux dans le formulaire',await jusqua("document.querySelector('.studio-prises [data-proposition]')?.textContent.includes('déclic') && document.querySelector('.studio-prises [data-dit]').value==='Tu entends ce clic ?'"));
+    await clic('.studio-prises [data-action="conserver"]');
+    essai('garder son texte ferme la variante',await js("document.querySelector('.studio-prises [data-variante]').hidden && document.querySelector('.studio-prises [data-dit]').value==='Tu entends ce clic ?'"));
+    await clic('.studio-prises [data-action="reformuler"]');
+    await jusqua("!document.querySelector('.studio-prises [data-variante]').hidden");
+    await clic('.studio-prises [data-action="utiliser"]');
+    essai('adopter la variante garde les rôles et le manuscrit initial',await js("document.querySelector('.studio-prises [data-dit]').value==='Tu as entendu le déclic ?' && document.querySelector('.studio-prises [data-narrateur]').value==='Léa' && document.querySelector('.studio-prises [data-verbatim]').textContent==='Tu entends ce clic ? On recommence ensemble.'"));
+    if(ancienneReponse===undefined)delete process.env.FAUX_REPONSE;else process.env.FAUX_REPONSE=ancienneReponse;
+    await clic('.studio-prises [data-action="inviter"]');
+    essai('deux narrateurs ont deux liens et deux QR nominatifs',await jusqua("document.querySelectorAll('.studio-prises [data-carte] [data-qr] svg').length===2 && [...document.querySelectorAll('.studio-prises [data-voix]')].map(e=>e.textContent).join('/')==='Léa/Sami'"));
+    lienNarrateur=await js("document.querySelector('.studio-prises [data-lien]').value");
+    await clic('.studio-prises [data-fermer]');
 
     titre('Le relais dans Ton équipe Hollywood');
     // Rendre le bouton Hollywood visible avec le faux Claude. Les autorisations se lisent et se changent sur le vrai serveur d'essai.
@@ -556,12 +614,13 @@ export async function resolve(specifier, context, next) {
         if (url !== '/api/claude' && url !== '/api/connexions') return origine(url, opts);
         const r = await origine('/api/claude', opts);
         const d = await r.json();
-        return new Response(JSON.stringify({...d, hollywood: {ok: true, actif: true}}), {status: r.status, headers: {'content-type': 'application/json'}});
+        return new Response(JSON.stringify({...d, claude:{ok:true}, codex:{ok:false}, gemini:{ok:false}, hollywood: {ok: true, actif: true}}), {status: r.status, headers: {'content-type': 'application/json'}});
       };
       return window.derush.relireIA();
     })()`);
     await jusqua("document.querySelector('#claude [data-cl=equipe]')");
     await clic('#claude [data-cl="equipe"]');
+    await jusqua("document.querySelector('.eq-switch summary')");
     await clic('.eq-switch summary');
     essai('les destinations du Switch sont décochées initialement, une IA déconnectée est indisponible', await jusqua("document.querySelector('.eq-switch[open] [data-eq-switch=claude]:enabled:not(:checked)') && document.querySelector('.eq-switch [data-eq-switch=codex]:disabled')"));
     await clic('.eq-switch [data-eq-switch="claude"]');
@@ -605,6 +664,13 @@ export async function resolve(specifier, context, next) {
     await clic('.cl-relances button[data-idee]');
     essai('choisir une idée prépare le message et referme les suggestions', await js("document.activeElement?.id === 'cl-texte' && !!document.activeElement.value.trim() && !document.querySelector('.cl-relances').open"));
 
+    await cdp('Emulation.setDeviceMetricsOverride', {width: 1024, height: 600, deviceScaleFactor: 1, mobile: false});
+    await taper('#cl-texte', longMessage);
+    await clic('#cl-envoyer', false);
+    await jusqua("window.__appels.some(a => a.u === '/api/claude/demander')");
+    const briefsEnvoyes = await appels('/claude\\/demander/');
+    essai('un seul clic envoie le brief entier depuis le portable', briefsEnvoyes.length === 1 && briefsEnvoyes[0].message === longMessage);
+
     await js(`(() => {
       const origine = window.fetch;
       window.fetch = async (url, opts = {}) => {
@@ -615,20 +681,74 @@ export async function resolve(specifier, context, next) {
         const rep = await origine(url, opts);
         if (url !== '/api/claude') return rep;
         const etat = await rep.json();
-        return Response.json({...etat, en_cours: {moteur: 'claude', ecoute: true, etape: 'ia', depuis_s: 30, qualite: 'soigne', activite: [], messages: []}});
+        const pieces = Array.from({length: 8}, (_, i) => ({id: 'J' + (i + 1), nom: 'Note ' + (i + 1) + '.txt', type: 'texte'}));
+        return Response.json({...etat, pieces, en_cours: {moteur: 'claude', ecoute: true, etape: 'ia', depuis_s: 30, qualite: 'soigne', activite: [], messages: []}});
       };
       return window.derush.relireIA();
     })()`);
     essai('pendant un montage les deux délais d’envoi se lisent en entier', await jusqua("document.querySelectorAll('.cl-quand button').length === 2 && [...document.querySelectorAll('.cl-quand button')].every(b => b.clientWidth >= b.scrollWidth && b.clientHeight >= b.scrollHeight)"));
     await clic('.cl-quand [data-apres="1"]');
     essai('Après ce travail reste sélectionné et garde le clavier', await js("document.activeElement.matches('.cl-quand [data-apres=\"1\"][aria-pressed=true]') && document.querySelector('#cl-envoyer').title.includes('quand il aura fini')"));
-    await clic('#cl-envoyer');
-    essai('le message part avec le délai choisi', await jusqua("window.__envoiDiffere?.apres === true && !!window.__envoiDiffere.message"));
+    await cdp('Emulation.setDeviceMetricsOverride', {width: 960, height: 540, deviceScaleFactor: 1, mobile: false});
+    await taper('#cl-texte', longMessage);
+    essai('pendant le montage, la flèche reste cliquable avec un long texte et le choix du délai', await envoiVisible());
+    await clic('#cl-envoyer', false);
+    essai('le message part entier avec le délai choisi', await jusqua("window.__envoiDiffere?.apres === true") && await js('window.__envoiDiffere.message') === longMessage,
+      await js("({longueur: window.__envoiDiffere?.message.length, fin: window.__envoiDiffere?.message.slice(-80)})"));
+
+    titre('Une coupure au réveil du portable');
+    await taper('#cl-texte', 'Brouillon au réveil');
+    const miseEnCache = await js(`(() => {
+      let fermetures = 0;
+      const signaler = navigator.sendBeacon;
+      navigator.sendBeacon = () => { fermetures++; return true; };
+      try { window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true})); }
+      finally { navigator.sendBeacon = signaler; }
+      return fermetures === 0;
+    })()`);
+    essai('la mise en cache de la fenêtre garde sa place sur le serveur', miseEnCache);
+    await js("document.querySelector('#cl-texte').setSelectionRange(3, 7); window.__coupure = true;");
+    await cdp('Page.setWebLifecycleState', {state: 'frozen'});
+    await cdp('Page.setWebLifecycleState', {state: 'active'});
+    await js("window.derush.relireIA()");
+    const coupure = await jusqua("document.querySelector('#connexion-interrompue:not(.cache), #voile-arret')");
+    essai('la fenêtre signale la coupure de connexion', coupure);
+    await js("window.__coupure = false; window.dispatchEvent(new Event('online'))");
+    essai('la même fenêtre retrouve le serveur et son brouillon avec le curseur au même endroit',
+      await jusqua("!document.querySelector('#connexion-interrompue:not(.cache), #voile-arret')", 12000)
+      && await js("document.activeElement?.id === 'cl-texte' && document.activeElement.value === 'Brouillon au réveil' && document.activeElement.selectionStart === 3 && document.activeElement.selectionEnd === 7"));
 
     titre('Au bout du compte');
     essai('aucune erreur dans la page', erreursPage.length === 0, erreursPage.slice(0, 5));
-    essai('deux appels indépendants au faux Claude, pour les questions et le prompteur, aucune demande de montage envoyée',
-      lancements().length === 2 && lancements()[0].cwd !== lancements()[1].cwd && (await appels('/claude\\/(demander|ajouter)/')).length === 0);
+    essai('questions, prompteur et reformulation ont leur propre dossier, seul le long brief demande le montage',
+      lancements().length === 3 && new Set(lancements().map(x=>x.cwd)).size===3 && (await appels('/claude\\/(demander|ajouter)/')).length === 1);
+    await js(`(() => {
+      const avant = window.fetch;
+      window.fetch = (url, opts) => {
+        if (url === '/api/file') throw new TypeError('Connexion coupée pendant le redémarrage');
+        return url === '/api/signe' ? Response.json({erreur: 'Jeton manquant.'}, {status: 403}) : avant(url, opts);
+      };
+      return window.derush.api('GET', '/api/file').catch(() => {});
+    })()`);
+    essai('si Dérush a vraiment redémarré, la fenêtre propose de recharger', await jusqua("document.querySelector('#voile-arret button')?.textContent === 'Recharger'"));
+
+    // Interrompre la première lecture de l'état, avant même que les minuteurs de l'éditeur soient installés.
+    await cdp('Page.enable');
+    const crochet = await cdp('Page.addScriptToEvaluateOnNewDocument', {source: `
+      if (!sessionStorage.getItem('reprise-essai')) {
+        const lire = window.fetch;
+        window.fetch = async (url, opts) => {
+          if (url === '/api/etat' || (url === '/api/signe' && !sessionStorage.getItem('reprise-essai'))) throw new TypeError('Coupure au démarrage');
+          return lire(url, opts);
+        };
+      }`});
+    await cdp('Page.reload');
+    const enAttente = await jusqua("document.querySelector('#connexion-interrompue:not(.cache)')");
+    await js("sessionStorage.setItem('reprise-essai', '1')");
+    const projetRetrouve = await jusqua("window.derush?.projet()?.titre === 'Vlog Japon' && document.querySelector('#cl-texte') && !document.querySelector('#voile-arret')", 20000);
+    essai('une coupure à l’ouverture laisse démarrer le projet dès le retour du serveur', enAttente && projetRetrouve,
+      {enAttente, projetRetrouve, titre: await js('document.title'), voile: await texteDe('#voile-arret')});
+    await cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier: crochet.identifier});
     titre('Composer la miniature depuis les rushes du projet');
     await cdp('Page.reload', {ignoreCache: true});
     await jusqua("window.derush?.projet()?.titre === 'Vlog Japon' && document.querySelector('#b-miniature')", 20000);
@@ -687,6 +807,92 @@ export async function resolve(specifier, context, next) {
         await jusqua("document.querySelector('.mn-atelier [data-souhait]')?.value === 'le marché de Kyoto'")
         && await jusqua("document.querySelectorAll('.mn-propositions canvas').length === 2 && !document.querySelector('[data-generer]').disabled", 30000));
       await clic('.mn-atelier [data-fermer]');
+    }
+    if(lienMobile){
+      titre('La séance sur un téléphone émulé, avec le micro synthétique de Chrome');
+      await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+      if(lienNarrateur){
+        await cdp('Page.navigate',{url:lienNarrateur});
+        essai('le téléphone de Léa présente son rôle et sa seule réplique',await jusqua("document.querySelector('#narrateur')?.textContent==='Voix de Léa' && document.querySelector('#phrase')?.textContent==='Tu as entendu le déclic ?' && document.querySelector('#compteur')?.textContent==='Phrase 1 / 1'"));
+      }
+      await cdp('Page.navigate',{url:lienMobile});
+      // Une page en arrière-plan annule son décompte. Le téléphone que le test manipule est au premier plan.
+      await cdp('Page.bringToFront');
+      await cdp('Emulation.setFocusEmulationEnabled',{enabled:true});
+      essai('la page de lecture montre la phrase et les consignes sans débordement horizontal',await jusqua("document.querySelector('#phrase')?.textContent==='Tu entends ce clic ?' && document.querySelector('#ton')?.textContent==='Avec curiosité' && document.querySelector('#pause')?.textContent==='Respire à la fin' && document.documentElement.scrollWidth<=innerWidth"));
+      const phaseStudio = (nom) => "document.querySelector('#console')?.dataset.phase===" + JSON.stringify(nom);
+      // Une barre hors de l’axe central est un échantillon de voix. La grille de fond est en CSS.
+      const ondeVisible = `(() => {
+        const c = document.querySelector('#onde'), haut = Math.floor(c.height / 2) - 3;
+        if (haut < 1) return false;
+        const pixels = c.getContext('2d').getImageData(0, 0, c.width, haut).data;
+        return pixels.some((v, i) => i % 4 === 3 && v > 0);
+      })()`;
+      essai('le studio sert le logo et les deux polices de Dérush',await jusqua("document.querySelector('.marque img').naturalWidth>0 && document.fonts.check('16px Anton') && document.fonts.check('16px \"Geist Mono\"')"));
+      await capture('studio-voix-01-lecture');
+      for (const [largeur, hauteur] of [[320,568],[844,390],[1280,720]]) {
+        await cdp('Emulation.setDeviceMetricsOverride',{width:largeur,height:hauteur,deviceScaleFactor:1,mobile:largeur<1000});
+        essai('le prompteur à '+largeur+' px garde son bouton accessible sans débordement',await js("document.documentElement.scrollWidth<=innerWidth && document.querySelector('#micro').getBoundingClientRect().height>=44 && document.querySelector('#apres').getBoundingClientRect().width>=44"));
+      }
+      await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+      await js(`(() => {
+        const demander = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia = async options => {
+          if (window.__refusStudio) throw new DOMException('Micro refusé', 'NotAllowedError');
+          const flux = await demander(options);
+          window.__pisteStudio = flux.getAudioTracks()[0];
+          if (window.__retardStudio) await new Promise(ok => { window.__autoriserStudio = ok; });
+          return flux;
+        };
+      })()`);
+      await js('window.__refusStudio=true');
+      await clic('#micro');
+      essai('le refus du micro laisse choisir une prise audio',await jusqua(phaseStudio('repos') + " && !document.querySelector('#secours').hidden && document.querySelector('#etat').textContent.includes('Autorise')"));
+      await js('window.__refusStudio=false; window.__retardStudio=true');
+      await clic('#micro');
+      await jusqua("typeof window.__autoriserStudio==='function'");
+      await clic('#micro');
+      await js('window.__retardStudio=false; window.__autoriserStudio()');
+      essai('une autorisation arrivée après Annuler ne rallume pas le micro',await jusqua(phaseStudio('repos') + " && window.__pisteStudio.readyState==='ended' && document.querySelector('#garder').hidden"));
+      await clic('#micro');
+      await jusqua(phaseStudio('decompte'));
+      await clic('#micro');
+      essai('annuler le décompte libère la piste et ne crée aucun brouillon',await jusqua(phaseStudio('repos') + " && window.__pisteStudio?.readyState==='ended' && document.querySelector('#garder').hidden"));
+      await clic('#micro');
+      const chiffre = (n) => phaseStudio('decompte') + " && document.querySelector('#compte').textContent==='" + n + "'";
+      const trois = await jusqua(chiffre(3));
+      await js('window.__pisteStudio.enabled=false');
+      const deux = await jusqua(chiffre(2));
+      await capture('studio-voix-02-decompte');
+      const un = await jusqua(chiffre(1));
+      essai('les trois secondes de préparation précèdent le départ',trois && deux && un && await jusqua(phaseStudio('direct')));
+      await dormir(250);
+      essai('le visualiseur reste plat quand le micro est silencieux',!(await js(ondeVisible)));
+      await js('window.__pisteStudio.enabled=true');
+      essai('le signal du micro dessine une onde pendant la prise',await jusqua(ondeVisible,3500));
+      await dormir(650); // Enregistrer aussi le signal établi, après le temps de démarrage du codec.
+      await capture('studio-voix-03-direct');
+      await clic('#micro');
+      essai('une première prise s’écoute sans être envoyée',await jusqua("document.querySelector('#audio')?.src.startsWith('blob:') && !document.querySelector('#garder').hidden"));
+      essai('la réécoute conserve la forme d’onde et libère le micro',await jusqua(phaseStudio('ecoute') + " && window.__pisteStudio.readyState==='ended' && " + ondeVisible));
+      await js("document.querySelector('#audio').play()");
+      essai('la prise se lit sur le téléphone',await jusqua("document.querySelector('#audio').currentTime>0"));
+      await js("document.querySelector('#audio').pause()");
+      await cdp('Page.reload',{ignoreCache:true});
+      essai('le brouillon reprend après rechargement du téléphone',await jusqua("document.querySelector('#audio')?.src.startsWith('blob:') && !document.querySelector('#garder').disabled && !location.hash"));
+      await clic('#garder');
+      essai('garder avance à la seconde phrase',await jusqua("document.querySelector('#compteur')?.textContent==='Phrase 2 / 2' && !document.querySelector('#micro').disabled"));
+      await clic('#micro');await jusqua("document.querySelector('#lib-micro')?.textContent==='Arrêter'");await dormir(1000);await clic('#micro');
+      await jusqua("!document.querySelector('#garder').hidden && !document.querySelector('#garder').disabled");await clic('#garder');
+      await jusqua("!document.querySelector('#terminer').hidden && !document.querySelector('#terminer').disabled");
+      await clic('#terminer');
+      essai('l’envoi final confirme à la personne que sa voix est partie',await jusqua("!document.querySelector('#attente').hidden && document.querySelector('#message')?.textContent.includes('envoyée')"));
+      await capture('studio-voix-04-envoi');
+      const seance=new URL(lienMobile).hash.slice(1).split('.')[0];
+      const r=await ctx.studioVoix.lire(P,seance);
+      essai('la voix enregistrée dans le navigateur devient un seul média audio du projet',r.etat==='recue' && P.media(r.media)?.type==='audio' && r.passages.length===2,r.message);
+      const dernierePrise = r.passages[1];
+      essai('le MP4 ne contient pas les trois secondes du décompte',dernierePrise && dernierePrise.sortie - dernierePrise.entree < 2.8);
     }
     try { await cdp('Browser.close'); } catch { /* déjà fermé */ }
     sock.close();

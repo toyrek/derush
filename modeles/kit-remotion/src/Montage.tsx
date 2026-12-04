@@ -9,7 +9,7 @@ import {montage, mots, type Bloc, type Effet, type Plan, type PointCadrage} from
 import {PLANS_SANS_SOUS_TITRES} from './reglages';
 // Le moteur d'habillage est le même fichier que dans l'app Dérush : l'aperçu et le rendu dessinent la même chose.
 // @ts-ignore (JavaScript pur)
-import {CATALOGUE, chargerPolices, creerHabillage, decoupeA, mouvementA, niveauFondu, preparerEtat} from './moteur.js';
+import {CATALOGUE, chargerPolices, creerHabillage, decoupeA, mouvementA, niveauFondu, preparerEtat, valeurCle} from './moteur.js';
 
 // Le montage de Dérush, avec son habillage (transitions, titres, sous-titres, style).
 // Pour aller plus loin : remplace <ACreer> par de vraies scènes, ajoute tes propres calques dans <Montage>,
@@ -78,7 +78,9 @@ const PlanVideo: React.FC<{it: Plan; petit?: boolean}> = ({it, petit}) => {
       ]
     : couleur;
   // les fondus de l'image (Dérush 12) : un plan du montage passe par le noir, un plan par-dessus laisse voir le montage
-  let opacite = niveauFondu(it.fondu, t - it.debut.s, it.duree.s, 'image');
+  const local = t - it.debut.s;
+  let opacite = niveauFondu(it.fondu, local, it.duree.s, 'image') * valeurCle(it.cles,'opacite',local);
+  const transformation = it.cles ? `translate(${valeurCle(it.cles,'x',local)}%,${valeurCle(it.cles,'y',local)}%) scale(${valeurCle(it.cles,'zoom',local)})` : undefined;
   // la transition qui l'amène, par-dessus le plan qui sort (qui continue dessous) : fondu enchaîné ou volet
   let volet: string | undefined;
   if (avant > 0 && t < it.debut.s + avant) {
@@ -87,7 +89,7 @@ const PlanVideo: React.FC<{it: Plan; petit?: boolean}> = ({it, petit}) => {
     else opacite *= p;
   }
   return (
-    <div style={{...cadre, opacity: opacite, clipPath: volet}}>
+    <div style={{...cadre, opacity: opacite, clipPath: volet, transform:transformation}}>
       <Video src={staticFile(it.fichier.chemin)} trimBefore={Math.max(0, Math.round((it.fichier.debut_utile_s - avant * (it.vitesse ?? 1)) * fps))} playbackRate={it.vitesse ?? 1} muted style={placer(it, t, L, H)} effects={effets} />
     </div>
   );
@@ -227,7 +229,7 @@ export const Montage: React.FC<{afficherConsignes: boolean}> = ({afficherConsign
         return (
           <Sequence key={`son-${p.id}`} name={`son ${p.id}`} from={debut} durationInFrames={duree} layout="none">
             <Audio src={staticFile(fichier)} startFrom={Math.max(0, Math.round(depart * fps))} playbackRate={k}
-              volume={p.fondu ? (f: number) => volume(p.son.gain_db) * niveauFondu(p.fondu, f / fps, duree / fps, 'son') : volume(p.son.gain_db)} />
+              volume={p.fondu || p.cles?.gain ? (f: number) => volume(valeurCle(p.cles,'gain',(f + debut - p.debut.image) / fps,p.son.gain_db)) * niveauFondu(p.fondu, f / fps, duree / fps, 'son') : volume(p.son.gain_db)} />
           </Sequence>
         );
       })}

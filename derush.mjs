@@ -50,7 +50,7 @@ const {creerVideo, installerRendu, etatRendu} = await import('./lib/rendu.mjs');
 const {demander, etatDemande, etatIA, claudeTravaille, arreterToutesLesDemandes, MODELES} = await import('./lib/claude.mjs');
 const {arreterConseils, conseilEnCours} = await import('./lib/conseil.mjs');
 const {arreterDrive} = await import('./lib/drive-medias.mjs');
-const {fermerEnregistrements, enregistrementEnCours} = await import('./lib/enregistrement.mjs');
+const {fermerEnregistrements} = await import('./lib/enregistrement.mjs');
 const {chargerCle} = await import('./lib/elevenlabs.mjs');
 chargerCle();
 const {demarrerServeur, cleFenetre} = await import('./lib/serveur.mjs');
@@ -401,7 +401,7 @@ const ctx = {
   fermer() { ctx.P = null; },
 };
 if (args[0]) ctx.ouvrir(path.resolve(args[0]));
-const {url} = await demarrerServeur(ctx, {port, modeApp, cle});
+const {url, doitQuitter} = await demarrerServeur(ctx, {port, modeApp, cle});
 // l'adresse de la fenêtre porte la clé : elle ne va jamais au journal, seulement à la fenêtre (ou au terminal, quand
 // personne d'autre ne l'ouvre)
 const adresse = `${url}?c=${cle}`;
@@ -441,17 +441,9 @@ if (modeCoque) {
       process.stdin.resume();
     }
   } catch { /* pas d'entrée à surveiller */ }
-  setInterval(() => { if (orphelin && !file.enCours && !file.attente.length && !claudeTravaille() && !conseilEnCours() && !etatDisque()?.actif) arreter(); }, 2000).unref?.();
+  setInterval(() => { if (orphelin && !file.enCours && !file.attente.length && !claudeTravaille() && !conseilEnCours() && !etatDisque()?.actif && !ctx.carnetsVlogs?.occupe()) arreter(); }, 2000).unref?.();
 } else if (modeApp) {
   // Dérush s'arrête tout seul quand on ferme sa fenêtre : la page le signale en se fermant, et on attend la fin
   // du travail en cours. Un simple silence ne suffit pas : Chrome endort les fenêtres cachées pendant des heures.
-  // Filets de sécurité : aucune fenêtre ouverte 10 min après le lancement, ou plus aucun signe de vie depuis 12 h.
-  setInterval(() => {
-    if (file.enCours || file.attente.length || claudeTravaille() || conseilEnCours() || enregistrementEnCours() || etatDisque()?.actif) return;
-    const maintenant = Date.now();
-    for (const [id, t] of ctx.fenetres) if (maintenant - t > 12 * 3600e3) ctx.fenetres.delete(id);
-    const fermee = ctx.fermeeA && !ctx.fenetres.size && maintenant - ctx.fermeeA > 8000;
-    const jamaisOuverte = !ctx.fermeeA && !ctx.fenetres.size && maintenant - ctx.demarreA > 600e3;
-    if (fermee || jamaisOuverte) process.exit(0);
-  }, 2000).unref?.();
+  setInterval(() => { if (doitQuitter()) arreter(); }, 2000).unref?.();
 }

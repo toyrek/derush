@@ -99,16 +99,22 @@ Options : `--leger` (sans Whisper, 2 Go de moins), `--blender` (ajoute Blender p
 
 ## Ton IA monte dans ta timeline, sous tes yeux (12.1)
 
-Tu écris ce que tu veux : ton IA (Claude ou ChatGPT) monte directement dans ta timeline. Un curseur à son nom glisse et
+Tu écris ce que tu veux. Claude, ChatGPT ou Gemini monte directement dans ta timeline. Un curseur à son nom glisse et
 dit ce qu'elle fait : plans, coupes, son, couleur, transitions, titres, musique. Ce que les effets de Dérush ne savent
 pas faire (un logo qui s'anime, un graphisme, une scène de motion design), elle l'écrit en code, avec toutes ses
 compétences de motion design et tout son matériel (tes logos, tes rushes, les dessins du graphiste) ; Dérush le
 fabrique image par image et le pose dans la piste des effets, comme un bloc que tu déplaces ou supprimes. Puis Dérush
 fabrique la vidéo depuis ta timeline : tout se retouche ensuite, à la main ou en le demandant, et « Tout annuler » remet ton
-montage d'avant. Gemini fabrique encore sa vidéo à part (son bac à sable coupe la porte). Dans **Connexions › Ouvre
+montage d'avant. Gemini reçoit les gestes dans une boîte de fichiers propre à la demande. Dans **Connexions › Ouvre
 Dérush à tes IA**, branche aussi l'app Claude, ChatGPT (Codex) ou Claude Code : tu demandes un montage depuis l'app, il
-se fait dans Dérush (39 outils : lire le projet, regarder et chercher dans tes rushes, poser, couper, régler, titrer,
-animer, créer et exporter la vidéo). Rien ne sort de ton ordinateur ; un interrupteur ferme la porte.
+se fait dans Dérush. Au même endroit, **Autre app** fournit la configuration d’OpenBot, de Hermes Agent ou d’un autre client MCP.
+La commande `node outils/derush-mcp.mjs --catalogue` donne les outils et leurs arguments pour la version installée.
+
+Ton agent peut rendre la vidéo, demander sa note sur 100 pour les réseaux et revoir les images qui justifient un conseil.
+Le bouton **Atelier** réunit la comparaison de livraisons, les prises, les caméras, les séquences et les retours du téléphone.
+Un agent peut lire le [guide de pilotage](competences/derush-piloter/SKILL.md).
+
+**Une voix humaine sur téléphone.** Dans **Outils → Inviter une voix off**, colle ton texte et indique qui lit chaque réplique. Chaque narrateur reçoit son propre lien et Dérush récupère les MP4 dans les médias du projet. Un agent MCP peut te remettre les liens et les textes dans le chat. La reformulation est un choix explicite. [Studio voix et hébergement](docs/MANUEL.md#faire-enregistrer-la-voix-off-sur-un-téléphone)
 
 À la main aussi, Dérush a maintenant tous les gestes d'un logiciel de montage : vitesse d'un plan (ralenti, accéléré),
 fondu enchaîné et volet centrés sur la coupe, fondus d'entrée et de sortie (image et son, quatre courbes), arrêt sur

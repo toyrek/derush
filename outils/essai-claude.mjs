@@ -4,7 +4,7 @@
 // L'essai crée son propre dossier (« derush-essai-claude-… ») dans le dossier donné, ou dans le dossier temporaire du
 // système : un dossier de Dérush, une bibliothèque et des sons jetables (DERUSH_SUPPORT, DERUSH_BIBLIOTHEQUE,
 // DERUSH_SONS). Il n'efface que ce dossier à la fin (il le garde si un essai échoue).
-// Pour ne jamais lancer une vraie IA, cinq modules de lib/ sont remplacés pendant l'essai (des crochets de chargement
+// Pour ne jamais lancer une vraie IA ni télécharger de moteur, des modules de lib/ sont remplacés pendant l'essai (des crochets de chargement
 // de Node) : ia.mjs (l'état des assistants dit « Claude prêt », et ce Claude est un faux script qui parle comme lui),
 // sons.mjs (installerSons attend, comme une bibliothèque qui se range), rendu.mjs (le moteur de rendu est dit installé),
 // pack.mjs (un dossier de travail minimal, sans FFmpeg) et disque.mjs (50 Go libres simulés : un disque presque plein
@@ -63,16 +63,16 @@ process.stdin.on('data', (d) => {
     if (j.type !== 'user') continue;
     out({type: 'user', message: j.message});
     noter({quoi: 'lit', texte: String(j.message?.content ?? '')});
-    if (process.env.FAUX_MODE === 'prompteur') {
+    if (process.env.FAUX_MODE === 'switch-en-route') {
+      out({type: 'rate_limit_event', rate_limit_info: {status: 'allowed_warning', rateLimitType: 'five_hour', utilization: 0.94, resetsAt: Math.round(Date.now() / 1000 + 3600)}});
+    }
+    if (['prompteur','switch-en-route'].includes(process.env.FAUX_MODE)) {
       const attente = setInterval(() => {
         if (!fs.existsSync(process.env.FAUX_FIN_MONTAGE)) return;
         clearInterval(attente);
         out({type: 'result', result: 'Montage fini.', is_error: false});
       }, 50);
       continue;
-    }
-    if (process.env.FAUX_MODE === 'switch-en-route') {
-      out({type: 'rate_limit_event', rate_limit_info: {status: 'allowed_warning', rateLimitType: 'five_hour', utilization: 0.94, resetsAt: Math.round(Date.now() / 1000 + 3600)}});
     }
     if (process.env.FAUX_MODE === 'voix-off') {
       fs.mkdirSync('voix-off', {recursive: true});
@@ -81,6 +81,7 @@ process.stdin.on('data', (d) => {
     }
     // un forfait épuisé en route : Claude Code le dit dans son résultat (l'heure de recharge après la barre)
     if (process.env.FAUX_MODE === 'quota') { setTimeout(() => out({type: 'result', result: 'Claude AI usage limit reached|' + Math.round(Date.now() / 1000 + 3600), is_error: true}), 300); continue; }
+    if (process.env.FAUX_MODE === 'quota-sortie') { setTimeout(() => { process.stderr.write('Claude AI usage limit reached\\n'); process.exit(1); }, 300); continue; }
     setTimeout(() => { out({type: 'assistant', message: {content: [{type: 'text', text: 'Réponse du faux Claude.'}]}}); out({type: 'result', result: 'Réponse du faux Claude.', is_error: false}); }, 300);
   }
 });
@@ -98,11 +99,21 @@ fs.writeFileSync(FAUX_CODEX, `import fs from 'node:fs';
 const noter = (x) => fs.appendFileSync(process.env.FAUX_JOURNAL, JSON.stringify({pid: process.pid, ...x}) + '\\n');
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 if (process.argv.includes('app-server')) process.exit(0); // la lecture des quotas : rien à dire
+if (process.argv.includes('debug') && process.argv.includes('models')) {
+  out({models:[{slug:'gpt-6.2-astra',visibility:'list',supported_reasoning_levels:[{effort:'low'},{effort:'high'},{effort:'ultra'}]},
+    {slug:'modele-court',visibility:'list',supported_reasoning_levels:[{effort:'medium'},{effort:'high'}]}]});
+  process.exit(0);
+}
 let demande = '';
 process.stdin.on('data', (d) => { demande += d; });
 process.stdin.on('end', () => {
-  noter({quoi: 'codex', texte: demande, images: process.argv.includes('features.image_generation=false') ? 'coupees' : 'ouvertes', home: process.env.CODEX_HOME ?? null, reprise: process.argv.includes('resume'), coupes: process.argv.filter((x) => x.startsWith('mcp_servers.') && x.endsWith('.enabled=false'))});
+  noter({quoi: 'codex', texte: demande, atelier:process.cwd(), modele:process.argv.includes('-m')?process.argv[process.argv.indexOf('-m')+1]:null, effort:process.argv.find(x=>x.startsWith('model_reasoning_effort=')), images: process.argv.includes('features.image_generation=false') ? 'coupees' : 'ouvertes', home: process.env.CODEX_HOME ?? null, reprise: process.argv.includes('resume'), coupes: process.argv.filter((x) => x.startsWith('mcp_servers.') && x.endsWith('.enabled=false'))});
   out({type: 'thread.started', thread_id: 'faux-codex-' + process.pid});
+  if (process.env.FAUX_CODEX_QUOTA === '1') {
+    out({type:'turn.failed',error:{message:'usage_limit_reached'}});
+    process.exitCode = 1;
+    return;
+  }
   out({type: 'item.completed', item: {type: 'agent_message', text: 'Réponse du faux Codex.'}});
   out({type: 'turn.completed', usage: {}});
 });
@@ -138,6 +149,9 @@ export async function installerSons(atelier, noter = () => {}) {
 fs.writeFileSync(path.join(B, 'faux-rendu.mjs'), `export * from '${vrai('rendu.mjs')}';
 export const etatRendu = () => ({ok: true});
 `);
+fs.writeFileSync(path.join(B, 'faux-hyperframes.mjs'), `export * from '${vrai('hyperframes.mjs')}';
+export const etatHyperframes = () => ({ok:false, installable:false});
+`);
 fs.writeFileSync(path.join(B, 'faux-pack.mjs'), `import fs from 'node:fs';
 import path from 'node:path';
 export * from '${vrai('pack.mjs')}';
@@ -153,7 +167,7 @@ fs.writeFileSync(path.join(B, 'faux-disque.mjs'), `import {verifierPlace as vrai
 export * from '${vrai('disque.mjs')}';
 export function verifierPlace(dossier, o = {}) { return vraie(dossier, {...o, lire: () => Number(process.env.FAUX_PLACE ?? 50 * 1024 ** 3)}); }
 `);
-const remplaces = Object.fromEntries(['ia', 'sons', 'rendu', 'pack', 'disque', 'gemini-api'].map((n) => [pathToFileURL(path.join(D, 'lib', `${n}.mjs`)).href, pathToFileURL(path.join(B, `faux-${n}.mjs`)).href]));
+const remplaces = Object.fromEntries(['ia', 'sons', 'rendu', 'hyperframes', 'pack', 'disque', 'gemini-api'].map((n) => [pathToFileURL(path.join(D, 'lib', `${n}.mjs`)).href, pathToFileURL(path.join(B, `faux-${n}.mjs`)).href]));
 fs.writeFileSync(path.join(B, 'crochets.mjs'), `const R = ${JSON.stringify(remplaces)};
 export async function resolve(specifier, context, next) {
   const r = await next(specifier, context);
@@ -368,6 +382,12 @@ fs.writeFileSync(path.join(P.dossierMedia('M1'), 'ia.json'), JSON.stringify({res
 await C.demander(P, {message: 'Monte les images de ma journée'});
 await attendre(() => journal().some((x) => x.quoi === 'lit'));
 try {
+  const {outilsPublication}=await import('../lib/publication-porte.mjs');
+  const fichierEnCours=path.join(P.racine,lireEtat(P).atelier,'rendu','final.mp4');
+  fs.mkdirSync(path.dirname(fichierEnCours),{recursive:true});fs.writeFileSync(fichierEnCours,'témoin du dossier du monteur');
+  const revue=await outilsPublication(()=>P).soumettre_montage_en_revue();
+  await essai('le monteur en activité peut soumettre son rendu avant de terminer sa réponse',()=>C.travailleSur(P)
+    && fs.readFileSync(path.join(P.racine,'vidéos',revue.donnees.video),'utf8')==='témoin du dossier du monteur');
   VO.redigerPourPrompteur(P, {moteur: 'claude', demande: 'Un récit de ma journée.'});
   await attendre(() => VO.etatVoixOff(P).redaction?.etat !== 'en_cours');
   await essai('le prompteur livre son texte pendant que le monteur du même projet travaille encore', () => C.claudeTravaille() && VO.texteALire(P)?.source === 'prompteur' && new Set(lancements().map((x) => x.cwd)).size === 2);
@@ -459,14 +479,23 @@ await essai('Switch : une seule IA monte, dans le dossier du projet, et le motif
 finEquipe();
 
 nouvelEssai();
-Object.assign(process.env, {FAUX_HOLLYWOOD: '1', FAUX_CODEX_OK: '1', FAUX_MODE: 'switch-en-route'});
+Object.assign(process.env, {FAUX_HOLLYWOOD: '1', FAUX_CODEX_OK: '1', FAUX_MODE: 'switch-en-route',
+  FAUX_FIN_MONTAGE:path.join(T,'fin-du-montage-switch')});
 P = projet('switch-entre-deux-demandes');
 await C.demander(P, {message: 'Commence par le montage horizontal'});
 await attendre(() => C.etatDemande(P).en_cours?.activite.some((a) => a.texte.includes('le mode Switch prépare')), 5000);
-const enFileSwitch = C.ajouterMessage(P, 'Fais ensuite une version verticale');
+const longBrief = 'Fais ensuite une version verticale. '.padEnd(C.LONGUEUR_MESSAGE - 3, 'a') + 'FIN';
+await essai('pendant le travail, dépasser la limite garde le message hors de la file', () => {
+  try { C.ajouterMessage(P, longBrief + 'x'); } catch (e) { return /trop long/.test(e.message) && !C.etatDemande(P).en_cours.messages.length; }
+  return false;
+});
+const enFileSwitch = C.ajouterMessage(P, longBrief);
+C.ajouterMessage(P, 'Garde le dernier plan.');
+fs.writeFileSync(process.env.FAUX_FIN_MONTAGE,'fin');
 await attendre(() => !C.claudeTravaille());
+delete process.env.FAUX_FIN_MONTAGE;
 await essai('quota bas annoncé pendant le montage : Claude finit, puis Codex reçoit une seule fois le message en attente', () => enFileSwitch.apres && lancements().length === 1 && codexLances().length === 1
-  && codexLances()[0].texte.includes('Fais ensuite une version verticale') && lireEtat(P).echanges.at(-1)?.equipe?.quota_restant === 6);
+  && codexLances()[0].texte.includes(longBrief + '\n\nGarde le dernier plan.') && lireEtat(P).echanges.at(-1)?.equipe?.quota_restant === 6);
 finEquipe();
 
 nouvelEssai();
@@ -516,6 +545,105 @@ await essai('en mode Classique, pas de relais : la suite au choix reste à la pe
 finEquipe();
 
 // ——— plusieurs comptes (lib/comptes.mjs) : l'IA lancée avec le dossier du compte choisi, sa conversation à lui ———
+console.log('— La reprise sur quota depuis le MCP, en mode Classique —');
+const {creerPorte,outilsServeur,clePorte} = await import('../lib/porte-ia.mjs');
+const contexteMcp={get P(){return P;}};
+const porteQuota=creerPorte(contexteMcp,{serveur:outilsServeur(contexteMcp,{demander:(p,a)=>C.demander(p,a)})});
+const appeler=(nom,args={},interne=false)=>porteQuota.appelerOutil(nom,args,{nom:'OpenBot',protocole:'2025-11-25',interne});
+const donnees=r=>r.structuredContent?.donnees;
+const {createServer}=await import('node:http');
+const serveurQuota=createServer((req,res)=>porteQuota.traiter(req,res));
+await new Promise(ok=>serveurQuota.listen(0,'127.0.0.1',ok));serveurQuota.unref();
+async function clientQuota(nom) {
+  const url='http://127.0.0.1:'+serveurQuota.address().port+'/mcp';
+  const headers={Authorization:'Bearer '+clePorte(),Accept:'application/json, text/event-stream','Content-Type':'application/json'};
+  let id=0;
+  async function rpc(method,params) {
+    const r=await fetch(url,{method:'POST',headers,body:JSON.stringify({jsonrpc:'2.0',id:++id,method,params})});
+    if(r.headers.has('mcp-session-id')) headers['mcp-session-id']=r.headers.get('mcp-session-id');
+    const j=await r.json();if(j.error)throw new Error(j.error.message);return j.result;
+  }
+  await rpc('initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:nom,version:'essai'}});
+  return {outil:(name,args={})=>rpc('tools/call',{name,arguments:args}),fermer:()=>fetch(url,{method:'DELETE',headers})};
+}
+const astra={ia:'codex',modele:'gpt-6.2-astra',niveau:'max'};
+nouvelEssai();
+Object.assign(process.env,{FAUX_CODEX_OK:'1',FAUX_MODE:'quota'});
+P=projet('mcp-relais-en-route');
+const disponibles=donnees(await appeler('lister_ia_montage')).monteurs;
+await essai('le MCP lit le maximum de chaque modèle du compte',()=>disponibles.find(x=>x.ia==='codex').modeles.map(m=>m.effort_max).join(',')==='ultra,high');
+const nonAutorise=await appeler('reprendre_montage',{ia:'codex',reference:'a'.repeat(64)},true);
+await essai('une IA interne ne relance pas une autre IA par le MCP',()=>nonAutorise.isError===true);
+const mauvais=await appeler('demander_montage',{consigne:'Un plan',ia:'claude',relais:{...astra,modele:'inconnu'}});
+await essai('un modèle de relais inconnu est refusé avant le départ',()=>mauvais.isError===true && !lancements().length);
+const clientDepart=await clientQuota('openbot');
+const debutMcp=donnees(await clientDepart.outil('demander_montage',{consigne:'Monte le plan du phare',ia:'claude',relais:astra}));
+await clientDepart.fermer();
+await attendre(()=>journal().some(x=>x.quoi==='lit'));
+C.ajouterMessage(P,'Commence par le reflet sur l’eau.');
+await attendre(()=>journal().some(x=>x.quoi==='lit' && x.texte.includes('Commence par le reflet')));
+C.ajouterMessage(P,'Garde le bruit des vagues.',{apres:true});
+await attendre(()=>!C.claudeTravaille());
+const clientRetour=await clientQuota('chatgpt');
+const finMcp=donnees(await clientRetour.outil('suivre_montage')), prise=codexLances()[0];
+await clientRetour.fermer();
+await new Promise(ok=>serveurQuota.close(ok));
+await essai('le relais prévu survit au départ du client et monte avec Astra ultra dans le même atelier',()=>debutMcp.relais_prevu.effort==='ultra' && finMcp.etat==='termine' && finMcp.relais_de==='claude'
+  && prise?.modele==='gpt-6.2-astra' && prise.effort==='model_reasoning_effort="ultra"' && prise.atelier===path.join(P.racine,lireEtat(P).atelier)
+  && prise.texte.includes('Monte le plan du phare') && prise.texte.includes('Commence par le reflet sur l’eau.') && prise.texte.includes('Garde le bruit des vagues.') && codexLances().length===1);
+nouvelEssai();
+P=projet('mcp-quota-connu');
+const saute=donnees(await appeler('demander_montage',{consigne:'Monte directement le plan suivant.',ia:'claude',relais:astra}));
+await attendre(()=>!C.claudeTravaille());
+await essai('quota déjà connu au départ, seule l’IA autorisée monte',()=>saute.ia==='codex' && saute.effort==='ultra' && !lancements().length && codexLances().length===1);
+nouvelEssai();
+P=projet('mcp-reprise-explicite',{etat:{empreinte:'avant-les-dernieres-coupes'}});
+const attente=donnees(await appeler('demander_montage',{consigne:'Resserre le plan du marché.',ia:'claude'}));
+const reference=attente?.reprise?.reference;
+await essai('quota sans relais, le suivi rend une référence de reprise et garde la demande',()=>attente?.etat==='quota_atteint' && !!reference && !codexLances().length && !lancements().length);
+P=new Projet(P.racine);
+await essai('la référence se retrouve en rouvrant le projet sur disque',async()=>donnees(await appeler('suivre_montage')).reprise?.reference===reference);
+const ancienneSequence=P.d.sequence;
+P.d.sequence='V-AUTRE';
+const mauvaiseVideo=await appeler('reprendre_montage',{reference,...astra});
+P.d.sequence=ancienneSequence;
+const effortInconnu=await appeler('reprendre_montage',{reference,ia:'codex',modele:'modele-court',effort:'ultra'});
+await essai('une autre vidéo ou un effort indisponible laisse le montage en pause',()=>mauvaiseVideo.isError===true && effortInconnu.isError===true && !codexLances().length);
+const doubles=await Promise.all([appeler('reprendre_montage',{reference,...astra}),appeler('reprendre_montage',{reference,...astra})]);
+await attendre(()=>!C.claudeTravaille());
+const perime=await appeler('reprendre_montage',{reference,...astra});
+await essai('deux reprises concurrentes ou une référence déjà utilisée ne doublent pas le travail',()=>doubles.filter(r=>!r.isError).length===1 && perime.isError===true && codexLances().length===1 && codexLances()[0].texte.includes('Resserre le plan du marché.'));
+await essai('la reprise d’une demande mise en pause avant son départ part des dernières coupes de la timeline',
+  ()=>path.basename(codexLances()[0].atelier).startsWith('pack-neuf-'));
+nouvelEssai();
+Q.noterQuotaAtteint('codex',{recharge:Math.round(Date.now()/1000+3600)});
+P=projet('mcp-deux-quotas');
+const deuxLimites=donnees(await appeler('demander_montage',{consigne:'Finis le plan du port.',ia:'claude',relais:astra}));
+await essai('deux forfaits épuisés, une seule demande gardée et aucun monteur lancé',()=>deuxLimites.etat==='quota_atteint' && deuxLimites.livraison===null && !!deuxLimites.reprise?.reference && !lancements().length && !codexLances().length);
+finEquipe();
+nouvelEssai();
+Object.assign(process.env,{FAUX_CODEX_OK:'1',FAUX_MODE:'quota-sortie',FAUX_CODEX_QUOTA:'1'});
+P=projet('mcp-quota-du-relais');
+await appeler('demander_montage',{consigne:'Termine le montage du train.',ia:'claude',relais:astra});
+await attendre(()=>!C.claudeTravaille());
+const relaisEpuise=donnees(await appeler('suivre_montage'));
+await essai('le relais tombe lui aussi sur un quota, le projet retrouve une pause reprenable sans repartir en boucle',
+  ()=>relaisEpuise.etat==='quota_atteint' && relaisEpuise.ia==='codex' && relaisEpuise.modele==='gpt-6.2-astra'
+    && relaisEpuise.effort==='ultra' && relaisEpuise.relais_de==='claude' && !!relaisEpuise.reprise?.reference
+    && !relaisEpuise.livraison && lancements().length===1 && codexLances().length===1);
+delete process.env.FAUX_CODEX_QUOTA;
+finEquipe();
+nouvelEssai();
+process.env.FAUX_CODEX_OK='1';
+P=projet('maximum-du-selecteur');
+await C.demander(P,{message:'Monte le premier plan.',moteur:'codex',modele:'modele-court',qualite:'max'});
+await attendre(()=>!C.claudeTravaille());
+await C.demander(P,{message:'Monte la suite.',moteur:'codex',modele:'gpt-6.2-astra',qualite:'max'});
+await attendre(()=>!C.claudeTravaille());
+await essai('le sélecteur manuel envoie le maximum propre à chaque modèle de Codex',
+  ()=>codexLances().map(x=>x.effort).join(',')==='model_reasoning_effort="high",model_reasoning_effort="ultra"');
+finEquipe();
+
 console.log('— Plusieurs comptes : le compte choisi, sa conversation, son quota (un faux Claude, un faux Codex) —');
 const Co = await import('../lib/comptes.mjs');
 nouvelEssai();

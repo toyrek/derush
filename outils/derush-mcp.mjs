@@ -20,6 +20,7 @@ const lib = (m) => import(pathToFileURL(path.join(ICI, '..', 'lib', m)).href);
 const {dossierSupport} = await lib('plateforme.mjs');
 const {CONSIGNES_PORTE, nomClient, PROTOCOLES, infoServeur, definitionsPour} = await lib('porte-ia-outils.mjs');
 const {VERSION} = await lib('commun.mjs');
+const {ressourcePorte, chercherOutils, lireGuide} = await lib('guide-porte.mjs');
 const FICHIER = path.join(dossierSupport(), 'porte-ia.json');
 
 const dire = (...a) => process.stderr.write(`[derush-mcp] ${a.join(' ')}\n`);
@@ -158,6 +159,10 @@ async function traiter(msg) {
   if (r?.json) return ecrire(r.json);
   if (r?.vide || !requete) return;
   // un outil appelé pendant que Dérush est fermé : le pont l'ouvre, lui rejoue l'initialisation, puis lui passe l'appel
+  if (msg.method === 'tools/call' && ['chercher_outils', 'lire_guide_derush'].includes(msg.params?.name)) {
+    const contenu = msg.params.name === 'lire_guide_derush' ? lireGuide() : JSON.stringify({outils: chercherOutils(msg.params.arguments, INTERNE)});
+    return ecrire({jsonrpc: '2.0', id, result: {content: [{type: 'text', text: contenu}]}});
+  }
   if (msg.method === 'tools/call' && await ouvrirDerush()) {
     try {
       session = null;
@@ -169,22 +174,31 @@ async function traiter(msg) {
   // Dérush est fermé : le pont répond lui-même
   switch (msg.method) {
     case 'initialize':
-      return ecrire({jsonrpc: '2.0', id, result: {protocolVersion: protocole, capabilities: {tools: {listChanged: false}}, serverInfo: infoServeur(protocole, VERSION), instructions: CONSIGNES_PORTE}});
+      return ecrire({jsonrpc: '2.0', id, result: {protocolVersion: protocole, capabilities: {tools: {listChanged: false}, resources: {listChanged: false}}, serverInfo: infoServeur(protocole, VERSION), instructions: CONSIGNES_PORTE}});
     case 'ping': return ecrire({jsonrpc: '2.0', id, result: {}});
-    case 'tools/list': return ecrire({jsonrpc: '2.0', id, result: {tools: definitionsPour(protocole)}});
+    case 'tools/list': return ecrire({jsonrpc: '2.0', id, result: {tools: definitionsPour(protocole, INTERNE)}});
+    case 'resources/list':
+    case 'resources/read':
+      try { return ecrire({jsonrpc: '2.0', id, result: ressourcePorte(msg.method, msg.params, INTERNE)}); }
+      catch (e) { return ecrire({jsonrpc: '2.0', id, error: {code: e.code ?? -32602, message: e.message}}); }
     case 'tools/call': return ecrire({jsonrpc: '2.0', id, result: {content: [{type: 'text', text: FERME}], isError: true}});
     default: return ecrire({jsonrpc: '2.0', id, error: {code: -32601, message: `Méthode inconnue : ${msg.method}`}});
   }
 }
 
-if (process.argv.includes('--verifier')) {
+if(process.argv.includes('--profils')) {
+  const {profilsConnecteurs}=await lib('porte-apps.mjs');
+  process.stdout.write(JSON.stringify(profilsConnecteurs(),null,2)+'\n');
+} else if (process.argv.includes('--catalogue') || process.argv.includes('--guide')) {
+  const contenu = process.argv.includes('--guide') ? lireGuide() : JSON.stringify(chercherOutils({details:true}, INTERNE), null, 2);
+  process.stdout.write(contenu + '\n');
+} else if (process.argv.includes('--verifier')) {
   const porte = lirePorte();
   if (!porte) { console.log(`Dérush n’a pas encore ouvert sa porte (${FICHIER} manque) : ouvre Dérush une fois.`); process.exit(1); }
   const r = await versDerush({jsonrpc: '2.0', id: 1, method: 'ping'}).catch(() => null);
   console.log(r?.json ? `Dérush répond (port ${porte.port}).` : 'Dérush est fermé pour l’instant : la porte s’ouvrira avec lui.');
   process.exit(r?.json ? 0 : 2);
-}
-
+} else {
 const lignes = readline.createInterface({input: process.stdin, crlfDelay: Infinity});
 const enCours = new Set();
 lignes.on('line', (l) => {
@@ -201,3 +215,4 @@ lignes.on('close', async () => {
   await Promise.allSettled([...enCours]);
   process.exit(0);
 });
+}

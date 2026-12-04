@@ -1,0 +1,12 @@
+{
+  "name": "Dérush sur mon téléphone",
+  "short_name": "Dérush",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "lang": "fr",
+  "theme_color": "#0b0b0d",
+  "background_color": "#0b0b0d",
+  "icons": [{"src":"/icone.png","sizes":"512x512","type":"image/png"}]
+}

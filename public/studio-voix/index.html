@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101012">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Studio voix · Dérush</title>
+  <link rel="icon" href="/derush.png">
+  <link rel="apple-touch-icon" href="/derush.png">
+  <link rel="stylesheet" href="/studio.css">
+  <script type="module" src="/studio.js"></script>
+</head>
+<body>
+  <svg class="symboles" aria-hidden="true" focusable="false">
+    <symbol id="i-onde" viewBox="0 0 24 24"><path d="M3 12h1.5M7 9v6M11 5v14M15 8v8M19 10v4M21 12h.5"/></symbol>
+    <symbol id="i-micro" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v3M9 20.5h6"/></symbol>
+    <symbol id="i-retour" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-coche" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  </svg>
+  <header class="entete"><div class="barre">
+    <span class="marque"><img src="/derush.png" width="32" height="32" alt=""><b>Dérush</b></span>
+    <span class="nom-studio"><svg class="ic" aria-hidden="true"><use href="#i-onde"/></svg>Studio voix</span>
+  </div></header>
+  <main>
+    <section id="attente" class="carte attente" aria-labelledby="titre-attente">
+      <span class="icone-attente" aria-hidden="true"><svg class="ic"><use id="icone-attente" href="#i-micro"/></svg></span>
+      <h1 id="titre-attente" tabindex="-1">Ouvrir la séance</h1>
+      <p id="message" role="status">Connexion au studio…</p>
+      <button id="recharger" class="secondaire" hidden>Réessayer</button>
+    </section>
+    <section id="lecture" aria-labelledby="titre" hidden>
+      <div class="seance">
+        <h1 id="titre"></h1>
+        <p id="narrateur" hidden></p>
+        <div class="avancement"><span id="avancement"></span><progress id="progression" aria-label="Prises gardées" max="1" value="0"></progress></div>
+      </div>
+      <article class="carte prompteur" aria-labelledby="phrase">
+        <div class="tete-texte">
+          <span id="compteur" class="repere"></span>
+          <nav aria-label="Parcourir les phrases">
+            <button id="avant" class="fleche" aria-label="Phrase précédente"><svg class="ic" aria-hidden="true"><use href="#i-retour"/></svg></button>
+            <button id="apres" class="fleche suivante" aria-label="Phrase suivante"><svg class="ic" aria-hidden="true"><use href="#i-retour"/></svg></button>
+          </nav>
+        </div>
+        <h2 id="phrase" tabindex="-1"></h2>
+        <dl id="direction">
+          <div id="bloc-ton"><dt>Ton</dt><dd id="ton"></dd></div>
+          <div id="bloc-pause"><dt>Respiration</dt><dd id="pause"></dd></div>
+        </dl>
+      </article>
+      <section id="console" class="carte console" data-phase="repos" aria-label="Enregistreur">
+        <div class="tete-signal">
+          <span class="mode"><span class="voyant" aria-hidden="true"></span><span id="mode-voix">Micro en veille</span></span>
+          <span id="temps" role="timer" aria-label="Durée de la prise">00:00</span>
+        </div>
+        <div class="graphe">
+          <canvas id="onde" role="img" aria-label="Forme d’onde de la voix"></canvas>
+          <span id="compte" role="timer" aria-label="Secondes avant l’enregistrement" hidden></span>
+        </div>
+        <div class="pied-signal"><span id="legende">Signal du micro</span><span id="niveau">— dB</span></div>
+        <audio id="audio" aria-label="Réécouter la phrase" controls preload="metadata" hidden></audio>
+        <div class="actions">
+          <button id="garder" class="valider" hidden><svg class="ic" aria-hidden="true"><use href="#i-coche"/></svg>Garder cette prise</button>
+          <button id="terminer" class="principal" hidden>Envoyer ma voix off à Dérush</button>
+          <button id="micro" class="principal"><span class="signe-micro" aria-hidden="true"><svg class="ic"><use href="#i-micro"/></svg></span><span id="lib-micro">Enregistrer ma voix</span></button>
+          <button id="jeter" class="secondaire" hidden>Abandonner cette prise</button>
+        </div>
+        <label id="secours" hidden>Choisir une prise audio sur ce téléphone<input id="fichier" type="file" accept="audio/*,.m4a,.webm,.ogg,.wav" capture="user"></label>
+      </section>
+      <p id="etat" role="status" aria-live="polite" aria-atomic="true"></p>
+    </section>
+  </main>
+</body>
+</html>
