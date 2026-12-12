@@ -150,9 +150,9 @@ export function creerAsso(o) {
     return `<button class="btn lien don-retour" data-retour>${ic('prec')}Retour</button>
       <h3 class="don-titre" id="don-titre-libre">Un don libre<br><em>à l’association ${esc(d.asso.nom)}</em></h3>
       <p class="don-histoire">Ce don soutient l’ensemble des projets des jeunes.</p>
-      <div class="don-montants" role="group" aria-label="Le montant de ton don">${l.montants.map((m) => `<button data-montant="${m}"${m === 20 ? ' class="actif"' : ''}>${m} €</button>`).join('')}
+      <div class="don-montants" role="group" aria-label="Le montant de ton don">${l.montants.map((m) => `<button data-montant="${m}" aria-pressed="${m === 20}"${m === 20 ? ' class="actif"' : ''}>${m} €</button>`).join('')}
         <label class="don-autre" title="Un autre montant, à partir de ${l.min} €"><input id="don-autre" inputmode="decimal" autocomplete="off" maxlength="9" placeholder="Autre"><span>€</span></label></div>
-      <p class="don-cout"></p>
+      <p class="don-cout" aria-live="polite"></p>
       <div class="asso-deux"><label class="champ"><span>Ton prénom</span><input id="don-prenom" autocomplete="given-name" maxlength="60"></label>
         <label class="champ"><span>Ton nom</span><input id="don-nom" autocomplete="family-name" maxlength="60"></label></div>
       <label class="champ"><span>Ton e-mail (HelloAsso t’y envoie ton reçu fiscal)</span><input id="don-email" type="email" autocomplete="email" maxlength="200" placeholder="toi@exemple.fr" value="${esc(g.email ?? '')}"></label>
@@ -160,7 +160,7 @@ export function creerAsso(o) {
       <label class="bug-joindre"><input type="checkbox" id="don-anonyme"><span>Don anonyme</span><small class="dim">ton nom n’est pas transmis</small></label>
       <button class="btn claude don-payer" data-donner>${COEUR}<span></span>${FLECHE}</button>
       <p class="asso-repli dim"></p>
-      <p class="don-note">${ic('cadenas')}<span>Tu paies sur la page sécurisée de HelloAsso, qui s’ouvre dans ton navigateur : ta carte ne passe jamais par Dérush. Ton prénom, ton nom et ton e-mail vont au site de l’association puis à HelloAsso, pour ton reçu ; Dérush ne les garde pas.${d.dons.asso?.lien ? ` <button class="btn lien" data-lien="${esc(d.dons.asso.lien)}">Ou passer par la page HelloAsso de l’association</button>` : ''}</span></p>`;
+      <p class="don-note">${ic('cadenas')}<span>Tu confirmes le paiement sur HelloAsso. Le site de l’association lui transmet ton e-mail et, sauf don anonyme, ton prénom et ton nom. Dérush ne les conserve pas.${d.dons.asso?.lien ? ` <button class="btn lien" data-lien="${esc(d.dons.asso.lien)}">Voir la page de YABAÏ sur HelloAsso</button>` : ''}</span></p>`;
   };
   /** Fait vivre le formulaire : le montant choisi, ce qu'il coûte après impôt, l'envoi. */
   function brancherLibre(f, d) {
@@ -173,20 +173,30 @@ export function creerAsso(o) {
       const m = lire();
       const bon = Number.isFinite(m) && m >= l.min && m <= l.max;
       page.querySelector('.don-cout').innerHTML = bon
-        ? `<b>${euros(m)} €</b> donnés. Coût estimé si tu es éligible : <b>${euros(Math.round(m * (1 - l.deduction) * 100) / 100)} €</b> avec une réduction de ${Math.round(l.deduction * 100)} %.`
+        ? `<b>${euros(m)} €</b> donnés. Si tu es éligible, compte environ <b>${euros(Math.round(m * (1 - l.deduction) * 100) / 100)} €</b> avec une réduction de ${Math.round(l.deduction * 100)} %.`
         : `Un don va de ${l.min} € à ${l.max.toLocaleString('fr-FR')} €.`;
       const b = page.querySelector('[data-donner]');
-      b.disabled = !bon;
+      b.disabled = !bon || b.classList.contains('attente');
       b.querySelector('span').textContent = bon ? `Donner ${euros(m)} € avec HelloAsso` : 'Choisis un montant';
     };
-    autre.addEventListener('input', () => { page.querySelectorAll('[data-montant]').forEach((x) => x.classList.toggle('actif', !autre.value.trim() && Number(x.dataset.montant) === montant)); dire(); });
+    const choisir = () => {
+      page.querySelectorAll('[data-montant]').forEach((x) => {
+        const actif = !autre.value.trim() && Number(x.dataset.montant) === montant;
+        x.classList.toggle('actif', actif);
+        x.setAttribute('aria-pressed', String(actif));
+      });
+      dire();
+    };
+    autre.addEventListener('input', choisir);
     page.querySelector('#don-anonyme').addEventListener('change', (e) => { for (const id of ['#don-prenom', '#don-nom']) page.querySelector(id).disabled = e.target.checked; });
     page.addEventListener('click', async (e) => {
       const m = e.target.closest('[data-montant]');
-      if (m) { montant = Number(m.dataset.montant); autre.value = ''; page.querySelectorAll('[data-montant]').forEach((x) => x.classList.toggle('actif', x === m)); return dire(); }
+      if (m) { montant = Number(m.dataset.montant); autre.value = ''; return choisir(); }
       const b = e.target.closest('[data-donner]');
-      if (!b) return;
-      const corps = {montant: lire(), prenom: page.querySelector('#don-prenom').value, nom: page.querySelector('#don-nom').value, email: page.querySelector('#don-email').value, message: page.querySelector('#don-mot').value, anonyme: page.querySelector('#don-anonyme').checked};
+      if (!b || b.disabled || b.classList.contains('attente')) return;
+      const anonyme = page.querySelector('#don-anonyme').checked;
+      const corps = {montant: lire(), anonyme, prenom: anonyme ? '' : page.querySelector('#don-prenom').value,
+        nom: anonyme ? '' : page.querySelector('#don-nom').value, email: page.querySelector('#don-email').value, message: page.querySelector('#don-mot').value};
       b.disabled = true;
       b.classList.add('attente');
       try {
@@ -200,8 +210,8 @@ export function creerAsso(o) {
         note(err.message, true);
         const z = page.querySelector('.asso-repli');
         if (z && err.repli?.lien) z.innerHTML = `Autrement : <button class="btn petit" data-lien="${esc(err.repli.lien)}">Ouvrir la page HelloAsso de l’association</button>`;
-        b.disabled = false;
         b.classList.remove('attente');
+        dire();
       }
     });
     dire();

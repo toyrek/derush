@@ -330,6 +330,17 @@ console.log('Encoded 1/1');
         }
         if (u.startsWith('/api/choisir') || u.startsWith('/api/moteurs/installer')) return json({erreur: 'coupé pendant l’essai'}, 400);
         if (u.startsWith('/api/lien')) return json({ok: true});
+        if (u === '/api/asso') return json({
+          asso: {nom: 'Association', recit: {}, site: 'https://exemple.test'}, direct: true, reseaux: [], photos: [],
+          dons: {asso: {titre: 'Soutenir', texte: 'Don libre', bouton: 'Don libre'}, projets: [{
+            titre: 'Un projet', texte: 'Une collecte pour les jeunes.', objectif: 10000, jours: 15,
+            bouton: 'Soutenir le projet', lien: 'https://exemple.test/collecte', images: [{src: '/marque/yabai.webp', legende: 'Groupe'}]
+          }]}
+        });
+        if (u === '/api/asso/don') {
+          await new Promise(fin => { window.__finDon = fin; });
+          return json({erreur: 'Envoi simulé'}, 400);
+        }
         if (m === 'POST' && /^\\/api\\/(claude\\/(demander|ajouter)|voix-off\\/questions|drive\\/chercher|conseil|publication)/.test(u)) return json({erreur: 'coupé pendant l’essai'}, 400);
         return vrai(url, opts);
       };
@@ -926,6 +937,44 @@ console.log('Encoded 1/1');
         }
       }
     }
+    // Fenêtre de soutien du vrai éditeur. Une image livrée avec l'app tient la place de la photo,
+    // les liens et le paiement sont interceptés dans la page. Aucun appel à l'association.
+    await clic('#b-soutenir');
+    const appelVisible = await jusqua("document.querySelector('.don-primaire') && document.querySelector('.don-projet .don-photo.vue img')", 4000);
+    essai('soutenir ouvre le projet, les détails restent repliés', appelVisible &&
+      await js("document.querySelectorAll('.don-plus[open]').length === 0 && !window.__appels.some(a => a.u === '/api/asso/don')"));
+    if (appelVisible) {
+      for (const [width, height] of [[1024, 600], [744, 595], [550, 630], [390, 740]]) {
+        await cdp('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile: false});
+        await dormir(270);
+        const bon = await js(`(() => {
+          const b = document.querySelector('.don-primaire'), r = b.getBoundingClientRect();
+          const photo = document.querySelector('.don-projet .don-photos'), corps = document.querySelector('.don-corps');
+          return r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('button') === b &&
+            corps.scrollTop === 0 && corps.scrollWidth <= corps.clientWidth + 2 && photo.clientHeight > 120 && photo.clientWidth > 200;
+        })()`);
+        essai(`le bouton de don est visible sans défiler et la photo garde sa place en ${width} × ${height}`, bon);
+      }
+      await js("document.querySelector('.don-primaire').click()");
+      essai('un seul clic ouvre la collecte prévue', await js("window.__appels.filter(a => a.u === '/api/lien' && a.corps.url === 'https://exemple.test/collecte').length === 1"));
+      const unique = await js(`(() => {
+        document.querySelectorAll('.don-plus summary')[1].click();
+        document.querySelector('[data-libre]').click();
+        document.querySelector('#don-prenom').value = 'Test';
+        document.querySelector('#don-nom').value = 'Essai';
+        document.querySelector('#don-anonyme').click();
+        const envoyer = document.querySelector('[data-donner]');
+        envoyer.click();
+        document.querySelector('[data-montant="10"]').click();
+        envoyer.click();
+        const dons = window.__appels.filter(a => a.u === '/api/asso/don');
+        return envoyer.disabled && dons.length === 1 && dons[0].corps.anonyme && !dons[0].corps.prenom && !dons[0].corps.nom;
+      })()`);
+      essai('le don anonyme omet le nom et les clics répétés pendant l’envoi sont ignorés', unique);
+      await js("window.__finDon?.(); document.querySelector('[data-retour]').click()");
+    }
+    await js("document.querySelector('.don-clore')?.click()");
+    await cdp('Emulation.clearDeviceMetricsOverride');
     const errs = erreursPage.filter((e) => !/favicon/i.test(e));
     essai('aucune erreur dans la page', !errs.length, errs.slice(0, 5));
     const errServeur = journalServeur.filter((l) => /TypeError|ReferenceError|SyntaxError/.test(l));

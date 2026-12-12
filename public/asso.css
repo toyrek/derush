@@ -183,7 +183,8 @@
   .feuille.soutien { width: min(540px, calc(100vw - 20px)); max-height: calc(100vh - 20px); }
   .don-projet { grid-template-columns: minmax(0, 1fr); grid-template-areas: "texte" "image"; gap: 16px; padding-bottom: 18px; }
   .don-projet-corps { padding: 0; }
-  .don-projet .don-photos { min-height: 0; aspect-ratio: 16 / 9; }
+  /* Dans la grille à une colonne, WebKit calcule sinon une largeur de zéro pour les images en position absolue. */
+  .don-projet .don-photos { width: 100%; min-height: 0; align-self: start; justify-self: start; aspect-ratio: 16 / 9; }
   .don-projet .btn.claude.don-primaire { margin-top: 15px; }
   .don-reperes { margin-top: 12px; }
   .don-entete { padding-block: 14px; }
@@ -191,6 +192,12 @@
   .don-photos .don-bas-photo { flex-wrap: wrap; }
   .don-photos .don-legende { flex: 1 1 160px; }
   .don-photos .don-points { flex-wrap: wrap; max-width: 100%; }
+}
+@media (max-width: 480px) {
+  .don-projet .don-photos { aspect-ratio: 4 / 3; }
+  .don-bas-photo { padding: 8px 10px; }
+  .don-fleche.g { left: 7px; }
+  .don-fleche.d { right: 7px; }
 }
 @media (max-height: 515px), (max-width: 390px) {
   .feuille.soutien { --gouttiere: 13px; max-height: calc(100vh - 16px); }
@@ -274,12 +281,20 @@
 .don-autre input::placeholder { font: 500 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif; letter-spacing: 0; color: var(--dim-2); }
 .don-autre span { color: var(--dim); font-size: 14px; }
 .don-cout { margin: 0 0 14px; font-size: 12.5px; color: var(--dim); }
-.don-cout b { color: #ffd9a0; font-weight: 650; }
-.don-payer { width: 100%; height: 46px; margin: 4px 0 2px; border-radius: 13px; font-size: 15px; font-weight: 700; }
+.don-cout b { color: #ffd9a0; font-weight: 650; white-space: nowrap; }
+.don-page .btn.don-payer { width: 100%; height: auto; min-height: 46px; margin: 4px 0 2px; padding: 10px 12px; border-radius: 13px; font-size: 15px; line-height: 1.3; font-weight: 700; white-space: normal; }
+.don-payer > span { min-width: 0; }
+.don-page.libre .don-note > span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 400px) {
+  .don-page .btn.don-payer { font-size: 14px; padding-inline: 8px; }
+  .don-payer .ic.plein { display: none; }
+  .don-merci .pied { flex-wrap: wrap; }
+  .don-merci .pied .btn { max-width: 100%; height: auto; min-height: 36px; white-space: normal; }
+}
 .don-payer .ic { width: 16px; height: 16px; animation: none; }
 .don-payer.attente { filter: saturate(.6) brightness(.85); }
 .don-page.libre .don-note { margin-top: 10px; }
-.don-page.libre .don-note .btn.lien { display: inline; height: auto; padding: 0; font-size: inherit; color: var(--dim); text-decoration: underline; }
+.don-page.libre .don-note .btn.lien { display: inline; max-width: 100%; white-space: normal; text-align: left; height: auto; padding: 0; font-size: inherit; color: var(--dim); text-decoration: underline; }
 .don-page.libre .don-note .btn.lien:hover { color: var(--texte); }
 .don-page.libre .champ input:disabled { opacity: .4; }
 .don-merci { display: grid; justify-items: start; gap: 4px; padding-top: 18px; }

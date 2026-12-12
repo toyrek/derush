@@ -1,5 +1,9 @@
 # Dérush — ce qui est nouveau, version après version
 
+**14.0.1 — Soutenir les jeunes sur Mac.** La photo du groupe reste visible quand tu réduis la fenêtre.
+- Le bouton de don reste au-dessus de la photo en vue étroite. Le cadrage laisse plus de place aux visages sur les petits écrans.
+- Pour un don libre, le bouton attend la réponse avant un nouvel envoi. Si tu choisis de rester anonyme, Dérush écarte ton nom et ton prénom du formulaire envoyé.
+
 **14.0.0 — Du premier mot à la première coupe.** Écoute plusieurs débuts et garde celui qui raconte le mieux ton histoire.
 - **Depuis ton téléphone.** Donne à ton IA un lien Drive ou le nom d’un dossier autorisé sur ton ordinateur. Elle vérifie les rushes, crée ou reprend le projet et te rend un lien temporaire. Regarde les images du montage, puis la vidéo finie. Pour une retouche, mets sur pause et indique ce que tu veux changer. Dérush confirme si le monteur reçoit ta demande tout de suite ou à la suite du travail en cours.
 - **Dans Connexions.** Choisis les dossiers des tournages, vérifie la liaison à ton application ChatGPT privée et ferme un lien de suivi sans arrêter le montage. Le lien donne seulement accès à la vidéo choisie. Pour envoyer des retouches depuis le lecteur, il faut aussi un code.

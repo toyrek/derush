@@ -6,7 +6,7 @@
 
 Dérush est un logiciel de montage vidéo qui travaille avec ton IA : **Claude**, **Codex** ou **Gemini**, avec ton propre compte. Tu déposes tes vidéos (ou tu enregistres ta voix, ta webcam), tu écris ce que tu veux, et ton IA monte : les plans, les titres, les effets, le son, les sous-titres. Ensuite, tu règles chaque détail d'un mot.
 
-> **Version 14.0.0.** [Prépare une première coupe](docs/MONTAGE-AUTOMATISE.md) avec les paroles du tournage. Vérifie les regards sur une planche, compare les débuts, garde plusieurs versions et fais enregistrer les voix à distance. Le résultat reste modifiable dans une nouvelle vidéo. [Nouveautés](docs/NOUVEAUTES.md) · [Signaler un problème](../../issues)
+> **Version 14.0.1.** [Prépare une première coupe](docs/MONTAGE-AUTOMATISE.md) avec les paroles du tournage. Vérifie les regards sur une planche, compare les débuts, garde plusieurs versions et fais enregistrer les voix à distance. Le résultat reste modifiable dans une nouvelle vidéo. [Nouveautés](docs/NOUVEAUTES.md) · [Signaler un problème](../../issues)
 
 <p align="center"><img src=".github/medias/trailer-derush-apercu.gif" alt="Le trailer de Dérush en aperçu : tu donnes la matière, ton IA fait le montage, tu vois tout se poser dans la timeline" width="100%"></p>
 
