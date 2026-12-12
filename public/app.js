@@ -1303,6 +1303,8 @@ function rendreRushes() {
     P.medias.map((m) => [m.id, m.etat, m.transcription?.mots, m.voix?.cree_le, m.vignettes && cleVignettes(m.vignettes), usage(m.id), m.mesures, m.couleur?.profil, m.clair?.cree_le, m.ia?.cree_le, reponses.get(m.id)?.n]), ui.analyseIA?.etat]);
   if (L.dataset.cle === cle) return;
   L.dataset.cle = cle;
+  // l'étoile des « Meilleurs moments » : dès qu'un rush a été regardé (analyse ou dérushage)
+  $('#b-meilleurs')?.classList.toggle('cache', !P.medias.some((m) => m.type === 'video' && m.ia));
   if (!P.medias.length) {
     L.innerHTML = '<div class="aide-vide">Tes vidéos et tes sons apparaîtront ici.</div>';
     return;
@@ -1541,6 +1543,39 @@ function poserMedias(ids, cible = null) {
   note(`${liste.length} médias ajoutés au montage, à la suite (${dureeLisible(total)}). Un seul ⌘Z les retire tous.`);
 }
 
+/**
+ * Pose des passages précis ({media, debut, fin}, des temps du fichier) à la suite dans le montage, là où est la tête de
+ * lecture : un seul ⌘Z les retire tous. Chaque passage est calé sur les images de son rush, et borné à sa durée.
+ */
+function poserPassages(passages) {
+  const bons = (passages ?? []).map((p) => ({m: media(p.media), de: Number(p.debut), a: Number(p.fin)})).filter((p) => p.m && p.m.type === 'video' && !illisible(p.m) && p.a > p.de);
+  if (!bons.length) return note('Rien à poser : ces passages ne se lisent pas.', true);
+  let premier = null;
+  let total = 0;
+  let n = 0;
+  modifier(() => {
+    let k = indexInsertion();
+    for (const {m, de, a} of bons) {
+      const f = fpsSrc(m);
+      const finMedia = Math.max(1 / f, Math.floor(m.duree * f + 1e-6) / f);
+      const entree = Math.max(0, Math.floor(de * f + 1e-6) / f);
+      const sortie = Math.min(finMedia, Math.ceil(a * f - 1e-6) / f);
+      if (sortie - entree < 1 / f - 1e-6) continue;
+      const it = {id: nouvelId(P, 'P'), type: 'plan', media: m.id, entree, sortie, titre: '', notes: '', tags: [], son: {actif: true, gain_db: 0, version: 'original', avant_s: 0, apres_s: 0}};
+      P.montage.splice(k++, 0, it);
+      premier ??= it;
+      total += sortie - entree;
+      n++;
+    }
+    if (premier) ui.sel = {type: 'item', id: premier.id};
+  });
+  if (!premier) return note('Rien à poser : ces passages sont vides.', true);
+  const s = seq.segs.find((x) => x.it.id === premier.id);
+  if (s) montrerDansTimeline(s.debut);
+  if (ui.mode !== 'montage') definirMode('montage');
+  note(n > 1 ? `${n} passages posés au montage, à la suite (${dureeLisible(total)}). Un seul ⌘Z les retire tous.` : `Passage ajouté au montage (${dureeLisible(total)}).`);
+}
+
 // ——— Panneau de gauche : Médias, Texte, Pour l'IA ———
 function choisirPanneau(p) {
   if (p === 'effets' || p === 'style') { ui.habiller = p; p = 'habiller'; }
@@ -1626,6 +1661,31 @@ function pastillesMedia(m, reponses = reponsesVoixOff()) {
 }
 const FORCES_VOIX = {auto: {nom: 'Auto'}, leger: {nom: 'Léger'}, doux: {nom: 'Doux'}, normal: {nom: 'Normal'}, fort: {nom: 'Fort'}};
 const jauge = (v, gauche, droite) => `<div class="jauge-mesure"><i style="left:${Math.round(Math.min(1, Math.max(0, v ?? 0)) * 100)}%"></i></div><div class="jauge-legende"><span>${gauche}</span><span>${droite}</span></div>`;
+/**
+ * Tout le dérushage du réalisateur (Gemini ou ChatGPT) dans la fiche d'un média, replié : ce qui s'y dit, mot pour mot,
+ * chaque passage avec ce qu'on y voit et entend, les textes lus à l'image, ce qui est à surveiller, son conseil. Un
+ * temps se clique (le voir dans l'aperçu) ; « + » pose le passage au montage.
+ */
+function blocDerushage(m, dz) {
+  if (!dz) return '';
+  const t = (s) => esc(tc(s, fpsSrc(m)).slice(3, 8));
+  const temps = (de, a) => `<button class="lien-temps" data-r="voir-passage" data-de="${Number(de)}" data-a="${Number(a ?? de)}" title="Le voir dans l’aperçu">${t(de)}${a != null && a > de ? ` → ${t(a)}` : ''}</button>`;
+  const poser = (de, a) => (a > de ? `<button class="btn petit" data-r="poser-passage" data-de="${Number(de)}" data-a="${Number(a)}" title="Poser ce passage au montage">${ic('plus')}</button>` : '<i></i>');
+  const rep = dz.repliques ?? [];
+  const mom = dz.moments ?? [];
+  const txt = dz.textes ?? [];
+  const pb = dz.problemes ?? [];
+  const compte = [mom.length ? `${mom.length} passage${mom.length > 1 ? 's' : ''}` : '', rep.length ? `${rep.length} réplique${rep.length > 1 ? 's' : ''}` : '', txt.length ? `${txt.length} texte${txt.length > 1 ? 's' : ''} lu${txt.length > 1 ? 's' : ''} à l’image` : ''].filter(Boolean).join(' · ');
+  return `<details class="fiche-derushage"><summary>${ic('calques')}<b>Tout le dérushage de ${esc(dz.par)}</b><small>${esc(compte)}</small></summary>
+      ${dz.sourd ? `<p class="dim">${ic('attention')} ${esc(dz.par)} n’a pas pu entendre ce média : ce qui suit vient des images seulement.</p>` : ''}
+      ${dz.conseil ? `<p class="fiche-conseil">${ic('etincelle')}<span>${esc(dz.conseil)}</span></p>` : ''}
+      ${[dz.lieu, dz.ambiance, dz.personnes].some(Boolean) ? `<p class="dim">${[dz.lieu, dz.ambiance, dz.personnes].filter(Boolean).map(esc).join(' · ')}</p>` : ''}
+      ${rep.length ? `<h5>Ce qui s’y dit</h5><div class="fiche-moments">${rep.map((r) => `<div class="moment">${temps(r.debut, r.fin)}<span>${r.qui ? `<em>${esc(r.qui)}</em> : ` : ''}« ${esc(r.texte)} »</span><b></b>${poser(r.debut, r.fin)}</div>`).join('')}</div>` : ''}
+      ${mom.length ? `<h5>Passage par passage</h5><div class="fiche-moments">${mom.map((x) => `<div class="moment${x.interet <= 2 ? ' faible' : ''}">${temps(x.debut, x.fin)}<span>${esc(x.image)}${x.image && x.son ? ' · ' : ''}${x.son ? `<em>${esc(x.son)}</em>` : ''}</span><b title="L’intérêt de ce passage, de 1 à 5">${'★'.repeat(Math.min(5, Math.max(1, Number(x.interet) || 1)))}</b>${poser(x.debut, x.fin)}</div>`).join('')}</div>` : ''}
+      ${txt.length ? `<h5>Lu à l’image</h5><div class="fiche-moments">${txt.map((x) => `<div class="moment">${temps(x.a)}<span>« ${esc(x.texte)} »</span><b></b><i></i></div>`).join('')}</div>` : ''}
+      ${pb.length ? `<h5>À surveiller</h5><div class="fiche-moments">${pb.map((x) => `<div class="moment">${temps(x.debut, x.fin)}<span>${esc(x.quoi)}</span><b></b><i></i></div>`).join('')}</div>` : ''}
+    </details>`;
+}
 /** La fiche d'un média : ce que Dérush a mesuré, ce que l'IA y voit, ses couleurs de caméra, sa voix claire, son texte. */
 async function feuilleRush(m) {
   const mo = SRV.moteurs ?? {};
@@ -1645,13 +1705,13 @@ async function feuilleRush(m) {
       ${(mes.defauts ?? []).length ? `<ul class="fiche-defauts">${mes.defauts.map((d) => `<li>${ic('attention')}<span>${esc(d.texte)}</span></li>`).join('')}</ul>` : '<p class="dim fiche-ok">Rien à signaler : image et son propres.</p>'}
       ${im ? `<div class="fiche-mesures"><div><small>Exposition</small>${jauge(im.exposition, 'sombre', 'claire')}</div><div><small>Contraste</small>${jauge(Math.min(1, im.contraste / 0.9), 'plat', 'fort')}</div><div><small>Couleur</small>${jauge(Math.min(1, im.saturation / 0.6), 'terne', 'vive')}</div></div>` : ''}
       ${so ? `<p class="dim fiche-son">${[so.voix_dbfs != null ? `Voix vers ${Math.round(so.voix_dbfs)} dB` : null, so.fond_dbfs != null ? `fond vers ${Math.round(so.fond_dbfs)} dB` : null, so.brillance_db != null ? `aigus ${so.brillance_db > -15 ? 'présents' : so.brillance_db > -17 ? 'corrects' : 'faibles'}` : null, so.traine_db != null ? `écho ${so.traine_db > -17 ? 'marqué' : so.traine_db > -22 ? 'léger' : 'faible'}` : null].filter(Boolean).join(' · ')}</p>` : ''}</div>` : `<div class="fiche-bloc"><h4>${ic('oeil')}Ce que Dérush a mesuré</h4><p class="dim">Les mesures arrivent pendant la préparation du média.</p></div>`;
-  const sectionIA = `<div class="fiche-bloc ia"><h4>${ic('etincelle')}${ia?.moteur === 'gemini' ? 'Ce que Gemini, le réalisateur, y voit et entend' : 'Ce que ton IA y voit'}</h4>${ia ? `
+  const sectionIA = `<div class="fiche-bloc ia"><h4>${ic('etincelle')}${ia?.moteur === 'gemini' ? 'Ce que Gemini, le réalisateur, y voit et entend' : ia?.moteur === 'chatgpt' ? 'Ce que ChatGPT y voit et entend' : 'Ce que ton IA y voit'}</h4>${ia ? `
       <p class="fiche-resume">${esc(ia.resume)}</p>
       ${ia.contenu?.length ? `<div class="fiche-tags">${ia.contenu.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
       ${ia.moments?.length ? `<div class="fiche-moments">${ia.moments.map((mo2, k) => `<div class="moment"><button class="lien-temps" data-r="voir-moment" data-k="${k}" title="Le voir dans l’aperçu">${esc(tc(mo2.debut, fpsSrc(m)).slice(3, 8))} → ${esc(tc(mo2.fin, fpsSrc(m)).slice(3, 8))}</button><span>${esc(mo2.quoi)}</span><b>${'★'.repeat(mo2.force)}</b><button class="btn petit" data-r="poser-moment" data-k="${k}" title="Poser ce passage au montage">${ic('plus')}</button></div>`).join('')}</div>` : ''}
       ${ia.defauts?.length ? `<p class="dim">${ic('attention')} ${ia.defauts.map(esc).join(' · ')}</p>` : ''}
       ${ia.usage ? `<p class="dim">${ic('film')} ${esc(ia.usage)}</p>` : ''}
-      <button class="cl-lien" data-r="analyser">${ic('maj')}Refaire l’analyse${analyseHollywood() ? ' avec Gemini' : ''}</button>` : analyseHollywood() && m.type !== 'image' ? `<p class="dim">Mode Hollywood : Gemini, le réalisateur, regarde et écoute ce média en entier et te dit ce qu’il contient, ce qui s’y dit, ses meilleurs moments et ses défauts. Ton IA de montage s’en servira aussi.</p><button class="btn" data-r="analyser">${ic('oeil')}Analyser avec Gemini</button>` : `<p class="dim">Ton IA regarde ce média (12 images et ce qui s’y dit) et te dit ce qu’il contient, ses meilleurs moments et ses défauts, sans que tu le mettes dans la timeline. Ton IA de montage s’en servira aussi.</p><button class="btn" data-r="analyser">${ic('oeil')}Analyser avec ${esc(nomIA())}</button>`}</div>`;
+      <button class="cl-lien" data-r="analyser">${ic('maj')}Refaire l’analyse${analyseHollywood() ? ` avec ${esc(nomRealisateur())}` : ''}</button>` : analyseHollywood() && m.type !== 'image' ? `<p class="dim">Mode Hollywood : ${esc(nomRealisateur())}, le réalisateur, regarde et écoute ce média en entier et te dit ce qu’il contient, ce qui s’y dit, ses meilleurs moments et ses défauts. Ton IA de montage s’en servira aussi.</p><button class="btn" data-r="analyser">${ic('oeil')}Analyser avec ${esc(nomRealisateur())}</button>` : `<p class="dim">Ton IA regarde ce média (12 images et ce qui s’y dit) et te dit ce qu’il contient, ses meilleurs moments et ses défauts, sans que tu le mettes dans la timeline. Ton IA de montage s’en servira aussi.</p><button class="btn" data-r="analyser">${ic('oeil')}Analyser avec ${esc(nomIA())}</button>`}${blocDerushage(m, fiche?.derushage)}</div>`;
   const sectionCouleur = m.type === 'video' ? `<div class="fiche-bloc"><h4>${ic('palette')}Couleurs de la caméra</h4>
       ${suggere && !m.couleur ? `<p class="fiche-suggestion">${ic('etincelle')}Dérush pense que ce rush est filmé en <b>${esc(suggere.nom)}</b> (${esc(suggere.pourquoi)}).</p>` : ''}
       <div class="rangee" style="gap:8px;flex-wrap:wrap"><select id="profil-couleur">${profils.map((x) => option(x.id, x.nom, x.id === choisi)).join('')}</select><button class="btn" data-r="choisir-lut" title="Le fichier .cube que donne le fabricant de ta caméra">${ic('trombone')}LUT officiel…</button></div>
@@ -1690,6 +1750,17 @@ async function feuilleRush(m) {
     if (a === 'texte') return feuilleTexte(m);
     if (a === 'analyser') { fermerFeuille(); return analyserMedias([m.id]); }
     if (a === 'voix-claire') { fermerFeuille(); return feuilleVoixClaire([m.id]); }
+    // un passage du dérushage complet : le voir dans l'aperçu (entrée et sortie posées), ou le poser au montage
+    if (a === 'voir-passage' || a === 'poser-passage') {
+      const el = e.target.closest('[data-de]');
+      const de = Number(el?.dataset.de);
+      const jusqua = Number(el?.dataset.a);
+      if (!Number.isFinite(de)) return;
+      fermerFeuille();
+      if (a === 'poser-passage' && Number.isFinite(jusqua) && jusqua > de) return poserPassages([{media: m.id, debut: de, fin: jusqua}]);
+      chargerRush(m.id, de, Number.isFinite(jusqua) && jusqua > de ? jusqua : null);
+      return;
+    }
     if (a === 'voir-moment' || a === 'poser-moment') {
       const mo2 = ia?.moments?.[Number(e.target.closest('[data-k]').dataset.k)];
       if (!mo2) return;
@@ -1762,14 +1833,42 @@ async function feuilleVoixClaire(ids, plan = null) {
 
 /** L'analyse par l'IA de quelques médias (ou de tous), sans les mettre dans la timeline. */
 /** Mode Hollywood allumé (et Gemini branché) : c'est Gemini, le réalisateur, qui analyse en regardant et en écoutant. */
-const analyseHollywood = () => !!(ui.claude?.hollywood?.ok && ui.claude?.hollywood?.actif);
+const analyseHollywood = () => !!(ui.claude?.hollywood?.ok && ui.claude?.hollywood?.actif && ui.claude?.hollywood?.realisateur !== null);
+/** « Gemini » ou « ChatGPT » : le réalisateur du Mode Hollywood, celui qui analyse un média en entier. */
+const nomRealisateur = () => ui.claude?.hollywood?.realisateur ?? 'Gemini';
+/** ChatGPT peut-il dérusher lui-même, images et son (Codex connecté, un modèle qui entend : GPT-6.3 Astra) ? */
+const chatgptRegarde = () => !!ui.claude?.oeil_chatgpt?.pret;
+/**
+ * Hors du Mode Hollywood, quand ChatGPT sait regarder et écouter : la personne choisit qui analyse ses médias. Renvoie
+ * « chatgpt », « ia » (l'IA de « Qui monte ? », sur des planches et le texte) ou null (fermé sans choisir).
+ */
+function choisirQuiAnalyse(ids) {
+  return new Promise((ok) => {
+    let choix = null;
+    const n = ids.length;
+    const modele = ui.claude?.oeil_chatgpt?.nom ?? 'GPT-6.3 Astra';
+    const f = feuille(`<h3>Qui regarde ${n > 1 ? `tes ${n} médias` : 'ce média'} ?</h3>
+      <p class="sous-titre">ChatGPT (${esc(modele)}) ouvre chaque vidéo en entier : il regarde les images et écoute le son lui-même, les paroles mot pour mot, la musique, les bruits. Avec ton forfait ChatGPT, une demi-minute à deux minutes par média. ${iaPrete() ? `${esc(nomIA())} regarde seulement douze images par vidéo et le texte : plus rapide, sans le son.` : ''}</p>
+      <div class="pied"><button class="btn" data-fermer>Annuler</button><span class="espace"></span>${iaPrete() ? `<button class="btn" data-choix="ia">${esc(`${nomIA()}, sur les planches`)}</button>` : ''}<button class="btn bleu" data-choix="chatgpt">${ic('oreille')}ChatGPT regarde et écoute</button></div>`);
+    f.avantFermeture = () => { ok(choix); };
+    f.addEventListener('click', (e) => { const k = e.target.closest('[data-choix]')?.dataset.choix; if (!k) return; choix = k; fermerFeuille(); });
+  });
+}
 async function analyserMedias(ids) {
   const hw = analyseHollywood();
-  if (!hw && !iaPrete()) return feuilleConnexions();
+  // sans Mode Hollywood : ChatGPT, s'il sait regarder et écouter, est proposé à côté de l'IA de « Qui monte ? »
+  let chatgpt = false;
+  if (!hw && chatgptRegarde()) {
+    const choix = await choisirQuiAnalyse(ids);
+    if (!choix) return;
+    chatgpt = choix === 'chatgpt';
+  }
+  if (!hw && !chatgpt && !iaPrete()) return feuilleConnexions();
+  const qui = chatgpt ? 'ChatGPT' : nomRealisateur();
   try {
-    await api('POST', '/api/medias/analyser', {ids, moteur: hw ? 'gemini-oeil' : moteurIA()});
+    await api('POST', '/api/medias/analyser', {ids, moteur: chatgpt ? 'chatgpt-oeil' : hw ? 'gemini-oeil' : moteurIA()});
     ui.analyseIA = {etat: 'en_cours', ids, depuis_s: 0};
-    note(hw ? `Gemini, le réalisateur, regarde et écoute ${ids.length > 1 ? `tes ${ids.length} médias` : 'ce média'} en entier. Tu peux continuer pendant ce temps.` : `${nomIA()} regarde ${ids.length > 1 ? `tes ${ids.length} médias` : 'ce média'} : planches d’images et texte. Tu peux continuer pendant ce temps.`);
+    note(hw || chatgpt ? `${qui}${hw ? ', le réalisateur,' : ''} regarde et écoute ${ids.length > 1 ? `tes ${ids.length} médias` : 'ce média'} en entier. Tu peux continuer pendant ce temps.` : `${nomIA()} regarde ${ids.length > 1 ? `tes ${ids.length} médias` : 'ce média'} : planches d’images et texte. Tu peux continuer pendant ce temps.`);
     suivreAnalyse();
   } catch (err) { note(err.message, true); }
 }
@@ -4027,8 +4126,9 @@ function blocCouleur(it, m) {
   </div>`;
 }
 // ——— 12.0 : « Trouver un moment » (le panneau des médias) ———
-// Un seul champ : ce qu'on voit dans les rushes (Apple Vision, en français) et ce qui y est dit (la transcription). Chaque
-// pastille de temps ouvre le rush à ce moment, prêt à poser (E).
+// Un seul champ : ce qu'on voit dans les rushes (Apple Vision, en français), ce qui y est dit (la transcription) et ce que
+// le réalisateur (Gemini ou ChatGPT) a noté en les regardant et en les écoutant (son dérushage). Chaque pastille de temps
+// ouvre le rush à ce moment, prêt à poser (E).
 let trouverMinuterie = null;
 let trouverDernier = '';
 async function trouver(q) {
@@ -4036,6 +4136,8 @@ async function trouver(q) {
   const grille = $('#grille-medias');
   q = String(q ?? '').trim();
   trouverDernier = q;
+  meilleursOuverts = false;
+  $('#b-meilleurs').classList.remove('actif');
   if (!q) { res.classList.add('cache'); res.innerHTML = ''; grille.classList.remove('cache'); return; }
   let r;
   try { r = await api('GET', `/api/trouver?q=${encodeURIComponent(q)}`); } catch (e) { return note(e.message, true); }
@@ -4044,8 +4146,12 @@ async function trouver(q) {
   const vignette = (id, t) => { const m = media(id); return m && m.type !== 'audio' ? `<div class="trouver-vignette" style="${styleVignette(m, t, 54)}"></div>` : `<div class="trouver-vignette son">${ic('onde')}</div>`; };
   const voit = (r.voit ?? []).map((x) => `<div class="trouver-ligne">${vignette(x.media, x.temps[0] ?? 0)}<div><b>${esc(x.nom)}</b><small>On voit : ${esc(x.etiquettes.join(', '))}</small><div class="trouver-temps">${x.temps.slice(0, 12).map((t) => pastille(x.media, t)).join('')}</div></div></div>`).join('');
   const dit = (r.dit ?? []).map((x) => `<div class="trouver-ligne">${vignette(x.media, x.moments[0]?.debut ?? 0)}<div><b>${esc(x.nom)}</b>${x.moments.slice(0, 4).map((mo) => `<div class="trouver-dit">${pastille(x.media, mo.debut, mo.fin, mo.autour)}<span>${esc(mo.autour)}</span></div>`).join('')}</div></div>`).join('');
-  const rien = !voit && !dit;
-  res.innerHTML = `${voit ? `<h4>${ic('loupe')}On le voit</h4>${voit}` : ''}${dit ? `<h4>${ic('texte')}On le dit</h4>${dit}` : ''}${rien ? `<p class="dim trouver-rien">Rien pour « ${esc(q)} ».</p>` : ''}
+  // le dérushage : un moment décrit, une réplique entendue, un texte lu à l'image ; sans moment précis, la fiche du rush
+  const derushe = (r.derushe ?? []).map((x) => `<div class="trouver-ligne">${vignette(x.media, x.moments[0]?.debut ?? 0)}<div><b>${esc(x.nom)}</b><small>Noté par ${esc(x.par)}${x.total > x.moments.length ? ` · ${x.total} moments` : ''}</small>${x.moments.length
+    ? x.moments.slice(0, 4).map((mo) => `<div class="trouver-dit">${pastille(x.media, mo.debut, mo.fin > mo.debut ? mo.fin : null, mo.texte)}<span>${esc(mo.texte)}</span></div>`).join('')
+    : `<div class="trouver-dit">${pastille(x.media, 0, null, x.resume ?? '')}<span>${esc(x.resume ?? '')}</span></div>`}</div></div>`).join('');
+  const rien = !voit && !dit && !derushe;
+  res.innerHTML = `${voit ? `<h4>${ic('loupe')}On le voit</h4>${voit}` : ''}${dit ? `<h4>${ic('texte')}On le dit</h4>${dit}` : ''}${derushe ? `<h4>${ic('etincelle')}Noté au dérushage</h4>${derushe}` : ''}${rien ? `<p class="dim trouver-rien">Rien pour « ${esc(q)} ».</p>` : ''}
     ${r.a_regarder ? `<p class="dim trouver-attente">${anneau(0.5)} Dérush regarde encore ${r.a_regarder} média${r.a_regarder > 1 ? 's' : ''} (${SRV.systeme === 'mac' ? 'Apple Vision, sur ton Mac' : 'sur ton ordinateur'}).</p>` : ''}`;
   res.classList.remove('cache');
   grille.classList.add('cache');
@@ -4053,18 +4159,55 @@ async function trouver(q) {
 $('#trouver').addEventListener('input', (e) => { clearTimeout(trouverMinuterie); trouverMinuterie = setTimeout(() => trouver(e.target.value), 220); });
 $('#trouver').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.target.value = ''; trouver(''); e.target.blur(); } });
 $('#trouver-res').addEventListener('click', (e) => {
+  // les meilleurs moments : fermer, tout poser (dans l'ordre affiché), ou poser un passage
+  const geste = e.target.closest('[data-meilleurs]')?.dataset.meilleurs;
+  if (geste === 'fermer') return trouver('');
+  const passageDuBouton = (el) => ({media: el.dataset.poser, debut: Number(el.dataset.de), fin: Number(el.dataset.a)});
+  if (geste === 'tout') return poserPassages([...$('#trouver-res').querySelectorAll('[data-poser]')].map(passageDuBouton));
+  const plus = e.target.closest('[data-poser]');
+  if (plus) return poserPassages([passageDuBouton(plus)]);
   const b = e.target.closest('[data-trouver]');
   if (!b) return;
   const t = Number(b.dataset.t);
   const fin = b.dataset.fin != null ? Number(b.dataset.fin) : null;
   const m = media(b.dataset.trouver);
   if (!m) return;
-  // le moment, avec un peu d'air autour : prêt à poser dans le montage (E) ou par-dessus (⇧E)
-  const a = Math.max(0, (fin != null ? t : t - 1) - 0.3);
-  const z = Math.min(m.duree ?? t + 3, (fin ?? t + 2) + 0.4);
+  // le moment, avec un peu d'air autour : prêt à poser dans le montage (E) ou par-dessus (⇧E). Un meilleur moment est
+  // déjà borné au mot ou au geste près par le réalisateur : il est pris tel quel (« pile »)
+  const pile = b.dataset.pile === '1' && fin != null;
+  const a = pile ? t : Math.max(0, (fin != null ? t : t - 1) - 0.3);
+  const z = pile ? fin : Math.min(m.duree ?? t + 3, (fin ?? t + 2) + 0.4);
   chargerRush(m.id, m.type === 'image' ? null : a, m.type === 'image' ? null : z);
   note('Moment choisi : E pour le poser dans le montage, ⇧E par-dessus.');
 });
+
+// ——— Les meilleurs moments (le panneau des médias) ———
+// Ce que le réalisateur (Gemini ou ChatGPT) a retenu de chaque rush en le dérushant, tous rushes confondus : un temps
+// ouvre le passage dans l'aperçu, « + » le pose au montage, « Tout poser » fait un premier bout à bout dans l'ordre des
+// rushes. Rien n'est demandé à une IA : tout vient de ce qui a déjà été noté (/api/meilleurs).
+let meilleursOuverts = false;
+async function montrerMeilleurs() {
+  const res = $('#trouver-res');
+  let r;
+  try { r = await api('GET', '/api/meilleurs'); } catch (e) { return note(e.message, true); }
+  $('#trouver').value = '';
+  trouverDernier = '';
+  meilleursOuverts = true;
+  $('#b-meilleurs').classList.add('actif');
+  const fermer = `<button class="icone-btn" data-meilleurs="fermer" title="Revenir aux médias">${ic('fermer')}</button>`;
+  const lignes = (r.medias ?? []).map((x) => {
+    const m = media(x.media);
+    // chaque passage : son temps (le voir), son rôle et sa durée, « + » (le poser), puis pourquoi il est retenu
+    const passages = x.moments.map((mo) => `<div class="trouver-moment"><button class="trouver-t" data-trouver="${esc(x.media)}" data-t="${mo.debut}" data-fin="${mo.fin}" data-pile="1" title="Le voir dans l’aperçu">${tc(mo.debut, 30).slice(3, 8)}</button><i>${esc([mo.role, dureeLisible(mo.fin - mo.debut)].filter(Boolean).join(' · '))}</i><button class="trouver-plus" data-poser="${esc(x.media)}" data-de="${mo.debut}" data-a="${mo.fin}" title="Poser ce passage au montage">${ic('plus')}</button>${mo.texte ? `<p title="${esc(mo.texte)}">${esc(mo.texte)}</p>` : ''}</div>`).join('');
+    return `<div class="trouver-ligne meilleurs">${m ? `<div class="trouver-vignette" style="${styleVignette(m, x.moments[0].debut, 54)}"></div>` : '<div class="trouver-vignette"></div>'}<div><b title="${esc(x.nom)}">${esc(x.nom)}</b><small>${x.note ? `<span title="La note de ${esc(x.par)}">${'★'.repeat(x.note)}<span class="vides">${'★'.repeat(Math.max(0, 5 - x.note))}</span></span> · ` : ''}${x.moments.length} passage${x.moments.length > 1 ? 's' : ''}</small></div><div class="trouver-passages">${passages}</div></div>`;
+  }).join('');
+  res.innerHTML = r.total
+    ? `<div class="trouver-tete"><div><b>${ic('etoile')}Meilleurs moments</b><small title="Retenus par ${esc(r.par)} en dérushant tes rushes">${r.total} passage${r.total > 1 ? 's' : ''} · ${esc(dureeLisible(r.duree_s))} · ${esc(r.par)}</small></div><button class="btn petit principal" data-meilleurs="tout" title="Les poser tous à la suite dans le montage, dans l’ordre des rushes : un premier bout à bout, qu’un seul ⌘Z retire">${ic('plus')}Tout poser</button>${fermer}</div>${lignes}`
+    : `<div class="trouver-tete"><div><b>${ic('etoile')}Meilleurs moments</b></div>${fermer}</div><p class="dim trouver-rien">Aucun rush n’a encore été dérushé par Gemini ou ChatGPT. En Mode Hollywood, le réalisateur regarde et écoute tes rushes dès l’import, et ses meilleurs moments arrivent ici.</p>`;
+  res.classList.remove('cache');
+  $('#grille-medias').classList.add('cache');
+}
+$('#b-meilleurs').addEventListener('click', () => (meilleursOuverts ? trouver('') : montrerMeilleurs()));
 
 // ——— 12.1 : l'IA monte dans la timeline (par la porte des IA) ———
 // Ses gestes arrivent ici un par un (son curseur). À la fin d'une demande où elle a monté dans la timeline, un petit
@@ -4814,6 +4957,7 @@ async function feuilleReglages() {
     ${SRV.systeme === 'mac' || mo.vision?.ok || mo.vision?.installable ? ligne('vision', 'cadre', '#ff9f0a', `Recadrage qui suit les visages — ${SRV.systeme === 'mac' ? 'Apple Vision' : 'Vision PC'}`) : ''}
     ${SRV.systeme === 'mac' || mo.detourage?.ok || mo.detourage?.installable ? ligne('detourage', 'titre', '#64d2ff', `Titre derrière la personne — ${SRV.systeme === 'mac' ? 'Apple Vision' : 'Vision PC'}`) : ''}
     ${mo.alignement ? ligne('alignement', 'ciseaux', '#5e5ce6', 'Coupes au mot près, caméra qui suit la parole') : ''}
+    ${mo.reperer ? ligne('reperer', 'loupe', '#30b0c7', 'Repérer dans les rushes — Qwen3-VL, PE-AV, BGE-M3, Nemotron') : ''}
     ${ligne('rendu', 'rendu', '#ff453a', 'Fabriquer la vidéo — Remotion, animation et 3D')}
     ${ligne('blender', 'cube', '#ff9f0a', '3D réaliste — Blender')}
     ${P ? `<h3 style="font-size:15px;margin:18px 0 10px">Dossier de montage</h3>
@@ -6194,7 +6338,7 @@ const LOGOS = {openverse: 'openverse', claude: 'claude', anthropic: 'anthropic',
   elevenlabs: 'elevenlabs', drive: 'googledrive', treg: 'treg', tiktok: 'tiktok', youtube: 'youtubeshorts', instagram: 'instagram', linkedin: 'linkedin', facebook: 'facebook', x: 'x',
   blender: 'blender', hyperframes: 'hyperframes.png', github: 'github', ffmpeg: 'ffmpeg', python: 'python', node: 'nodedotjs', git: 'git', chrome: 'googlechrome', apple: 'apple', macos: 'macos', linux: 'linux', windows: 'windows',
   premiere: 'adobepremierepro', resolve: 'davinciresolve', revolut: 'revolut'};
-const PICTOS = {realsfx: 'vague', earshot: 'oreille', sons: 'onde', remotion: 'film', maj: 'maj', competences: 'outil', effaceur: 'baguette', rife: 'horloge', realesrgan: 'loupe'};
+const PICTOS = {realsfx: 'vague', earshot: 'oreille', sons: 'onde', remotion: 'film', maj: 'maj', competences: 'outil', effaceur: 'baguette', rife: 'horloge', realesrgan: 'loupe', local: 'oeil'};
 /**
  * Un logo sur sa pastille claire : les logos noirs (TikTok, GitHub…) restent lisibles sur le fond sombre.
  * La clé peut venir d'un fichier écrit par l'IA (un réseau dans la recette, une médiane) : seule une clé connue, ou un
@@ -6254,6 +6398,27 @@ const rangeeVitesse = (liste, choisi, vitesse, cx = false) => {
   const actuelle = v.find((x) => x.id === vitesse) ?? null;
   return `<div class="cx-qualite cx-modele cx-vitesse"><span>Vitesse</span><div class="segmente">${[{id: '', nom: 'Normale', aide: 'La vitesse habituelle, le quota habituel.'}, ...v]
     .map((x) => `<button ${cx ? 'data-cx="ia/choisir" ' : ''}data-vitesse="${esc(x.id)}"${(actuelle?.id ?? '') === x.id ? ' class="actif"' : ''} title="${esc(x.id ? aideVitesse(x) : x.aide)}">${esc(x.id ? nomVitesse(x) : 'Normale')}</button>`).join('')}</div><small>${esc(actuelle ? `${nomVitesse(actuelle)} : ${aideVitesse(actuelle)}.` : 'Normale : la vitesse habituelle, le quota habituel.')}</small></div>`;
+};
+/**
+ * Le mode persistant de ChatGPT (GPT-6.3 Astra) : il ne s'arrête pas à sa première vidéo, il la regarde, l'écoute, la
+ * corrige et recommence, jusqu'à la durée choisie. Il use bien plus de forfait : il se choisit ici pour UNE demande (la
+ * prochaine), et la fenêtre l'oublie dès qu'elle est partie. Rien n'est gardé dans les réglages.
+ */
+const modelePersistant = () => {
+  const liste = ui.claude?.modeles_ia?.codex ?? [];
+  const mo = liste.find((x) => x.id === modeleIA('codex')) ?? (modeleIA('codex') ? null : liste[0]);
+  return mo?.persistant ? mo : null;
+};
+const persistantIA = (m = moteurIA()) => (m === 'codex' && ui.persistant && ui.claude?.codex?.ok && modelePersistant() ? ui.persistant : null);
+const dureePersistant = (min) => (min >= 60 ? `${String(min / 60).replace('.', ',')} h` : `${min} min`);
+const heureCourte = (iso) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`; };
+const rangeePersistant = () => {
+  if (!modelePersistant()) return '';
+  const choisi = persistantIA('codex') ?? 0;
+  return `<div class="cx-qualite cx-modele cx-persistant"><span>Persistant</span><div class="segmente">${[0, 30, 60, 120]
+    .map((n) => `<button data-persistant="${n}"${choisi === n ? ' class="actif"' : ''} title="${n ? `Pour ta prochaine demande : ${dureePersistant(n)} au plus` : 'Il livre sa vidéo dès qu’il la juge bonne'}">${n ? dureePersistant(n) : 'Non'}</button>`).join('')}</div><small>${esc(choisi
+    ? `Pour ta prochaine demande seulement : ChatGPT ne s’arrête pas à sa première vidéo. Il la regarde, l’écoute, la corrige et recommence, ${dureePersistant(choisi)} au plus. Il use bien plus de forfait.`
+    : 'Non : il livre sa vidéo dès qu’il la juge bonne. Avec une durée, il la regarde, l’écoute, la corrige et recommence.')}</small></div>`;
 };
 /** L'heure où un quota se recharge, dite simplement : « à 14 h 10 », « demain à 9 h », « mar. 25 nov. à 13 h ». */
 function quandRecharge(iso) {
@@ -6342,13 +6507,16 @@ function choixForfaitEpuise(m = 'claude', {relais = null} = {}) {
     const q = c.quotas?.[m] ?? {};
     const api = m === 'claude' && c.claude_api?.ok;
     const dispo = comptesDispo(c.comptes, m).slice(0, 3);
+    // un compte ChatGPT à bout qui a des crédits achetés : ChatGPT continuerait en les dépensant. C'est dit, et choisi.
+    const credits = m === 'codex' && q.credits != null ? String(q.credits) : null;
+    const solde = credits && Number(credits) > 0 ? ` (il en reste ${Number(credits).toLocaleString('fr-FR', {maximumFractionDigits: 2})})` : '';
     let choix = null;
     const options = [dispo.length ? `continuer avec ton compte ${dispo.map((k) => `« ${k.nom} »`).join(' ou ')}` : null, relais ? `laisser ${nomIA(relais)} monter (Mode Hollywood)` : null,
       api ? (relais ? `faire monter ${nomIA(m)} avec ton crédit API (payé à l’usage, pour cette demande seulement)` : 'continuer avec ton crédit API (payé à l’usage, pour cette demande seulement)') : null,
-      relais ? null : 'choisir une autre IA', relais ? null : 'envoyer quand même'].filter(Boolean);
+      relais ? null : 'choisir une autre IA', relais ? null : credits != null ? `envoyer avec les crédits ChatGPT de ce compte${solde} : ils seront dépensés` : 'envoyer quand même'].filter(Boolean);
     const phrase = options.length > 1 ? `Tu peux ${options.slice(0, -1).join(', ')} ou ${options.at(-1)}.` : `Tu peux ${options[0]}.`;
     const f = feuille(`<h3>${esc(`Ton forfait ${nomIA(m)} est épuisé`)}</h3><p class="sous-titre">${esc(q.recharge ? `Il se recharge ${quandRecharge(q.recharge)}.` : 'Il se recharge bientôt.')} ${esc(phrase)}</p>
-      <div class="pied">${dispo.map((k) => `<button class="btn bleu" data-choix="compte:${k.id}">${ic('prise')}${esc(`Avec « ${k.nom} »`)}</button>`).join('')}${relais ? `<button class="btn${dispo.length ? '' : ' bleu'}" data-choix="relais">${esc(`${nomIA(relais)} monte`)}</button>` : ''}${api ? `<button class="btn${dispo.length || relais ? '' : ' bleu'}" data-choix="api" title="Payé à l’usage, pour cette demande seulement">${ic('etincelle', 'plein')}${esc(relais ? `${nomIA(m)}, avec mon crédit API` : 'Avec mon crédit API')}</button>` : ''}${relais ? '' : `<button class="btn" data-choix="autre">${ic('prise')}Une autre IA</button><span class="espace"></span><button class="btn" data-choix="envoyer">Envoyer quand même</button>`}</div>`);
+      <div class="pied">${dispo.map((k) => `<button class="btn bleu" data-choix="compte:${k.id}">${ic('prise')}${esc(`Avec « ${k.nom} »`)}</button>`).join('')}${relais ? `<button class="btn${dispo.length ? '' : ' bleu'}" data-choix="relais">${esc(`${nomIA(relais)} monte`)}</button>` : ''}${api ? `<button class="btn${dispo.length || relais ? '' : ' bleu'}" data-choix="api" title="Payé à l’usage, pour cette demande seulement">${ic('etincelle', 'plein')}${esc(relais ? `${nomIA(m)}, avec mon crédit API` : 'Avec mon crédit API')}</button>` : ''}${relais ? '' : `<button class="btn" data-choix="autre">${ic('prise')}Une autre IA</button><span class="espace"></span><button class="btn" data-choix="envoyer"${credits != null ? ' title="ChatGPT continue avec les crédits achetés de ce compte, pour cette demande"' : ''}>${credits != null ? 'Avec mes crédits ChatGPT' : 'Envoyer quand même'}</button>`}</div>`);
     f.classList.add('forfait');
     f.avantFermeture = () => { ok(choix); };
     f.addEventListener('click', (e) => { const k = e.target.closest('[data-choix]')?.dataset.choix; if (!k) return; choix = k; fermerFeuille(); });
@@ -6685,7 +6853,7 @@ const pileEquipe = (membres = [], t = 14) => `<span class="pile-equipe">${membre
 /** Ce que l'équipe Hollywood a fait pour une réponse : qui a réalisé, monté, dessiné (et qui a passé la main). */
 function ligneEquipe(e) {
   const m = [];
-  if (e.realisateur) m.push([logo('gemini', 14), `${String(e.realisateur).split(' ')[0]} a réalisé`]);
+  if (e.realisateur) m.push([logo(/^ChatGPT/.test(String(e.realisateur)) ? 'chatgpt' : 'gemini', 14), `${String(e.realisateur).split(' ')[0]} a réalisé`]);
   m.push([logo(e.monteur, 14), `${nomIA(e.monteur)} a monté${e.relais && e.relais !== e.monteur ? ` (à la place de ${nomIA(e.relais)})` : ''}`]);
   if (e.dessins) m.push([logo('chatgpt', 14), `ChatGPT a fait ${e.dessins > 1 ? `${e.dessins} dessins` : 'un dessin'}`]);
   return `<div class="cl-equipe-faite" title="Ton équipe Hollywood">${m.map(([l, t]) => `<span>${l}${esc(t)}</span>`).join('')}</div>`;
@@ -6710,10 +6878,33 @@ async function feuilleEquipe(relaisEdite = null) {
   const autoMonteur = mEff === 'codex' ? `le modèle par défaut de Codex${mi.codex?.[0] ? ` (${mi.codex[0].nom})` : ''}` : mEff === 'gemini' ? 'le plus fort de ton compte, selon le niveau' : 'Opus 5.5, ou Sonnet 5.5 au niveau Rapide';
   const g = e.graphiste ?? {};
   const autorisees = e.switch?.autorisees ?? [];
+  // le réalisateur : Gemini, ou ChatGPT quand la personne l'a choisi pour regarder (un modèle qui entend : GPT-6.3 Astra)
+  const hwd = d.hollywood ?? {};
+  const cg = hwd.chatgpt ?? {};
+  // « local » : les repères de cet ordinateur (Médias › Dérusher un disque), le choix par défaut là où ils sont installés
+  const oeilChoisi = ['chatgpt', 'local'].includes(hwd.oeil) ? hwd.oeil : 'gemini';
+  const parLocal = e.realisateur?.local === true;
+  const parChatgpt = !parLocal && e.realisateur?.ia === 'chatgpt';
+  const NOMS_EFFORT = {low: 'Légère', medium: 'Moyenne', high: 'Haute', xhigh: 'Très haute', max: 'Maximum'};
+  const effortsCg = (cg.modeles ?? []).find((x) => x.id === cg.modele)?.efforts ?? [];
+  const aLocal = !!hwd.perception_locale || oeilChoisi === 'local';
+  const aChatgpt = cg.pret || oeilChoisi === 'chatgpt';
+  const choixOeil = aChatgpt || aLocal ? `<label class="eq-modele"><span>Qui regarde</span><select data-eq-oeil title="${aLocal ? 'Cet ordinateur : ses repères locaux, rien ne sort, mais ni découpage ni note avant la livraison. ' : ''}Gemini reçoit la vidéo.${aChatgpt ? ' ChatGPT reçoit des images de chaque seconde et le son en entier, qu’il écoute lui-même.' : ''}">${aLocal ? `<option value="local"${oeilChoisi === 'local' ? ' selected' : ''}>Cet ordinateur</option>` : ''}<option value="gemini"${oeilChoisi === 'gemini' ? ' selected' : ''}>Gemini</option>${aChatgpt ? `<option value="chatgpt"${oeilChoisi === 'chatgpt' ? ' selected' : ''}>${esc(`ChatGPT${cg.nom ? ` · ${cg.nom}` : ''}`)}</option>` : ''}</select></label>` : '';
+  // « Cet ordinateur » : ni modèle ni quota à choisir, seulement qui regarde
+  const reglageReal = oeilChoisi === 'local' ? choixOeil : oeilChoisi === 'chatgpt'
+    ? `${choixOeil}${(cg.modeles ?? []).length > 1 ? choixModele('realisateur', cg.modeles, cg.modele, cg.modeles[0].nom) : ''}${effortsCg.length ? `<label class="eq-modele"><span>Réflexion</span><select data-eq-effort>${effortsCg.map((x) => `<option value="${esc(x)}"${cg.effort === x ? ' selected' : ''}>${esc(NOMS_EFFORT[x] ?? x)}</option>`).join('')}</select></label>` : ''}`
+    : `${choixOeil}${choixModele('realisateur', mi.gemini, e.realisateur?.modele, 'le plus fort de ton compte')}`;
   const f = feuille(`<h3>Ton équipe Hollywood</h3><p class="sous-titre">Trois IA travaillent ensemble, chacune son métier et son modèle. Si l’une n’a plus de quota, les deux autres continuent sans toi.</p>
     <div class="eq-cartes">
-      ${carte('gemini', 'Le réalisateur', 'Gemini', 'Il regarde et écoute tes rushes, propose le découpage, décompose une vidéo à imiter et note la vidéo sur 10 avant qu’elle parte.',
-        etat(e.realisateur?.pret, e.realisateur?.a_bout, 'Pas branché : Connexions › Mode Hollywood.'), blocQuota(d.quotas?.gemini, 'gemini'), choixModele('realisateur', mi.gemini, e.realisateur?.modele, 'le plus fort de ton compte'))}
+      ${carte(parLocal ? 'local' : parChatgpt ? 'chatgpt' : 'gemini', 'Le réalisateur', parLocal ? 'Cet ordinateur regarde' : parChatgpt ? 'ChatGPT' : 'Gemini', parLocal
+        ? (oeilChoisi === 'chatgpt' ? 'ChatGPT ne peut pas regarder pour le moment (son forfait est à bout) : cet ordinateur regarde tes rushes à sa place, avec ses repères locaux. Dérush ne dépense jamais tes crédits pour un dérushage.'
+          : oeilChoisi === 'gemini' ? 'Gemini ne peut pas regarder pour le moment (pas branché dans Connexions › Mode Hollywood, ou plus de quota) : cet ordinateur regarde tes rushes à sa place, avec ses repères locaux.'
+            : `Tes rushes sont regardés et écoutés sur cet ordinateur (ses repères locaux) : rien ne sort, mais personne ne propose le découpage ni ne note la vidéo avant qu’elle parte.${e.realisateur?.pret ? ' Gemini donne seulement son avis sur la vidéo livrée.' : ''} Pour un vrai réalisateur, choisis Gemini${aChatgpt ? ' ou ChatGPT' : ''} dans « Qui regarde ».`)
+        : parChatgpt
+        ? 'Il regarde et écoute tes rushes lui-même (des images de chaque seconde, le son en entier), propose le découpage, décompose une vidéo à imiter et note la vidéo sur 10 avant qu’elle parte. Avec ton forfait ChatGPT.'
+        : 'Il regarde et écoute tes rushes, propose le découpage, décompose une vidéo à imiter et note la vidéo sur 10 avant qu’elle parte.',
+        parLocal ? `<small class="ok">${ic('coche')}Prêt</small>` : etat(e.realisateur?.pret, e.realisateur?.a_bout, oeilChoisi === 'chatgpt' ? (cg.pourquoi ?? 'ChatGPT n’est pas prêt à regarder.') : 'Pas branché : Connexions › Mode Hollywood.'),
+        parLocal ? '' : parChatgpt ? blocQuota(d.quotas?.codex, 'codex') : blocQuota(d.quotas?.gemini, 'gemini'), reglageReal)}
       ${carte(mEff, 'Le monteur', e.monteur?.remplace_par ? `${nomIA(mEff)}, à la place de ${nomIA(m)}` : nomIA(mEff), 'Il choisit les passages, coupe, habille et rend la vidéo, avec les notes du réalisateur et les dessins du graphiste.',
         etat(!!d[mEff]?.ok && !e.monteur?.a_bout || !!e.monteur?.remplace_par, e.monteur?.remplace_par ? null : e.monteur?.a_bout, d[mEff]?.pourquoi ?? 'Pas prêt : Connexions.'), blocQuota(d.quotas?.[mEff], mEff),
         choixModele('monteur', mi[mEff], d.modele_ia?.[mEff], autoMonteur), '<button class="lien-btn" data-eq-qui title="Claude, Codex ou Gemini">Changer d’IA</button>')}
@@ -6735,11 +6926,19 @@ async function feuilleEquipe(relaisEdite = null) {
     const s = ev.target.closest('[data-eq-modele]');
     const t = ev.target.closest('[data-eq-graphiste]');
     const relais = ev.target.closest('[data-eq-switch]');
-    if (!s && !t && !relais) return;
+    const oeil = ev.target.closest('[data-eq-oeil]');
+    const effort = ev.target.closest('[data-eq-effort]');
+    if (!s && !t && !relais && !oeil && !effort) return;
     try {
       if (relais) {
         relais.disabled = true;
         await api('POST', '/api/connexions/hollywood/equipe', {role: 'switch', moteur: relais.dataset.eqSwitch, actif: relais.checked});
+      } else if (oeil) {
+        await api('POST', '/api/connexions/hollywood/equipe', {role: 'realisateur', oeil: oeil.value});
+        note(oeil.value === 'chatgpt' ? `ChatGPT regardera et écoutera tes rushes, avec ton forfait ChatGPT.${hwd.commande?.prete || hwd.ok ? ' Gemini reste son secours.' : ''}` : oeil.value === 'local' ? 'Tes rushes seront regardés et écoutés sur cet ordinateur. Rien ne sort.' : 'Gemini regardera et écoutera tes rushes.');
+      } else if (effort) {
+        await api('POST', '/api/connexions/hollywood/equipe', {role: 'realisateur', effort: effort.value});
+        note(`Le réalisateur : réflexion ${String(effort.selectedOptions[0]?.textContent ?? '').toLowerCase()}.`);
       } else if (s) {
         const role = s.dataset.eqModele;
         const nom = s.selectedOptions[0]?.textContent ?? '';
@@ -6778,10 +6977,13 @@ function avisGeminiHtml(x, v, k) {
     return '';
   }
   if (!a) return '';
-  if (a.etat === 'en_cours') return `<div class="cl-gemini attente">${logo('gemini', 16)}<span>Gemini regarde et écoute ta vidéo…</span></div>`;
-  if (a.etat === 'erreur') return `<div class="cl-gemini">${logo('gemini', 16)}<span class="dim">L’avis de Gemini n’a pas abouti : ${esc(a.erreur ?? '')}</span></div>`;
+  // qui a donné cet avis : le réalisateur d'alors (sa voie est gardée avec l'avis), sinon celui d'aujourd'hui
+  const quiAvis = a.voie === 'chatgpt' ? 'ChatGPT' : a.voie ? 'Gemini' : nomRealisateur();
+  const logoAvis = logo(quiAvis === 'ChatGPT' ? 'chatgpt' : 'gemini', 16);
+  if (a.etat === 'en_cours') return `<div class="cl-gemini attente">${logoAvis}<span>${esc(quiAvis)} regarde et écoute ta vidéo…</span></div>`;
+  if (a.etat === 'erreur') return `<div class="cl-gemini">${logoAvis}<span class="dim">L’avis de ${esc(quiAvis)} n’a pas abouti : ${esc(a.erreur ?? '')}</span></div>`;
   const temps = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-  return `<details class="cl-gemini"${a.remarques?.some((r) => r.gravite === 'a_corriger') ? ' open' : ''}><summary>${logo('gemini', 16)}<b>L’avis de Gemini</b>${a.note != null ? `<i>${esc(String(a.note).replace('.', ','))}/10</i>` : ''}<small>image et son</small></summary>
+  return `<details class="cl-gemini"${a.remarques?.some((r) => r.gravite === 'a_corriger') ? ' open' : ''}><summary>${logoAvis}<b>L’avis de ${esc(quiAvis)}</b>${a.note != null ? `<i>${esc(String(a.note).replace('.', ','))}/10</i>` : ''}<small>image et son</small></summary>
     ${a.resume ? `<p>${esc(a.resume)}</p>` : ''}
     ${(a.remarques ?? []).length ? `<ul>${a.remarques.map((r) => `<li class="${r.gravite}">${r.a != null ? `<button class="cl-temps" data-cl="gemini-temps" data-t="${r.a}" data-version="${v.n}" data-video="${k}" title="Voir ce moment">${temps(r.a)}</button>` : '<span class="cl-temps vide">—</span>'}<span><b>${esc(r.quoi)}</b>${r.conseil ? `<small>${esc(r.conseil)}</small>` : ''}</span></li>`).join('')}</ul>` : '<p class="dim">Rien à signaler.</p>'}
     <small class="dim">Ses temps sont des repères (une image par seconde). Demande à ton IA de corriger ce qui te parle.</small></details>`;
@@ -7078,7 +7280,7 @@ const DUREES_NIVEAU = {rapide: 'souvent 5 à 10 min', soigne: 'souvent 15 à 30 
 const ETAPES_TRAVAIL = [['preparation', 'Préparation'], ['ia', 'Montage'], ['rendu', 'Rendu'], ['livraison', 'Contrôle']];
 function bulleTravail(c) {
   const e = c.en_cours;
-  return `<div class="cl-b claude travail" id="cl-travail"><div class="cl-travail-tete">${ill('bobine')}<div><b id="cl-etape"></b><small><span id="cl-temps"></span> · ${esc(nomIA(e.moteur))}${c.qualites?.[e.qualite]?.nom ? ` · ${esc(c.qualites[e.qualite].nom)}` : ''}${e.publier ? ' · publication' : ''}</small></div></div>
+  return `<div class="cl-b claude travail" id="cl-travail"><div class="cl-travail-tete">${ill('bobine')}<div><b id="cl-etape"></b><small><span id="cl-temps"></span> · ${esc(nomIA(e.moteur))}${e.persistant ? ' · persistant' : c.qualites?.[e.qualite]?.nom ? ` · ${esc(c.qualites[e.qualite].nom)}` : ''}${e.publier ? ' · publication' : ''}</small></div></div>
     <ol class="cl-etapes" id="cl-etapes">${ETAPES_TRAVAIL.map(([k, n]) => `<li data-etape="${k}"><i></i><span>${n}</span></li>`).join('')}</ol>
     <div class="cl-barre" role="progressbar" aria-label="Progression de l’étape" aria-valuemin="0" aria-valuemax="100"><i id="cl-jauge"></i></div>
     <p class="cl-geste cache" id="cl-geste" role="status"></p>
@@ -7158,7 +7360,9 @@ function majTravail(c) {
   }
   if (attente) {
     const habituel = e.habituel_s ? `d’habitude ${dureeLisible(e.habituel_s)} à ce niveau sur ton ordinateur` : DUREES_NIVEAU[e.qualite] ?? '';
-    attente.innerHTML = `${habituel ? `${esc(habituel.charAt(0).toUpperCase() + habituel.slice(1))}. ` : ''}${e.ecoute ? `Tu peux lui écrire : il le lira au prochain geste.` : `Tu peux écrire la suite : elle partira à la fin.`}`;
+    // en mode persistant, l'heure limite remplace la durée habituelle
+    const persistant = e.persistant ? `Mode persistant : il regarde et écoute sa vidéo, corrige et recommence${e.persistant.jusqu_a ? `, jusqu’à ${heureCourte(e.persistant.jusqu_a)} au plus` : `, ${dureePersistant(e.persistant.minutes)} au plus`}. ` : '';
+    attente.innerHTML = `${persistant ? esc(persistant) : habituel ? `${esc(habituel.charAt(0).toUpperCase() + habituel.slice(1))}. ` : ''}${e.ecoute ? `Tu peux lui écrire : il le lira au prochain geste.` : `Tu peux écrire la suite : elle partira à la fin.`}`;
   }
   // sa réponse, à lire tout de suite, pendant que Dérush contrôle encore la vidéo (textes, voix, rythme)
   const prov = $('#cl-provisoire');
@@ -7287,7 +7491,7 @@ function rendreClaude() {
 
   // en haut : l'IA choisie (un clic pour changer), ce qu'elle a reçu, et le menu
   const tete = `<div class="ia-tete"><h2>Conversation</h2>
-    <button class="ia-choix" data-cl="choisir-ia" title="Choisir l’IA et la qualité">${logo(m, 26)}<span><b>${nomIA(m)}</b><small>${pret ? esc([nomModeleIA(m), c.qualites?.[qualiteIA()]?.nom ?? '', vitesseIA(m) ? nomVitesse(vitesseIA(m)) : null].filter(Boolean).join(' · ')) : 'à brancher'}</small></span>${ic('img-plus', 'chevron')}</button>
+    <button class="ia-choix" data-cl="choisir-ia" title="Choisir l’IA et la qualité">${logo(m, 26)}<span><b>${nomIA(m)}</b><small>${pret ? esc([nomModeleIA(m), c.qualites?.[qualiteIA()]?.nom ?? '', vitesseIA(m) ? nomVitesse(vitesseIA(m)) : null, persistantIA(m) ? `persistant ${dureePersistant(persistantIA(m))}` : null].filter(Boolean).join(' · ')) : 'à brancher'}</small></span>${ic('img-plus', 'chevron')}</button>
     <span class="espace"></span>
     ${envoyees.length ? `<button class="ia-recus${ui.clRecus ? ' actif' : ''}" data-cl="recus" title="Les fichiers que l’IA a reçus">${ic('trombone')}<span>${envoyees.length}</span></button>` : ''}
     <button class="icone-btn${ui.clMenu ? ' actif' : ''}" data-cl="menu" title="Plus : connexions, brief, créer sans IA…">${ic('points')}</button>
@@ -7474,7 +7678,11 @@ async function envoyerDemande() {
   // En Mode Hollywood aussi, Claude à bout : ton crédit API t'est proposé à côté de l'IA qui le remplacerait (choisi,
   // Claude reste le monteur ; sinon, le relais de l'équipe)
   const creditPossible = mi === 'claude' && !!c.claude_api?.ok;
-  if (forfaitABout && (comptesDispo(c.comptes, mi).length || (mi === 'claude' && (!relaisEquipe || creditPossible)))) {
+  // un compte ChatGPT à bout qui a des crédits achetés : ChatGPT continuerait en les dépensant, sans rien dire. Ils ne
+  // partent que sur ce choix (le serveur refuse la demande sans lui) ; en Mode Hollywood, l'IA de relais monte, sans eux
+  const creditsChatgpt = mi === 'codex' && !relaisEquipe && c.quotas?.codex?.credits != null;
+  let avecCredits = false;
+  if (forfaitABout && (comptesDispo(c.comptes, mi).length || (mi === 'claude' && (!relaisEquipe || creditPossible)) || creditsChatgpt)) {
     const choix = await choixForfaitEpuise(mi, {relais: relaisEquipe});
     if (choix === 'autre') return feuilleChoixIA();
     if (choix?.startsWith('compte:')) {
@@ -7482,6 +7690,7 @@ async function envoyerDemande() {
     } else if (choix === 'relais') note(`${nomIA()} n’a plus de quota : ${nomIA(relaisEquipe)} monte à sa place (Mode Hollywood).`);
     else if (choix !== 'api' && choix !== 'envoyer') return;
     creditApi = choix === 'api';
+    avecCredits = choix === 'envoyer' && creditsChatgpt;
   } else if (relaisEquipe) {
     const restant = c.equipe.monteur.restant;
     note(restant != null ? `Mode Switch · ${nomIA(relaisEquipe)} monte. Il reste ${restant} % du forfait de ${nomIA(mi)}.` : `${nomIA()} n’a plus de quota : ${nomIA(relaisEquipe)} monte à sa place (Mode Hollywood).`);
@@ -7496,7 +7705,10 @@ async function envoyerDemande() {
     // 12.1 : l'IA va monter dans la timeline ; son état d'avant la demande, pour « Tout annuler » à la fin
     ui.avantDemande = {avant: instantane(), cle: ui.cleProjet};
     const message = [texte || (reglages ? 'Applique ces réglages sur ta vidéo, sans rien changer d’autre.' : ''), reglages].filter(Boolean).join('\n\n');
-    await api('POST', '/api/claude/demander', {message, pieces: pj.map((x) => x.id), moteur: moteurIA(), qualite: qualiteIA(), nouveau: depart === 'nouveau', ...(creditApi ? {credit_api: true} : {})});
+    await api('POST', '/api/claude/demander', {message, pieces: pj.map((x) => x.id), moteur: moteurIA(), qualite: qualiteIA(), nouveau: depart === 'nouveau', ...(creditApi ? {credit_api: true} : {}), ...(avecCredits ? {credits_chatgpt: true} : {}),
+      // le mode persistant de ChatGPT, choisi dans « Qui monte ? » pour cette demande-ci
+      ...(persistantIA() ? {persistant: persistantIA()} : {})});
+    ui.persistant = null; // il ne sert qu'une fois
     // ce qui a été écrit pendant l'envoi reste dans la zone d'écriture
     if (ui.brouillon.trim() === texte) ui.brouillon = '';
     ui.reglagesIA = [];
@@ -8149,7 +8361,7 @@ function sectionHollywood(d) {
   const parCle = h.voie === 'cle';
   const sousCmd = cmd.prete
     ? `Prêt · ${cmd.nom}, par ta commande Gemini : ton compte Google, sans clé. Il regarde et écoute tes rushes avant que ton IA monte, puis la vidéo livrée : il te dit ce qui coince, image et son.`
-    : 'Gemini est la seule IA qui voit ET entend une vidéo. Connecte Gemini à ton compte Google (plus haut, « Ton IA ») : il regardera et écoutera tes rushes pour ton IA de montage, avec ton abonnement.';
+    : 'Gemini voit ET entend une vidéo. Connecte Gemini à ton compte Google (plus haut, « Ton IA ») : il regardera et écoutera tes rushes pour ton IA de montage, avec ton abonnement.';
   const sousCle = h.ok
     ? `Clé acceptée · ${h.nom ?? h.modele}. ${!cmd.prete ? 'Gemini regarde par ta clé ; s’il est débordé, Dérush passe au modèle suivant.' : parCle ? 'Gemini regarde d’abord par ta clé ; ta commande prend le relais.' : 'En secours : si ta commande ne peut pas (quota du compte…), Dérush passe par ta clé.'}`
     : h.cle ? (h.pourquoi ?? 'Clé posée : vérifie-la.')
@@ -8169,9 +8381,21 @@ function sectionHollywood(d) {
       : g.voulu ? 'Prêt : le graphiste de l’équipe dessine ce qui manque à ton montage (autocollants, illustrations, fonds, personnages animés en sprites ou GIF), avec ton forfait ChatGPT.' : 'Coupé : ton monteur dessine en code.';
   const carteG = carteCx({etat: etatCarte(g.pret), lg: logo('chatgpt', 42), titre: 'ChatGPT, le graphiste', sous: esc(sousG),
     actions: g.connecte ? `<label class="interrupteur" title="ChatGPT dessine pour ton monteur (Mode Hollywood)"><input type="checkbox" data-cx-hw-graphiste${g.voulu ? ' checked' : ''}><i></i></label>` : ''});
+  // ChatGPT qui regarde et écoute (un modèle qui entend : GPT-6.3 Astra) : le réalisateur à la place de Gemini, au choix
+  const cg = h.chatgpt ?? {};
+  const oeilChatgpt = h.oeil === 'chatgpt';
+  const boutCg = oeilChatgpt && cg.pret && eq.realisateur?.ia !== 'chatgpt';
+  const sousOeil = !g.connecte ? 'ChatGPT peut aussi regarder et écouter tes rushes (GPT-6.3 Astra). Connecte Codex à ton compte ChatGPT, plus haut (« Ton IA »).'
+    : !cg.pret ? (cg.pourquoi ?? 'ChatGPT ne peut pas encore regarder.')
+      : boutCg ? `Choisi, mais ton forfait ChatGPT est à bout pour le moment : ${cmd.prete || h.ok ? 'Gemini regarde à sa place' : 'ton monteur regarde lui-même ses rushes'}. Dérush ne dépense jamais tes crédits pour un dérushage.`
+        : oeilChatgpt ? `Prêt · ${cg.nom} regarde et écoute tes rushes lui-même : des images de chaque seconde et le son en entier, avec ton forfait ChatGPT.${cmd.prete || h.ok ? ' Gemini reste son secours.' : ''}`
+          : `${cg.nom} sait regarder et écouter une vidéo. Allume-le pour qu’il réalise à la place ${h.oeil === 'local' ? 'des repères de cet ordinateur' : 'de Gemini'}, avec ton forfait ChatGPT. Sans l’allumer, il reste proposé quand tu cliques « Analyser » sur un média.`;
+  const carteOeil = g.connecte || cg.pret ? carteCx({etat: etatCarte(oeilChatgpt && cg.pret && !boutCg), lg: logo('chatgpt', 42), titre: 'ChatGPT, qui regarde et écoute', sous: esc(sousOeil),
+    actions: cg.pret || oeilChatgpt ? `<label class="interrupteur" title="ChatGPT regarde et écoute tes rushes lui-même, avec ton forfait ChatGPT"><input type="checkbox" data-cx-hw-oeil${oeilChatgpt ? ' checked' : ''}><i></i></label>` : ''}) : '';
   return `<section class="cx-section"><h4>${ic('etincelle', 'plein')}Mode Hollywood : trois IA ensemble</h4><div class="cx-grille">
     ${carteCx({etat: etatCarte(cmd.prete), lg: logo('gemini', 42), titre: 'Gemini, par ton compte Google', sous: esc(sousCmd)})}
     ${carteCx({etat: etatCarte(h.ok), lg: logo('gemini', 42), titre: 'Gemini, par ta clé Google', sous: esc(sousCle), actions: actionsCle, plus: champ + (h.ok && h.fermes?.length ? `<small class="attention">${esc(h.fermes[0].raison)}</small>` : '')})}
+    ${carteOeil}
     ${carteG}</div>${reglage}</section>`;
 }
 async function feuilleConnexions() {
@@ -8277,7 +8501,16 @@ async function feuilleConnexions() {
   f.addEventListener('change', async (e) => {
     // le Mode Hollywood, allumé ou coupé
     if (e.target.dataset?.cxHwBascule !== undefined) {
-      try { await api('POST', '/api/connexions/hollywood/activer', {actif: e.target.checked}); note(e.target.checked ? 'Mode Hollywood allumé : Gemini regardera et écoutera tes rushes, ton IA montera, ChatGPT dessinera ce qui manque.' : 'Mode Hollywood coupé.'); } catch (err) { note(err.message, true); }
+      try { await api('POST', '/api/connexions/hollywood/activer', {actif: e.target.checked}); note(e.target.checked ? `Mode Hollywood allumé : ${ui.claude?.hollywood?.qui ?? 'Gemini'} regardera et écoutera tes rushes, ton IA montera, ChatGPT dessinera ce qui manque.` : 'Mode Hollywood coupé.'); } catch (err) { note(err.message, true); }
+      await relire(false);
+      if (ui.claude) chargerClaude();
+      return;
+    }
+    // qui regarde et écoute : ChatGPT à la place de Gemini, ou l'inverse
+    if (e.target.dataset?.cxHwOeil !== undefined) {
+      // coupé : retour au choix d'avant lui (les repères de cet ordinateur là où ils servent, sinon Gemini)
+      const local = !!d?.hollywood?.perception_locale;
+      try { await api('POST', '/api/connexions/hollywood/equipe', {role: 'realisateur', oeil: e.target.checked ? 'chatgpt' : local ? 'local' : 'gemini'}); note(e.target.checked ? 'ChatGPT regardera et écoutera tes rushes, avec ton forfait ChatGPT.' : local ? 'Tes rushes seront de nouveau regardés sur cet ordinateur.' : 'Gemini regardera et écoutera tes rushes.'); } catch (err) { note(err.message, true); }
       await relire(false);
       if (ui.claude) chargerClaude();
       return;
@@ -8537,6 +8770,7 @@ function feuilleChoixIA() {
     <div class="cx-qualite"><span>Qualité</span><div class="segmente">${Object.entries(c.qualites ?? {}).map(([k, q]) => `<button data-qualite="${k}"${k === qualiteIA() ? ' class="actif"' : ''}>${esc(q.nom)}</button>`).join('')}</div><small id="aide-qualite">${esc(c.qualites?.[qualiteIA()]?.aide ?? '')}</small></div>
     ${c[moteurIA()]?.ok ? rangeeModele(moteurIA(), c.modeles_ia?.[moteurIA()], modeleIA()) : ''}
     ${moteurIA() === 'codex' && c.codex?.ok ? rangeeVitesse(c.modeles_ia?.codex, modeleIA('codex'), c.ia?.vitesse_codex) : ''}
+    ${moteurIA() === 'codex' && c.codex?.ok ? rangeePersistant() : ''}
     <div class="pied"><button class="btn" data-connexions>${ic('prise')}Connexions</button><span class="espace"></span><button class="btn principal" data-fermer>OK</button></div>`);
   f.addEventListener('click', async (e) => {
     if (e.target.closest('[data-fermer]')) return fermerFeuille();
@@ -8546,6 +8780,14 @@ function feuilleChoixIA() {
     const mo = e.target.closest('[data-modele]')?.dataset.modele;
     const pour = e.target.closest('[data-modele]')?.dataset.moteurModele;
     const vi = e.target.closest('[data-vitesse]')?.dataset.vitesse;
+    // le mode persistant : gardé par la fenêtre pour la prochaine demande, rien n'est écrit dans les réglages
+    const pe = e.target.closest('[data-persistant]')?.dataset.persistant;
+    if (pe !== undefined) {
+      ui.persistant = Number(pe) || null;
+      note(ui.persistant ? `Mode persistant pour ta prochaine demande : ${dureePersistant(ui.persistant)} au plus.` : 'Mode persistant retiré.');
+      rendreClaude();
+      return feuilleChoixIA();
+    }
     if (m && !c[m]?.ok) return feuilleConnexions();
     if (!m && !q && mo === undefined && vi === undefined) return;
     try {
@@ -9260,8 +9502,8 @@ function majBandeOeil(o) {
   }
   b.dataset.cle = cle;
   b.innerHTML = !o.fini
-    ? `${logo('gemini', 28)}<div><b>Gemini, le réalisateur, regarde et écoute tes rushes · ${o.faits} sur ${o.total}</b><small>${esc(o.noms.length ? `En ce moment : ${o.noms.join(' · ')}` : 'Il commence')}${o.erreurs ? ` · ${o.erreurs} sans réponse` : ''}</small></div><button class="icone-btn" data-oeil="arreter" title="Arrêter (les rushes déjà vus le restent)">${ic('stop', 'plein')}</button>`
-    : `${ic('attention')}<div><b>Gemini s’est arrêté · ${o.faits} sur ${o.total} rushes vus</b><small>${esc(o.arret ?? '')}</small></div><button class="icone-btn" data-oeil="fermer" title="Fermer">${ic('fermer')}</button>`;
+    ? `${logo(o.par === 'chatgpt' ? 'chatgpt' : 'gemini', 28)}<div><b>${esc(o.qui ?? 'Gemini')}, le réalisateur, regarde et écoute tes rushes · ${o.faits} sur ${o.total}</b><small>${esc(o.noms.length ? `En ce moment : ${o.noms.join(' · ')}` : 'Il commence')}${o.erreurs ? ` · ${o.erreurs} sans réponse` : ''}</small></div><button class="icone-btn" data-oeil="arreter" title="Arrêter (les rushes déjà vus le restent)">${ic('stop', 'plein')}</button>`
+    : `${ic('attention')}<div><b>${esc(o.qui ?? 'Gemini')} s’est arrêté · ${o.faits} sur ${o.total} rushes vus</b><small>${esc(o.arret ?? '')}</small></div><button class="icone-btn" data-oeil="fermer" title="Fermer">${ic('fermer')}</button>`;
 }
 async function rafraichirMedias() {
   const r = await api('GET', '/api/file');

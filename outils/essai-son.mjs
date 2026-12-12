@@ -112,10 +112,10 @@ if (await S.echoPossible()) {
   const pe = spawnSync(PYTHON, [path.join(ICI, 'echo.py'), stereo, sansEcho], {encoding: 'utf8'});
   const secondes = (Date.now() - t0) / 1000;
   const canaux = (f) => Number(String(execFileSync(FFPROBE, ['-v', 'error', '-show_entries', 'stream=channels', '-of', 'csv=p=0', f])).trim());
-  // la limite : 10 s sur un Mac (une à deux mesurées), 20 s ailleurs. Sur un PC, le même calcul prend de 6 à 12 s selon
-  // ce qui tourne à côté (Core i7-12700KF, le 4 déc. 2026 : ni le nombre de fils, ni la taille des paquets, ni le
-  // rangement des tableaux n'y changent rien de net) ; écrit terme à terme, il en prendrait plus de 60. Dans les deux
-  // cas, l'écho est réduit plus vite que le son ne s'écoute.
+  // la limite : 10 s sur un Mac (une à deux mesurées), 20 s ailleurs. Sur un PC (Core i7-12700KF), le calcul prend
+  // 8 s avec un seul fil pour OpenBLAS, ce qu'echo.py demande depuis le 12 déc. 2026 ; avec ses 20 fils, il en prenait
+  // de 19 à 25 ce jour-là (numpy 2.5.5, OpenBLAS 0.3.34), et cet essai échouait. Écrit terme à terme, il en prendrait
+  // plus de 60. Dans les deux cas, l'écho est réduit plus vite que le son ne s'écoute.
   const limite = process.platform === 'darwin' ? 10 : 20;
   essai(`l’écho de 20 s de stéréo est réduit en moins de ${limite} s`, pe.status === 0 && secondes < limite, `${secondes.toFixed(1)} s ${pe.stderr.slice(-200)}`);
   essai('… deux canaux, la même durée, et la progression dite', pe.status === 0 && canaux(sansEcho) === 2 && Math.abs(duree(sansEcho) - duree(stereo)) < 0.002 && /progress=100%/.test(pe.stderr), `${duree(sansEcho)} contre ${duree(stereo)}`);
@@ -175,6 +175,18 @@ const bas = path.join(tmp, 'bas.wav');
 ff(['-i', clair, '-af', 'volume=-12dB', bas]);
 const b2 = await S.bilanSon(bas);
 essai('un son trop bas est signalé', !b2.ok && b2.conseils.some((x) => /bas/.test(x)));
+// Une voix brillante n'est pas une faute : cette mesure ne sait pas si le montage l'a éclaircie (derush-controle compare).
+const brillant = path.join(tmp, 'brillant.wav');
+ff(['-f', 'lavfi', '-i', 'aevalsrc=0.08*sin(2*PI*400*t)+0.12*sin(2*PI*4000*t):s=48000:d=4',
+  '-af', 'loudnorm=I=-14:TP=-1.5:LRA=7', '-ar', '48000', brillant]);
+const b3 = await S.bilanSon(brillant);
+essai('des aigus forts (au-dessus de −8 dB) : seulement « à regarder », le son reste bon et rien n’est à corriger',
+  b3.brillance_db > -8 && b3.ok === true && !b3.conseils.length && /^Voix brillante/.test(b3.a_regarder?.[0] ?? '') && /derush-controle/.test(b3.a_regarder?.[0] ?? ''), JSON.stringify(b3));
+essai('… et un son où il n’y a rien à écouter n’a pas de liste « à regarder »', b1.a_regarder === undefined, JSON.stringify(b1));
+const cb = await S.voixClaire(brillant, path.join(tmp, 'brillant-clair.wav'), {force: 'leger', moteur: 'classique'});
+essai('la voix claire d’une voix brillante de nature : son avis la compare à la voix d’avant, jamais « très brillante » d’office',
+  cb.avant.brillance_db > -8 && (cb.avis ?? null) === S.avisBrillance(cb.apres.brillance_db, {source: cb.avant.brillance_db}) && !/très brillante/.test(cb.avis ?? ''),
+  JSON.stringify({avant: cb.avant.brillance_db, apres: cb.apres.brillance_db, avis: cb.avis ?? null}));
 
 console.log('La commande derush-son');
 const cmd = (args) => spawnSync(process.execPath, [path.join(ICI, 'derush-son.mjs'), ...args], {encoding: 'utf8'});

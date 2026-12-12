@@ -257,6 +257,30 @@ const r7 = await viaRelais({args: ['rendre', 'toile/index.html', '-o', 'rendu/x.
 essai('un son hors de ce que l’IA a le droit de lire : refusé', r7.ok === false && /le son doit être/.test(r7.message), r7.message);
 const r8 = await viaRelais({args: ['gabarit', 'vide', 'nouvelle'], cwd: '.'});
 essai('« gabarit » par le relais : la page de départ arrive dans le dossier de travail', r8.ok === true && r8.code === 0 && fs.existsSync(path.join(atelier, 'nouvelle', 'index.html')) && /Toile créée/.test(r8.sortie), r8);
+// le relais lit les arguments comme la commande les lira (essayé le 11 déc. 2026 : « --son -o <dehors> » faisait écrire
+// la vidéo hors du dossier de travail, « --son --racine <dehors> » faisait servir un autre dossier à la page)
+fs.writeFileSync(path.join(atelier, '-o'), '');
+fs.writeFileSync(path.join(atelier, '--racine'), '');
+const r9 = await viaRelais({args: ['rendre', 'toile/index.html', '--son', '-o', path.join(tmp, 'dehors', 'film2.mp4')], cwd: '.'});
+const r10 = await viaRelais({args: ['rendre', 'toile/index.html', '-o', 'rendu/x.mp4', '--son', '--racine', tmp], cwd: '.'});
+const r11 = await viaRelais({args: ['images', 'toile/index.html', '--inconnue'], cwd: '.'});
+const r12 = await viaRelais({args: ['gabarit', 'vide', 'autre', '--fps', '12'], cwd: '.'});
+const r13 = await viaRelais({args: ['rendre', 'toile/index.html', '-o', 'rendu/a.mp4', '--sortie', 'rendu/b.mp4', '-o', 'rendu/c.mp4'], cwd: '.'});
+essai('une option glissée comme valeur d’une autre (« --son -o <dehors> », « --son --racine <dehors> ») : refusée, rien n’est écrit dehors',
+  r9.ok === false && /ne peut pas commencer par « - »/.test(r9.message) && r10.ok === false && /ne peut pas commencer par « - »/.test(r10.message) && !fs.existsSync(path.join(tmp, 'dehors', 'film2.mp4')), [r9.message, r10.message]);
+essai('une option inconnue, une option donnée à « gabarit », une option donnée deux fois : refusées avant de rien lancer',
+  r11.ok === false && /option inconnue : --inconnue/.test(r11.message) && r12.ok === false && /option inconnue : --fps/.test(r12.message) && !fs.existsSync(path.join(atelier, 'autre')) && r13.ok === false && /deux fois/.test(r13.message), [r11.message, r12.message, r13.message]);
+fs.rmSync(path.join(atelier, '-o'));
+fs.rmSync(path.join(atelier, '--racine'));
+let lienImages = true;
+try { fs.symlinkSync(path.join(tmp, 'dehors'), path.join(atelier, 'toile', 'images'), 'junction'); } catch { lienImages = false; }
+if (lienImages) {
+  const r14 = await viaRelais({args: ['images', 'toile/index.html'], cwd: '.'});
+  const r15 = await viaRelais({args: ['rendre', 'toile/index.html', '-o', 'toile/images/nouveau/film.mp4'], cwd: '.'});
+  essai('le dossier « images » à côté de la page, ou une sortie, à travers un lien vers l’extérieur (même dans un sous-dossier à créer) : refusés',
+    r14.ok === false && /dossier de travail|droit de lire/.test(r14.message) && r15.ok === false && /-o doit rester/.test(r15.message) && !fs.existsSync(path.join(tmp, 'dehors', 'nouveau')) && fs.readdirSync(path.join(tmp, 'dehors')).every((n) => !/\.png$/i.test(n)), [r14.message, r15.message]);
+  fs.rmSync(path.join(atelier, 'toile', 'images'), {recursive: true, force: true});
+}
 
 const navigateur = T.navigateurToile();
 if (!navigateur) console.log('\nAucun navigateur sans fenêtre sur cet ordinateur : les rendus ne sont pas essayés (ESSAI_TOILE_CHROME=<chemin>).');

@@ -48,7 +48,13 @@ const composition = args.find((x) => !x.startsWith('--')) ?? 'Montage';
 // 570 Mo dans le pack) ; les chemins demandés sont déjà absolus
 process.chdir(ICI);
 const {bundle} = await import('@remotion/bundler');
-const {openBrowser, renderStill, selectComposition} = await import('@remotion/renderer');
+const {openBrowser, renderStill, selectComposition, ensureBrowser} = await import('@remotion/renderer');
+// Le navigateur de rendu, par son vrai chemin : par le lien node_modules du kit, son chemin passe vite 260 caractères
+// sous Windows (le nom du projet y est deux fois) et il ne démarre plus. Remotion dit lequel il prendrait ; on le lui
+// redonne par son vrai chemin, celui du moteur de Dérush, qui est court (voir rendre.mjs).
+let cheminNavigateur = null;
+try { const n = await ensureBrowser(); if (n?.path) cheminNavigateur = fs.realpathSync(n.path); } catch { /* Remotion cherchera seul */ }
+const avecNavigateur = cheminNavigateur ? {browserExecutable: cheminNavigateur} : {};
 const serveUrl = await bundle({entryPoint: path.join(ICI, 'src', 'index.ts'), rootDir: ICI, publicDir: path.join(ICI, 'public'), enableCaching: true, symlinkPublicDir: true,
   outDir: fs.mkdtempSync(path.join(os.tmpdir(), 'derush-assemblage-'))});
 // l'assemblage (dans le dossier temporaire du système) est effacé à la fin : sinon ils s'empilent jusqu'à remplir le disque
@@ -58,9 +64,9 @@ process.on('exit', nettoyer);
 // (et un de plus pour lire la composition), une à deux secondes perdues par image. S'il ne s'ouvre pas ainsi, on fait
 // comme avant.
 let navigateur = null;
-try { navigateur = await openBrowser('chrome', {chromiumOptions: {gl: 'angle'}}); } catch { /* chaque image ouvrira le sien */ }
+try { navigateur = await openBrowser('chrome', {chromiumOptions: {gl: 'angle'}, ...avecNavigateur}); } catch { /* chaque image ouvrira le sien */ }
 const fermer = async () => { try { await navigateur?.close({silent: true}); } catch { /* déjà fermé */ } };
-const avec = navigateur ? {puppeteerInstance: navigateur} : {};
+const avec = navigateur ? {puppeteerInstance: navigateur} : avecNavigateur;
 let comp;
 try { comp = await selectComposition({serveUrl, id: composition, inputProps: {}, ...avec}); } catch (e) { await fermer(); throw e; }
 const derniere = comp.durationInFrames - 1;

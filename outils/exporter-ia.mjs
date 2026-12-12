@@ -27,12 +27,17 @@ if (!REM || !composition || !SORTIE) { console.error('usage : node exporter-ia.m
 const dossier = path.resolve(REM);
 const req = createRequire(path.join(dossier, 'package.json'));
 const {bundle} = await import(pathToFileURL(req.resolve('@remotion/bundler')).href);
-const {renderMedia, selectComposition} = await import(pathToFileURL(req.resolve('@remotion/renderer')).href);
+const {renderMedia, selectComposition, ensureBrowser} = await import(pathToFileURL(req.resolve('@remotion/renderer')).href);
 process.chdir(dossier); // Remotion trouve son navigateur de rendu depuis le dossier du kit (celui du moteur de Dérush)
+// … et on le lui redonne par son vrai chemin : par le lien node_modules du dossier de travail, ce chemin passe vite 260
+// caractères sous Windows (le nom du projet y est deux fois), et le navigateur ne démarre plus (voir rendre.mjs du kit)
+let cheminNavigateur = null;
+try { const n = await ensureBrowser(); if (n?.path) cheminNavigateur = fs.realpathSync(n.path); } catch { /* Remotion cherchera seul */ }
+const avecNavigateur = cheminNavigateur ? {browserExecutable: cheminNavigateur} : {};
 const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'derush-assemblage-'));
 try {
   const serveUrl = await bundle({entryPoint: path.join(dossier, 'src', 'index.ts'), rootDir: dossier, publicDir: path.join(dossier, 'public'), enableCaching: true, symlinkPublicDir: true, outDir});
-  const comp = await selectComposition({serveUrl, id: composition, inputProps: props});
+  const comp = await selectComposition({serveUrl, id: composition, inputProps: props, ...avecNavigateur});
   const duree = comp.durationInFrames / comp.fps;
   // la composition doit être celle de la vidéo livrée : une autre durée, et l'export serait une autre vidéo
   if (dureeAttendue && Math.abs(duree - dureeAttendue) > 0.25) {
@@ -44,7 +49,7 @@ try {
   let dernier = -1;
   await renderMedia({
     composition: comp, serveUrl, codec: 'h264', outputLocation: tmp, inputProps: props, scale: echelle, crf: 15, colorSpace: 'bt709', muted: muet,
-    imageFormat: 'jpeg', jpegQuality: 98, chromiumOptions: {gl: 'angle'}, overwrite: true,
+    imageFormat: 'jpeg', jpegQuality: 98, chromiumOptions: {gl: 'angle'}, overwrite: true, ...avecNavigateur,
     onProgress: ({renderedFrames}) => {
       if (renderedFrames !== dernier && (renderedFrames - dernier >= 10 || renderedFrames === comp.durationInFrames)) { dernier = renderedFrames; console.log(`Rendered ${renderedFrames}/${comp.durationInFrames}`); }
     },

@@ -120,6 +120,21 @@ export const Racine: React.FC = () => (
     };
     rendre('FilmA', 'rendu/film-a-image.mp4');
     rendre('FilmB', 'rendu/film-b-image.mp4');
+    // un projet au nom long : par le lien node_modules de son dossier de travail, le navigateur de rendu est à plus de 260
+    // caractères, et Windows ne sait plus le lancer (« Failed to launch the browser process… ENOENT », vu le 12 déc. 2026 :
+    // tout projet au nom de plus d'une trentaine de lettres). Le rendu le nomme par son vrai chemin, celui du moteur.
+    const fixe = path.join(tmp, 'x', 'exports', 'un-projet-au-nom-long-pack-20261212-000054', 'remotion').length - 1;
+    const LONG = path.join(tmp, `Un projet au nom long ${'x'.repeat(Math.max(1, 178 - fixe))}`, 'exports', 'un-projet-au-nom-long-pack-20261212-000054', 'remotion');
+    fs.mkdirSync(LONG, {recursive: true});
+    fs.cpSync(path.join(REM, 'src'), path.join(LONG, 'src'), {recursive: true});
+    fs.copyFileSync(path.join(REM, 'package.json'), path.join(LONG, 'package.json'));
+    fs.symlinkSync(path.join(MOTEUR, 'node_modules'), path.join(LONG, 'node_modules'), 'dir');
+    const trouver = (d, n = 4) => fs.readdirSync(d, {withFileTypes: true}).flatMap((e) => (e.isDirectory() ? (n > 0 ? trouver(path.join(d, e.name), n - 1) : []) : /^chrome-headless-shell(\.exe)?$/.test(e.name) ? [path.join(d, e.name)] : []));
+    const parLeLien = trouver(path.join(LONG, 'node_modules', '.remotion', 'chrome-headless-shell'))[0] ?? '';
+    const sortieLong = path.join(tmp, 'chemin-long.mp4');
+    const rl = spawnSync(process.execPath, [path.join(D, 'outils', 'exporter-ia.mjs'), LONG, 'FilmB', sortieLong, '--echelle', '1', '--muet'], {cwd: LONG, encoding: 'utf8'});
+    essai(`un projet au nom long (le navigateur à ${parLeLien.length} caractères par le lien du dossier de travail) : le rendu démarre quand même`,
+      parLeLien.length > 260 && rl.status === 0 && fs.existsSync(sortieLong), (rl.stderr || rl.stdout).slice(-500));
     journal(AT, [
       {composition: 'FilmA', sortie: 'rendu\\film-a-image.mp4', props: {}, echelle: 1, largeur: 270, hauteur: 480, images: 60, fps: 30},
       {composition: 'FilmB', sortie: 'rendu\\film-b-image.mp4', props: {}, echelle: 1, largeur: 270, hauteur: 480, images: 45, fps: 30},

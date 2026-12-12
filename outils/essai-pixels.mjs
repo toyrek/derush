@@ -437,6 +437,44 @@ try {
   essai('lancée depuis un dossier hors du dossier de travail : refusée', q.r?.ok === false && /dossier de travail/.test(q.r.message), q);
   q = await demande({commande: 'ralenti', args: ['clip.mp4', '-o', 'rendu/r.mp4'], cwd: atelier}, 'mauvais');
   essai('sans le bon jeton : refusée', q.code === 403, q.code);
+  // le relais lit les arguments comme la commande les lira : rien ne passe par un ordre tordu (essayé le 11 déc. 2026 :
+  // « --fois -o <dehors> » faisait écrire la vidéo hors du dossier de travail)
+  const Rel = await lib('relais.mjs');
+  const hors = path.join(T, 'hors-du-dossier.mp4');
+  q = await demande({commande: 'ralenti', args: ['clip.mp4', '--fois', '-o', hors], cwd: atelier});
+  essai('« --fois -o <dehors> » (le relais y lisait la valeur de --fois, la commande une sortie) : refusée, rien n’est écrit', q.r?.ok === false && /ne peut pas commencer par « - »/.test(q.r.message) && !fs.existsSync(hors), q);
+  q = await demande({commande: 'ralenti', args: ['clip.mp4', '-o', 'rendu/a.mp4', '-o', 'rendu/b.mp4'], cwd: atelier});
+  const qInconnue = await demande({commande: 'ralenti', args: ['clip.mp4', '-o', 'rendu/a.mp4', '--mouvement', 'avance'], cwd: atelier});
+  const qSansValeur = await demande({commande: 'ralenti', args: ['clip.mp4', '-o'], cwd: atelier});
+  essai('une option donnée deux fois, l’option d’une autre commande, une option sans valeur : refusées avant de rien lancer',
+    q.r?.ok === false && /deux fois/.test(q.r.message) && qInconnue.r?.ok === false && /option inconnue : --mouvement/.test(qInconnue.r.message) && qSansValeur.r?.ok === false && /attend une valeur/.test(qSansValeur.r.message), [q.r, qInconnue.r, qSansValeur.r]);
+  q = await demande({commande: 'ralenti', args: ['clip.mp4', dehors, '-o', 'rendu/r.mp4'], cwd: atelier});
+  const qEtat = await demande({commande: 'ralenti', args: ['-o', 'rendu/r.mp4', 'etat'], cwd: atelier});
+  essai('chaque fichier donné est vérifié, pas seulement le premier ; « etat » n’en dispense qu’en premier mot', q.r?.ok === false && /droit de lire/.test(q.r.message) && qEtat.r?.ok === false && /droit de lire/.test(qEtat.r.message), [q.r, qEtat.r]);
+  const lu = Rel.lireArgumentsRelais(['a.mp4', '--json', '-o', 'r.mp4', 'b'], {valeurs: ['-o'], drapeaux: ['--json']});
+  essai('lireArgumentsRelais : les options, les drapeaux et les fichiers, dans l’ordre', lu.options['-o'] === 'r.mp4' && lu.drapeaux.has('--json') && lu.libres.join() === 'a.mp4,b', lu);
+  // un dossier lié par l'IA vers l'extérieur, puis un sous-dossier qui n'existe pas encore
+  const dossierAilleurs = path.join(T, 'dossierAilleurs');
+  fs.mkdirSync(dossierAilleurs);
+  let lie = true;
+  try { fs.symlinkSync(dossierAilleurs, path.join(atelier, 'lien'), 'junction'); } catch { lie = false; }
+  if (!lie) console.log('  · (lien impossible ici : la sortie à travers un dossier lié n’est pas essayée)');
+  else {
+    q = await demande({commande: 'ralenti', args: ['clip.mp4', '-o', 'lien/nouveau/sous/r.mp4'], cwd: atelier});
+    essai('une sortie à travers un dossier lié vers l’extérieur, dans un sous-dossier pas encore créé : refusée, rien n’est écrit', q.r?.ok === false && /-o doit rester dans le dossier de travail/.test(q.r.message) && !fs.existsSync(path.join(dossierAilleurs, 'nouveau')), q);
+    essai('vraiChemin suit le lien jusqu’au premier dossier qui existe, et laisse en place un chemin sans lien',
+      Rel.vraiChemin(path.join(atelier, 'lien', 'a', 'b.mp4')) === path.join(fs.realpathSync(dossierAilleurs), 'a', 'b.mp4') && Rel.vraiChemin(path.join(atelier, 'rendu', 'pas', 'encore.mp4')) === path.join(fs.realpathSync(atelier), 'rendu', 'pas', 'encore.mp4'), Rel.vraiChemin(path.join(atelier, 'lien', 'a', 'b.mp4')));
+    fs.rmSync(path.join(atelier, 'lien'), {recursive: true, force: true});
+    // un lien qui ne mène encore nulle part : c'est là que le fichier serait créé
+    let pendu = true;
+    try { fs.symlinkSync(path.join(T, 'nulle-part'), path.join(atelier, 'pendu'), 'junction'); } catch { pendu = false; }
+    if (pendu) {
+      const v = Rel.vraiChemin(path.join(atelier, 'pendu', 'x.mp4'));
+      q = await demande({commande: 'ralenti', args: ['clip.mp4', '-o', 'pendu/x.mp4'], cwd: atelier});
+      essai('un lien qui ne mène encore nulle part est suivi lui aussi : la sortie est refusée', v === path.join(fs.realpathSync(T), 'nulle-part', 'x.mp4') && q.r?.ok === false && /-o doit rester/.test(q.r.message) && !fs.existsSync(path.join(T, 'nulle-part')), {v, r: q.r});
+      fs.rmSync(path.join(atelier, 'pendu'), {recursive: true, force: true});
+    }
+  }
   const cli = (env, ...a) => new Promise((ok2) => { const p = spawn(process.execPath, [path.join(D, 'outils', 'derush-ralenti.mjs'), ...a], {cwd: atelier, env: {...process.env, ...env}}); let o = ''; let e2 = ''; p.stdout.on('data', (d) => { o += d; }); p.stderr.on('data', (d) => { e2 += d; }); p.on('close', (c) => ok2({c, o, e: e2})); });
   let x = await cli({DERUSH_RELAIS: relais.url, DERUSH_RELAIS_JETON: relais.jeton}, 'clip.mp4', '-o', 'rendu/par-relais.mp4', '--fois', '2');
   essai('derush-ralenti dans un bac à sable (adresse locale) : fait hors du bac à sable, la vidéo est là', x.c === 0 && x.o.includes(`Ralenti : ${path.join('rendu', 'par-relais.mp4')}`) && video(path.join(atelier, 'rendu', 'par-relais.mp4')).images === 40, x);

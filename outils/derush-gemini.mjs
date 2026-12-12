@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// derush-gemini — demander à Gemini, le réalisateur de l'équipe, ce qu'il voit ET entend (Mode Hollywood de Dérush).
+// derush-gemini — demander au réalisateur de l'équipe ce qu'il voit ET entend (Mode Hollywood de Dérush). Le
+// réalisateur est Gemini, ou ChatGPT quand la personne lui a confié le regard (« Ton équipe ») : la commande est la même.
 //
 //   derush-gemini <rush | fichier> <de> <à> "ta question"
 //   derush-gemini --controle <ta vidéo finale> ["son titre"]
@@ -19,8 +20,8 @@
 // Jusqu'à 8 sur 10 : sous 8, corrige ce qu'il marque « à corriger », rends de nouveau et relance le contrôle ; deux
 // passes de correction au plus. La dernière ligne (« Verdict ») dit où tu en es.
 //
-// Le passage part chez Gemini (une version légère : 720 px, image et son), avec ta question : par la commande Gemini
-// (le compte Google de la personne), sinon par sa clé. La réponse arrive en français ; ses temps sont comptés depuis le
+// Le passage part chez le réalisateur (une version légère : image et son), avec ta question : par ChatGPT s'il a été
+// choisi, sinon par la commande Gemini (le compte Google de la personne) ou par sa clé. La réponse arrive en français ; ses temps sont comptés depuis le
 // début du fichier (pas du passage). Ce sont des repères, à une image par seconde : vérifie-les avec les images avant
 // de couper. Seulement quand le Mode Hollywood est allumé dans Dérush (Connexions › Mode Hollywood) ; la clé reste dans
 // Dérush, cette commande ne l'affiche jamais.
@@ -69,7 +70,7 @@ const parRelais = async (corps) => {
   process.stdout.write(corps.mode === 'controle' ? `${r.texte}${verdict(r.texte, corps.fichier)}` : r.texte);
   process.exit(0);
 };
-if (!relais && !G.hollywoodActif()) sortir('le Mode Hollywood est coupé dans Dérush (Connexions › Mode Hollywood) : pas de question à Gemini. Fais sans, avec les images et le texte des rushes.');
+if (!relais && !G.hollywoodActif()) sortir('le Mode Hollywood est coupé dans Dérush (Connexions › Mode Hollywood) : pas de question au réalisateur. Fais sans, avec les images et le texte des rushes.');
 
 // le contrôle d'une vidéo finie, en entier
 if (args[0] === '--controle') {

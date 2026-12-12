@@ -3,12 +3,25 @@
 // savoir si un changement de Dérush rend les montages meilleurs (ou pires) sans les regarder un par un.
 //
 // Usage : node outils/banc-essai.mjs <cas.json> --support <dossier> [--sortie <dossier>] [--qualite rapide] [--modele <id>]
-//        [--moteur claude] [--port 4344] [--seulement "<nom>"] [--max-minutes 60]
+//        [--moteur claude] [--port 4344] [--seulement "<nom>"] [--max-minutes 60] [--oeil chatgpt|gemini|local] [--persistant <minutes>]
+//        [--quota-max <pourcent>] [--reprendre]
+//
+// --oeil chatgpt : en Mode Hollywood, ChatGPT (un modèle qui entend, GPT-6.3 Astra) regarde et écoute chaque rush avant le
+//   montage ; le banc attend la fin de ce dérushage. Le graphiste est coupé : un banc ne fabrique pas d'image.
+// --persistant 45 : le mode persistant de ChatGPT (avec --moteur codex et un modèle qui l'annonce), borné à ces minutes.
+// --quota-max 40 : avec --moteur codex ou --oeil chatgpt, le forfait ChatGPT est relu toutes les cinq minutes (par
+//   l'app-server de Codex : rien n'est consommé) ; à ce pourcentage, le banc arrête l'IA et ne lance pas le cas suivant,
+//   pour garder le reste du forfait à la personne.
+// --reprendre : rouvre le dernier projet de chaque cas dans la bibliothèque du banc (mêmes médias, déjà préparés, et déjà
+//   dérushés avec --oeil) au lieu d'en créer un : pour relancer un montage arrêté sans refaire douze minutes de
+//   préparation ni redépenser de forfait au dérushage. La demande part comme une conversation neuve.
 //
 // cas.json : [{"nom": "Chronique manga", "medias": ["/chemin/rush.mp4"], "consigne": "Voici mes rushs…"}]
 //   (voir outils/banc-essai.exemple.json). Les chemins de tes vidéos restent chez toi : ce fichier ne va pas dans le dépôt.
 // --support : un dossier de Dérush d'essai (moteurs, compétences, node_modules reliés par des liens, voir AGENTS.md),
 //   jamais celui de la vraie installation : le banc refuse.
+// Le Google Drive de la personne n'est jamais donné à l'IA du banc : sans DERUSH_DRIVE=<un dossier d'essai, qui joue
+//   « Mon Drive »>, le Dérush du banc fait comme s'il n'y avait pas de Drive sur cet ordinateur.
 //
 // Chaque cas : un projet neuf dans une bibliothèque à part (<sortie>/biblio), les médias importés (hors timeline), la
 // préparation attendue, la consigne envoyée à l'IA demandée, puis la vidéo livrée contrôlée (derush-controle et
@@ -36,11 +49,16 @@ export function noter(m) {
   if (!m.video) return {note: 0, pourquoi: ['aucune vidéo livrée']};
   retirer(Math.min(40, 10 * (m.textes_a_corriger ?? 0)), `${m.textes_a_corriger} texte(s) à corriger (mots collés, coupés)`);
   if (m.accroche_pct != null && m.accroche_pct < 7) retirer(10, `accroche discrète (${m.accroche_pct} %)`);
-  if (m.brillance_db != null && (m.brillance_db < -16 || m.brillance_db > -8)) retirer(10, `voix ${m.brillance_db < -16 ? 'sourde' : 'qui siffle'} (${m.brillance_db} dB)`);
+  // une voix brillante de nature (aiguë, jeune, de synthèse) n'est pas un défaut : seulement si le montage l'a rendue
+  // nettement plus brillante que dans les rushes (comme avisBrillance, lib/son.mjs)
+  const siffle = m.brillance_db != null && m.brillance_db > -8 && (m.brillance_source_db == null || m.brillance_db - m.brillance_source_db >= 4);
+  if (m.brillance_db != null && (m.brillance_db < -16 || siffle)) retirer(10, `voix ${m.brillance_db < -16 ? 'sourde' : 'qui siffle'} (${m.brillance_db} dB)`);
   const rythme = (m.pauses ?? 0) + (m.hesitations ?? 0) + (m.redites ?? 0) + (m.reprises ?? 0);
   retirer(Math.min(15, 3 * rythme), `${rythme} accroc(s) de rythme (pauses, « euh », redites)`);
   if (m.lufs != null && Math.abs(m.lufs + 14) > 1) retirer(5, `volume ${m.lufs} LUFS (cible −14)`);
   if (m.crete_dbtp != null && m.crete_dbtp > -0.9) retirer(5, `crête ${m.crete_dbtp} dBTP`);
+  // le fichier ne dit pas BT.709 (une IA qui a encodé elle-même, sans les étiquettes) : certaines applis l'affichent autrement
+  if (m.couleurs?.ok === false) retirer(5, `couleurs du fichier pas en BT.709 (${m.couleurs.fichier})`);
   return {note: Math.max(0, n), pourquoi};
 }
 
@@ -87,7 +105,8 @@ const vraiChemin = (p) => { try { return fs.realpathSync(p); } catch { return pa
 if (process.argv[1] && vraiChemin(fileURLToPath(import.meta.url)) === vraiChemin(path.resolve(process.argv[1]))) {
   const args = process.argv.slice(2);
   aide(args, AIDE, {siVide: true});
-  const {opt} = options(args);
+  const {opt, drapeau} = options(args);
+  const reprendre = drapeau('--reprendre');
   const support = opt('--support') ?? process.env.DERUSH_SUPPORT;
   const sortie = path.resolve(opt('--sortie') ?? path.join(os.tmpdir(), 'derush-banc'));
   const qualite = opt('--qualite') ?? 'rapide';
@@ -96,6 +115,11 @@ if (process.argv[1] && vraiChemin(fileURLToPath(import.meta.url)) === vraiChemin
   const port = Number(opt('--port') ?? 4344);
   const seulement = opt('--seulement');
   const maxMin = Number(opt('--max-minutes') ?? 60);
+  const oeil = opt('--oeil') ?? null;
+  // un nombre donné par une option, ou rien (opt retire l'option des arguments : on ne la lit qu'une fois)
+  const nombre = (nom) => { const v = opt(nom); const n = Number(v); return v != null && v !== '' && Number.isFinite(n) && n > 0 ? n : null; };
+  const persistant = nombre('--persistant');
+  const quotaMax = nombre('--quota-max');
   const fichierCas = args.find((x) => !x.startsWith('--'));
   const stop = (m) => { console.error(m); process.exit(1); };
   if (!fichierCas) stop('Usage : node outils/banc-essai.mjs <cas.json> --support <dossier d’essai> (--help)');
@@ -110,7 +134,10 @@ if (process.argv[1] && vraiChemin(fileURLToPath(import.meta.url)) === vraiChemin
   const biblio = path.join(sortie, 'biblio');
   fs.mkdirSync(biblio, {recursive: true});
   const journal = fs.openSync(path.join(sortie, 'serveur.log'), 'a');
-  const env = {...process.env, DERUSH_SUPPORT: path.resolve(support), DERUSH_BIBLIOTHEQUE: biblio, DERUSH_SANS_NAVIGATEUR: '1', DERUSH_SANS_MAJ: '1'};
+  // le Drive : un dossier d'essai s'il est donné, sinon aucun (un dossier qui n'existe pas veut dire « pas de Drive ») ;
+  // jamais celui de la personne, que le Dérush du banc trouverait tout seul et relierait dans le dossier de travail de l'IA
+  const env = {...process.env, DERUSH_SUPPORT: path.resolve(support), DERUSH_BIBLIOTHEQUE: biblio, DERUSH_SANS_NAVIGATEUR: '1', DERUSH_SANS_MAJ: '1',
+    DERUSH_DRIVE: process.env.DERUSH_DRIVE || path.join(path.resolve(sortie), 'pas-de-drive')};
   const base = `http://127.0.0.1:${port}`;
   const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
   // Le port doit être libre : un Dérush qui y tourne déjà (l'app ouverte de la personne, un autre essai) ne doit jamais
@@ -145,12 +172,38 @@ if (process.argv[1] && vraiChemin(fileURLToPath(import.meta.url)) === vraiChemin
 
   const quand = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
   const resultats = [];
+  // le forfait ChatGPT, en pourcentage utilisé (la fenêtre la plus remplie) : relu sans rien consommer ; null si inconnu
+  const surveille = quotaMax != null && (moteur === 'codex' || oeil === 'chatgpt');
+  const forfait = async () => {
+    if (!surveille) return null;
+    try { const q = (await api('POST', '/api/connexions/quotas/verifier', {moteur: 'codex'})).quotas?.codex; return q?.connu ? Math.max(0, ...q.fenetres.map((f) => f.pourcent ?? 0)) : null; } catch { return null; }
+  };
+  let forfaitABout = false;
   try {
+    if (oeil) {
+      // le Mode Hollywood avec cet œil, allumé avant l'import : le dérushage commence dès qu'un rush est prêt
+      await api('POST', '/api/connexions/hollywood/equipe', {role: 'realisateur', oeil});
+      await api('POST', '/api/connexions/hollywood/equipe', {role: 'graphiste', actif: false});
+      const hw = (await api('POST', '/api/connexions/hollywood/activer', {actif: true})).hollywood;
+      // « regarde » : qui regarde vraiment (les repères locaux de l'ordinateur ne passent pas devant un œil choisi)
+      if (!hw?.hollywood || hw.regarde !== oeil) throw new Error(`Le Mode Hollywood n’a pas pu s’allumer avec « ${oeil} » : ${(oeil === 'chatgpt' ? hw?.chatgpt?.pourquoi : null) ?? hw?.pourquoi ?? `c’est « ${hw?.regarde ?? 'personne'} » qui regarderait`}`);
+      console.log(`Mode Hollywood : ${hw.regarde === 'local' ? 'cet ordinateur (ses repères locaux)' : hw.nom_oeil} regarde et écoute les rushes`);
+    }
     for (const c of cas) {
+      const forfaitAvant = await forfait();
+      if (forfaitAvant != null && forfaitAvant >= quotaMax) { console.log(`\n■ ${c.nom} : pas lancé, le forfait ChatGPT est à ${forfaitAvant} % (limite du banc : ${quotaMax} %)`); forfaitABout = true; break; }
       const t0 = Date.now();
       console.log(`\n▶ ${c.nom} (${moteur} ${qualite}${modele ? ` ${modele}` : ''})`);
-      const projet = await api('POST', '/api/projets', {titre: `${c.nom} — banc ${quand}`});
-      await api('POST', '/api/medias', {chemins: c.medias});
+      // --reprendre : le dernier projet de ce cas (la bibliothèque les rend du plus récent au plus ancien), s'il a bien
+      // les médias du cas ; sinon un projet neuf
+      const ancien = reprendre ? ((await api('GET', '/api/bibliotheque')).projets ?? []).find((x) => String(x.titre ?? '').startsWith(`${c.nom} — banc `) && x.rushes === (c.medias ?? []).length) ?? null : null;
+      if (ancien) {
+        await api('POST', '/api/projets/ouvrir', {dossier: ancien.dossier});
+        console.log(`  projet repris : ${ancien.titre}`);
+      } else {
+        await api('POST', '/api/projets', {titre: `${c.nom} — banc ${quand}`});
+        await api('POST', '/api/medias', {chemins: c.medias});
+      }
       // la préparation (aperçu, texte, mesures, incrustes…)
       for (let i = 0; i < 600; i++) {
         const e = await api('GET', '/api/etat');
@@ -159,27 +212,51 @@ if (process.argv[1] && vraiChemin(fileURLToPath(import.meta.url)) === vraiChemin
         await dormir(2000);
       }
       console.log(`  préparé en ${Math.round((Date.now() - t0) / 1000)} s`);
+      let regard = null;
+      if (oeil) {
+        // le dérushage en fond (lancé à l'import) : on l'attend, pour que le monteur parte avec tous les rushes vus
+        const tOeil = Date.now();
+        await api('POST', '/api/connexions/hollywood/activer', {actif: true}); // relance le fond pour ce qui resterait
+        for (let i = 0; i < 300; i++) {
+          regard = (await api('GET', '/api/file')).oeil;
+          if (!regard || regard.fini) break;
+          if (i % 6 === 5) console.log(`  … dérushage : ${regard.faits}/${regard.total}${regard.noms?.length ? ` (${regard.noms.join(', ')})` : ''}`);
+          await dormir(5000);
+        }
+        console.log(`  dérushé en ${Math.round((Date.now() - tOeil) / 1000)} s : ${regard?.faits ?? 0}/${regard?.total ?? 0}${regard?.erreurs ? `, ${regard.erreurs} en erreur (${regard.derniere_erreur})` : ''}${regard?.arret ? ` — arrêté : ${regard.arret}` : ''}`);
+      }
+      const forfaitVu = await forfait();
+      if (forfaitVu != null) console.log(`  forfait ChatGPT : ${forfaitVu} %${forfaitAvant != null ? ` (${forfaitAvant} % avant ce cas)` : ''}`);
+      if (forfaitVu != null && forfaitVu >= quotaMax) { console.log(`  montage pas lancé : le forfait ChatGPT est à ${forfaitVu} % (limite du banc : ${quotaMax} %)`); forfaitABout = true; break; }
       const tIA = Date.now();
-      await api('POST', '/api/claude/demander', {message: c.consigne ?? 'Voici mes rushs. Regarde-les bien, fais le montage et améliore la vidéo au maximum.', moteur, qualite, modele, nouveau: true});
+      await api('POST', '/api/claude/demander', {message: c.consigne ?? 'Voici mes rushs. Regarde-les bien, fais le montage et améliore la vidéo au maximum.', moteur, qualite, modele, nouveau: true, ...(persistant ? {persistant} : {})});
       let etat = null;
       for (let i = 0; i < maxMin * 6; i++) {
         await dormir(10000);
         etat = await api('GET', '/api/claude');
         if (!etat.en_cours) break;
+        if (surveille && i % 30 === 29) {
+          const f = await forfait();
+          if (f != null) console.log(`  … forfait ChatGPT : ${f} %`);
+          if (f != null && f >= quotaMax) { await api('POST', '/api/claude/arreter'); forfaitABout = true; console.log(`  arrêté : le forfait ChatGPT est à ${f} % (limite du banc : ${quotaMax} %)`); etat = await api('GET', '/api/claude'); break; }
+        }
         if (i % 6 === 5) console.log(`  … ${Math.round((Date.now() - tIA) / 60000)} min : ${etat.en_cours.activite?.at(-1)?.texte ?? etat.en_cours.etape}`);
       }
-      if (etat?.en_cours) { await api('POST', '/api/claude/arreter'); console.log('  arrêté : trop long'); }
+      if (etat?.en_cours && !forfaitABout) { await api('POST', '/api/claude/arreter'); console.log('  arrêté : trop long'); }
+      // arrêtée, l'IA rend la main en quelques secondes : on l'attend, pour lire ce qu'elle a livré
+      for (let i = 0; i < 45 && etat?.en_cours; i++) { await dormir(2000); etat = await api('GET', '/api/claude'); }
       const v = etat?.versions?.at(-1) ?? null;
       const rep = (etat?.echanges ?? []).filter((x) => x.role !== 'humain').at(-1) ?? null;
-      const m = {cas: c.nom, quand, moteur, qualite, modele: v?.modele ?? modele, duree_ia_min: Math.round((Date.now() - tIA) / 6000) / 10, video: v?.chemin ?? null,
+      const m = {cas: c.nom, quand, moteur, qualite, modele: v?.modele ?? modele, ...(oeil ? {oeil, rushes_vus: regard?.faits ?? 0} : {}), ...(persistant ? {persistant_min: persistant} : {}),
+        ...(surveille ? {forfait_avant_pct: forfaitAvant, forfait_apres_pct: await forfait()} : {}), duree_ia_min: Math.round((Date.now() - tIA) / 6000) / 10, video: v?.chemin ?? null,
         duree_video_s: v?.duree ?? null, erreur: rep?.erreur ? String(rep.texte ?? '').slice(0, 300) : null};
       if (v?.chemin) {
         const pack = etat.atelier_chemin;
         const ctl = lancerOutil('derush-controle.mjs', [v.chemin, ...(pack ? ['--pack', pack] : []), '--sortie', path.join(sortie, 'controles', `${c.nom.replace(/[^\p{L}\p{N}]+/gu, '-')}-${quand}`)], pack ?? sortie);
         const son = lancerOutil('derush-son.mjs', ['mesurer', v.chemin], sortie);
         Object.assign(m, {
-          textes_a_corriger: ctl.a_corriger?.length ?? null, accroche_pct: ctl.accroche?.hauteur_pct ?? null, accroche: ctl.accroche?.texte ?? null,
-          brillance_db: ctl.voix?.brillance_db ?? son.brillance_db ?? null, pauses: ctl.rythme?.pauses?.length ?? null, hesitations: ctl.rythme?.hesitations?.length ?? null,
+          textes_a_corriger: ctl.problemes?.length ?? ctl.a_corriger?.length ?? null, couleurs: ctl.couleurs ?? null, accroche_pct: ctl.accroche?.hauteur_pct ?? null, accroche: ctl.accroche?.texte ?? null,
+          brillance_db: ctl.voix?.brillance_db ?? son.brillance_db ?? null, brillance_source_db: ctl.voix?.source_db ?? null, pauses: ctl.rythme?.pauses?.length ?? null, hesitations: ctl.rythme?.hesitations?.length ?? null,
           redites: ctl.rythme?.redites?.length ?? null, reprises: ctl.rythme?.reprises?.length ?? null, gain_possible_s: ctl.rythme?.gain_possible_s ?? null,
           lufs: son.lufs ?? null, crete_dbtp: son.crete_dbtp ?? null, a_regarder: ctl.a_regarder ?? [], a_corriger: ctl.a_corriger ?? [],
           controles_derush: (v.controles ?? []).map((x) => `${x.ok ? '✓' : '⚠'} ${x.t}`), reponse_ia: String(rep?.texte ?? '').slice(0, 1500),
@@ -189,6 +266,7 @@ if (process.argv[1] && vraiChemin(fileURLToPath(import.meta.url)) === vraiChemin
       resultats.push(m);
       fs.appendFileSync(path.join(sortie, 'historique.jsonl'), `${JSON.stringify(m)}\n`);
       console.log(`  note ${m.note}/100 ${m.pourquoi.length ? `(${m.pourquoi.join(' ; ')})` : ''}`);
+      if (forfaitABout) break;
     }
   } finally {
     // seulement le serveur lancé par le banc, s'il tourne encore : jamais un autre Dérush venu sur ce port

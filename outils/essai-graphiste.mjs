@@ -63,6 +63,8 @@ fs.writeFileSync(FAUX, `#!${process.execPath}
 import fs from 'node:fs';
 import path from 'node:path';
 const a = process.argv.slice(2);
+// ses fonctions, comme « codex features list » : Dérush y lit ce qu'il peut couper (plugins, applications, mémoire)
+if (a[0] === 'features' && a[1] === 'list') { console.log(['apps  stable  true', 'image_generation  stable  true', 'memories  stable  true', 'plugins  stable  true'].join('\\n')); process.exit(0); }
 fs.appendFileSync(${JSON.stringify(JOURNAL)}, JSON.stringify({args: a}) + '\\n');
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 const fil = '01aa' + Date.now().toString(16) + '-faux-' + process.pid;
@@ -122,6 +124,9 @@ console.log('Ce que Codex reçoit');
 d = G.lireArguments(['une étoile jaune souriante', '--transparent', '--ref', 'contexte/mascotte.png'], {atelier: A});
 const args = G.argsGraphiste(d, {modele: 'gpt-6.1-terra', aCouper: ['mon_serveur']});
 const consigne = args.at(-1);
+const argsEteints = G.argsGraphiste(d, {modele: 'gpt-6.1-terra', aCouper: [], eteindre: ['plugins', 'apps', 'memories', 'a b']});
+essai('les plugins de l’app Codex, les applications du compte ChatGPT et sa mémoire coupés aussi (avant la consigne, qui reste le dernier argument) ; sans liste, rien n’est ajouté',
+  ['features.plugins=false', 'features.apps=false', 'features.memories=false'].every((x) => argsEteints.includes(x)) && !argsEteints.some((x) => /a b/.test(x) && x !== argsEteints.at(-1)) && argsEteints.at(-1) === consigne && !args.some((x) => /^features\./.test(x)), argsEteints.slice(0, -1));
 essai('lecture seule, outil d’images ouvert, réflexion courte, le modèle choisi, la référence jointe, les connecteurs coupés', ['-s', 'read-only', '--enable', 'image_generation', '-m', 'gpt-6.1-terra', '-i', 'mcp_servers.mon_serveur.enabled=false'].every((x) => args.includes(x)) && args.includes('model_reasoning_effort="low"') && args[args.indexOf('-i') + 1] === d.refs[0], args.slice(0, -1));
 essai('la consigne : un seul appel à image_gen, fond transparent, la référence, ni texte ni marque, et rien d’autre à faire', /UN seul appel : une étoile jaune souriante/.test(consigne) && /transparent_background: true/.test(consigne) && /num_last_images_to_include: 1/.test(consigne) && /ni logo, ni personnage/.test(consigne) && /N'exécute aucune commande et n'écris aucun fichier/.test(consigne), consigne);
 const cAnime = G.consigneCodex(G.lireArguments(['un cœur qui bat', '--anime', '--images', '6'], {atelier: A}));
@@ -196,6 +201,7 @@ essai('sans ChatGPT dans l’équipe : refusée, avec quoi faire à la place', c
 process.env.FAUX_IMAGES = path.join(IMG, 'opaque.png');
 c = await lancer(['un fond bleu', '-o', 'fond-cli.png'], {DERUSH_GRAPHISTE: FAUX, DERUSH_GRAPHISTE_MODELE: 'gpt-6.2-astra'}, path.join(A, 'remotion', 'public'));
 essai('directe (Claude) : ChatGPT dessine, l’image arrive là où on l’a demandée, depuis un sous-dossier', c.code === 0 && /ChatGPT a dessiné une image/.test(c.sortie) && fs.existsSync(path.join(A, 'remotion', 'public', 'fond-cli.png')) && derniersArgs().includes('gpt-6.2-astra'), c);
+essai('… et ce Codex est lancé sans ses plugins, ni les applications de son compte, ni sa mémoire', ['features.plugins=false', 'features.apps=false', 'features.memories=false'].every((x) => derniersArgs().includes(x)) && derniersArgs().includes('image_generation'), derniersArgs().slice(0, -1));
 const journalDessins = G.dessinsDepuis(A, Date.now() - 60000);
 essai('chaque dessin est noté dans le dossier de travail (Dérush le montre en direct et le compte)', journalDessins.length >= 1 && journalDessins.at(-1).description === 'un fond bleu' && journalDessins.at(-1).fichiers[0] === path.join(A, 'remotion', 'public', 'fond-cli.png'), journalDessins.at(-1));
 

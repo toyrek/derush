@@ -91,6 +91,18 @@ essai('relus dans les 10 minutes : la commande n’est pas relancée', fs.readFi
 await Q.lireQuotaCodex(codex, {forcer: true, env: {...process.env, FAUX_QUOTA: '100'}});
 essai('« Revérifier » (forcé) : relus ; à 100 %, le quota est atteint', Q.etatQuotas().codex.statut === 'atteint' && fs.readFileSync(journal, 'utf8').split('\n').filter(Boolean).length === 2);
 essai('une commande qui ne répond pas : l’état d’avant reste', (await Q.lireQuotaCodex(path.join(bin, 'absente'), {forcer: true}))?.statut === 'rejected');
+// les crédits achetés d'un compte ChatGPT : le forfait à bout, Codex continue en les dépensant (11 déc. 2026)
+const limites = (credits) => ({ordinaryUsageAllowed: false, rateLimits: {primary: {usedPercent: 100, windowDurationMins: 10080, resetsAt: dans(72)}, planType: 'plus', credits}});
+essai('la réponse lue dit si le compte a des crédits achetés (son solde, « unlimited », ou rien)', Q.lireReponseCodex(limites({hasCredits: true, unlimited: false, balance: '12.5'})).credits === '12.5'
+  && Q.lireReponseCodex(limites({hasCredits: false, unlimited: true})).credits === '' && Q.lireReponseCodex(limites({hasCredits: false, unlimited: false, balance: '0'})).credits === null && Q.lireReponseCodex(limites(undefined)).credits === null);
+essai('sans crédits connus : rien à demander', Q.creditsChatgpt() === null && !('credits' in Q.etatQuotas().codex), JSON.stringify(Q.etatQuotas().codex));
+const fichierQ = path.join(process.env.DERUSH_SUPPORT, 'quotas.json');
+const gardeQ = fs.readFileSync(fichierQ, 'utf8');
+for (const [solde, attendu] of [['12.5', '12.5'], ['', '']]) {
+  fs.writeFileSync(fichierQ, JSON.stringify({...JSON.parse(gardeQ), codex: {...JSON.parse(gardeQ).codex, ...Q.lireReponseCodex(limites({hasCredits: true, balance: solde})), source: 'app-server', le: new Date().toISOString()}}));
+  essai(`un compte à bout qui a des crédits (solde « ${solde} ») : l’état le dit, creditsChatgpt() aussi`, Q.etatQuotas().codex.statut === 'atteint' && Q.etatQuotas().codex.credits === attendu && Q.creditsChatgpt() === attendu, JSON.stringify(Q.etatQuotas().codex));
+}
+fs.writeFileSync(fichierQ, gardeQ);
 essai('Gemini : rien d’annoncé, puis un quota atteint noté depuis son message', Q.etatQuotas().gemini.connu === false && Q.noterQuotaAtteint('gemini', {recharge: new Date(Date.now() + 3600e3).toISOString()}) && Q.etatQuotas().gemini.statut === 'atteint');
 
 console.log('Le crédit API de Claude (dernier recours)');

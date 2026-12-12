@@ -8,7 +8,16 @@
 # Le calcul se fait par paquets de 64 fréquences, en produits de matrices : les mêmes nombres qu'avec une somme écrite
 # terme à terme (écart mesuré : moins de 1e-10), mais 9 fois plus vite et avec trois fois moins de mémoire (40 s de son
 # stéréo : 5 s au lieu de 45 s, 0,6 Go au lieu de 1,9 ; mesuré le 14 nov. 2026).
+import os
 import sys
+
+# Un seul fil pour OpenBLAS, à poser avant de charger numpy : ce calcul enchaîne des milliers de petits produits de
+# matrices, et les fils d'OpenBLAS s'y gênent plus qu'ils ne s'aident. Mesuré le 12 déc. 2026 (Core i7-12700KF, numpy
+# 2.5.5, OpenBLAS 0.3.34) sur 20 s de stéréo : 8 s avec un fil, 19 à 25 s avec 2, 4, 8 ou 20 fils ; le même son (écart
+# de 1e-9 au plus). Sans effet là où numpy ne passe pas par OpenBLAS (Accelerate, sur un Mac). Un nombre de fils déjà
+# donné par l'environnement est gardé.
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
+
 import numpy as np
 import soundfile as sf
 from scipy.signal import stft, istft

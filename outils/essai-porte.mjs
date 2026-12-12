@@ -971,6 +971,57 @@ console.log('Encoded 1/1');
     await jusqua("/On le dit/.test(document.querySelector('#trouver-res').textContent)", 5000);
     essai('… et ce qui est dit (« on cuisine les ramens » dans M1)', /cuisine les ramens/.test(await js("document.querySelector('#trouver-res').textContent")));
     await capture('06-trouver');
+    // le dérushage du réalisateur (Gemini ou ChatGPT), posé ici comme Dérush le garde : ce qu'il a vu, entendu et lu à l'image
+    fs.writeFileSync(path.join(PROJET, '.derush', 'medias', 'M2', 'gemini.json'), json({cle: 'essai', modele: 'gpt-6.3-astra', voie: 'chatgpt', index: {resume: 'Une plage au coucher du soleil, un phare au loin.', lieu: 'Bretagne',
+      moments: [{de: 1, a: 2.5, image: 'Un phare rouge au bout de la jetée', son: 'des mouettes', interet: 4}], repliques: [{de: 0.5, a: 1.2, qui: 'une voix', texte: 'Regarde le phare !'}], texte_a_l_ecran: [{a: 2, texte: 'PLAGE SURVEILLÉE'}]}}));
+    const dr1 = donneesDe(await ia.outil('chercher_medias', {montre: 'phare jetée'}));
+    const dr2 = donneesDe(await ia.outil('chercher_medias', {dit: 'regarde le phare'}));
+    const dr3 = donneesDe(await ia.outil('chercher_medias', {montre: 'surveillee'}));
+    const dr4 = donneesDe(await ia.outil('chercher_medias', {montre: 'bretagne'}));
+    essai('chercher_medias cherche aussi dans le dérushage du réalisateur : ce qu’il a vu (« phare jetée », à 1 s), une réplique qu’il a entendue lui-même, un texte lu à l’image, et la fiche du rush faute de moment précis',
+      dr1[0]?.media === 'M2' && dr1[0].note_au_derushage[0].debut === 1 && dr1[0].derushe_par === 'ChatGPT' && !dr1[0].on_voit && dr2[0]?.media === 'M2' && dr2[0].entendu_au_derushage[0].debut === 0.5 && !dr2[0].moments_ou_c_est_dit
+      && /PLAGE SURVEILLÉE/.test(dr3[0]?.note_au_derushage[0].texte ?? '') && dr4[0]?.note_au_derushage[0].genre === 'fiche', [dr1, dr2, dr3, dr4]);
+    await js("(() => { const i = document.querySelector('#trouver'); i.value = 'phare'; i.dispatchEvent(new Event('input', {bubbles: true})); })()");
+    await jusqua("/Noté au dérushage/.test(document.querySelector('#trouver-res').textContent)", 5000);
+    const notees = await js("[...document.querySelectorAll('#trouver-res .trouver-ligne')].map((l) => l.textContent.replace(/\\s+/g, ' ').trim())");
+    essai('« Trouver un moment » : « phare » montre ce que le réalisateur a noté dans M2 (le phare à 0:01, la réplique entendue), sous son nom', /Noté par ChatGPT/.test(notees.join(' ')) && /phare rouge/.test(notees.join(' ')) && /Regarde le phare/.test(notees.join(' ')) && /00:01/.test(notees.join(' ')), notees);
+    await js("document.querySelector('#trouver-res .trouver-t[data-trouver=\"M2\"][data-t=\"1\"]').click()");
+    essai('… et sa pastille ouvre le rush sur ce moment', await jusqua("window.derush.ui().src && window.derush.ui().src.id === 'M2' && Math.abs(window.derush.ui().src.entree - 0.7) < 0.05", 4000), await js('JSON.stringify(window.derush.ui().src)'));
+    await capture('06-trouver-derushage');
+    // la fiche du média montre tout le dérushage, replié : ce qui s'y dit, passage par passage, ce qui est lu à l'image
+    await js("window.derush.fiche('M2')");
+    const aFiche = await jusqua("!!document.querySelector('.fiche-derushage')", 8000);
+    const ficheDz = aFiche ? await js("(() => { const d = document.querySelector('.fiche-derushage'); return {titre: d.querySelector('summary').textContent.replace(/\\s+/g, ' ').trim(), ouvert: d.open, titres: [...d.querySelectorAll('h5')].map((h) => h.textContent).join('|'), texte: d.textContent.replace(/\\s+/g, ' ')}; })()") : null;
+    essai('la fiche d’un média montre tout le dérushage du réalisateur, replié : ses passages, ce qui s’y dit et ce qui est lu à l’image, sous son nom',
+      !!ficheDz && /Tout le dérushage de ChatGPT/.test(ficheDz.titre) && /1 passage · 1 réplique · 1 texte lu à l’image/.test(ficheDz.titre) && ficheDz.ouvert === false
+      && ficheDz.titres === 'Ce qui s’y dit|Passage par passage|Lu à l’image' && /Regarde le phare/.test(ficheDz.texte) && /phare rouge/.test(ficheDz.texte) && /PLAGE SURVEILLÉE/.test(ficheDz.texte), ficheDz);
+    if (aFiche) {
+      await js("document.querySelector('.fiche-derushage [data-r=\"poser-passage\"][data-de=\"1\"]').parentElement.querySelector('[data-r=\"voir-passage\"]').click()");
+      essai('… et un temps cliqué ouvre le rush sur ce passage, son entrée et sa sortie posées', await jusqua("!document.querySelector('.fiche-derushage') && window.derush.ui().src && window.derush.ui().src.id === 'M2' && window.derush.ui().src.entree === 1 && window.derush.ui().src.sortie === 2.5", 4000), await js('JSON.stringify(window.derush.ui().src)'));
+    } else essai('… et un temps cliqué ouvre le rush sur ce passage, son entrée et sa sortie posées', false, 'pas de fiche');
+    // les meilleurs moments (l'étoile à côté de la recherche) : ce que le réalisateur a retenu, tous rushes confondus
+    fs.writeFileSync(path.join(PROJET, '.derush', 'medias', 'M2', 'gemini.json'), json({cle: 'essai', modele: 'gpt-6.3-astra', voie: 'chatgpt', index: {resume: 'Une plage au coucher du soleil, un phare au loin.', note: 4,
+      moments: [{de: 1, a: 2.5, image: 'Un phare rouge au bout de la jetée', son: 'des mouettes', interet: 4}], meilleurs: [{de: 1, a: 2.5, role: 'ambiance', pourquoi: 'Le phare au coucher du soleil'}]}}));
+    const plansAvantMm = await js('window.derush.projet().montage.length');
+    await js("document.querySelector('#b-meilleurs').click()");
+    const aVueMm = await jusqua("!!document.querySelector('#trouver-res .trouver-tete')", 5000);
+    const vueMm = aVueMm ? await js("(() => { const r = document.querySelector('#trouver-res'); return {texte: r.textContent.replace(/\\s+/g, ' ').trim(), passages: r.querySelectorAll('[data-poser]').length, etoile: document.querySelector('#b-meilleurs').classList.contains('actif'), grilleCachee: document.querySelector('#grille-medias').classList.contains('cache')}; })()") : null;
+    essai('« Meilleurs moments » (l’étoile des médias) : les passages retenus au dérushage, tous rushes confondus, sous le nom du réalisateur, avec leur rôle, leur durée et la note du rush',
+      !!vueMm && /Meilleurs moments/.test(vueMm.texte) && /1 passage · .*· ChatGPT/.test(vueMm.texte) && /★★★★/.test(vueMm.texte) && /ambiance · /.test(vueMm.texte) && /Le phare au coucher du soleil/.test(vueMm.texte)
+      && vueMm.passages === 1 && vueMm.etoile && vueMm.grilleCachee, vueMm ?? await js("document.querySelector('#b-meilleurs')?.className"));
+    if (aVueMm) {
+      await js("document.querySelector('#trouver-res .trouver-t[data-pile]').click()");
+      essai('… son temps ouvre le passage tel quel dans l’aperçu (sans air autour : le réalisateur l’a borné)', await jusqua("window.derush.ui().src && window.derush.ui().src.id === 'M2' && window.derush.ui().src.entree === 1 && window.derush.ui().src.sortie === 2.5", 4000), await js('JSON.stringify(window.derush.ui().src)'));
+      await js("document.querySelector('#trouver-res [data-poser]').click()");
+      const poseMm = await jusqua(`window.derush.projet().montage.length === ${plansAvantMm + 1}`, 4000);
+      const planMm = await js("(() => { const s = window.derush.ui().sel; const it = window.derush.projet().montage.find((x) => x.id === (s && s.id)); return it ? {media: it.media, entree: it.entree, sortie: it.sortie} : null; })()");
+      await js("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true}))");
+      const retireMm = await jusqua(`window.derush.projet().montage.length === ${plansAvantMm}`, 4000);
+      essai('… « + » pose ce passage au montage, calé sur les images du rush, et un seul ⌘Z le retire', poseMm && planMm?.media === 'M2' && Math.abs(planMm.entree - 1) < 0.05 && Math.abs(planMm.sortie - 2.5) < 0.05 && retireMm, {poseMm, planMm, retireMm});
+      await js("document.querySelector('[data-meilleurs=\"fermer\"]').click()");
+      essai('… et la croix revient aux médias', await jusqua("document.querySelector('#trouver-res').classList.contains('cache') && !document.querySelector('#grille-medias').classList.contains('cache') && !document.querySelector('#b-meilleurs').classList.contains('actif')", 3000));
+    } else for (const n of ['… son temps ouvre le passage tel quel dans l’aperçu (sans air autour : le réalisateur l’a borné)', '… « + » pose ce passage au montage, calé sur les images du rush, et un seul ⌘Z le retire', '… et la croix revient aux médias']) essai(n, false, 'pas de vue');
+    fs.rmSync(path.join(PROJET, '.derush', 'medias', 'M2', 'gemini.json'), {force: true});
     await js("(() => { const i = document.querySelector('#trouver'); i.value = ''; i.dispatchEvent(new Event('input', {bubbles: true})); })()");
     await jusqua("!document.querySelector('#grille-medias').classList.contains('cache')", 3000);
     const lmv = donneesDe(await ia.outil('lister_medias'));

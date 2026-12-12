@@ -17,7 +17,8 @@
 //   node derush.mjs rendre <projet> [--reseau tiktok]      crée la vidéo sans IA (montage + habillage) et la contrôle
 //   node derush.mjs installer [--leger] [--blender] [--earshot]   installe tout ce qui manque sur cet ordinateur, et le raccourci
 //   node derush.mjs installer --bilan                      dit ce qui est là et ce qui manque, sans rien installer
-//   node derush.mjs installer whisper|voix|detourage|rendu|outils|blender|remotion|real-sfx|earshot   installe une seule chose
+//   node derush.mjs installer whisper|voix|detourage|alignement|reperer|rendu|outils|blender|remotion|real-sfx|earshot
+//                                                          installe une seule chose (reperer : 44 Go, sur une carte NVIDIA)
 //   node derush.mjs mettre-a-jour                          récupère la dernière version de la bêta (GitHub)
 //   node derush.mjs competences                            les compétences ajoutées (provenance, licence, état)
 //   node derush.mjs competences chercher <mots>            cherche dans l'annuaire skills.sh
@@ -208,7 +209,9 @@ if (commande === 'installer') {
     else if (nom === 'real-sfx' || nom === 'realsfx') { const {telechargerRealSfx} = await import('./lib/sons.mjs'); await telechargerRealSfx(); console.log('Real SFX : téléchargé.'); }
     else if (nom === 'earshot') { const {installerEarshot} = await import('./lib/sons.mjs'); const e = await installerEarshot(console.log); console.log(`Earshot : ${e.ok ? 'prêt' : e.pourquoi}`); }
     else if (['whisper', 'voix', 'detourage', 'outils', 'vision', 'alignement'].includes(nom)) { const etat = await installer(nom, barre()); console.log(`\n${nom} : ${etat?.[nom] ? (etat[nom].ok ? 'prêt' : etat[nom].pourquoi) : 'prêt'}`); }
-    else { console.error('Usage : node derush.mjs installer [--leger] [--blender] [--earshot] | --bilan | whisper|voix|vision|alignement|detourage|rendu|outils|blender|remotion|real-sfx|earshot'); process.exit(1); }
+    // le repérage dans les rushes : 44 Go, jamais dans « installer » tout court
+    else if (nom === 'reperer') { const {installerReperer} = await import('./lib/reperer.mjs'); const l = await installerReperer(barre()); console.log(`\nreperer : ${l?.ok ? 'prêt' : l?.pourquoi ?? 'indisponible ici'}`); }
+    else { console.error('Usage : node derush.mjs installer [--leger] [--blender] [--earshot] | --bilan | whisper|voix|vision|alignement|reperer|detourage|rendu|outils|blender|remotion|real-sfx|earshot'); process.exit(1); }
   } catch (e) { console.error(`\n${nom} : ${e.message}`); process.exit(1); }
   process.exit(0);
 }

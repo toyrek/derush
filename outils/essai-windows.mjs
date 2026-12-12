@@ -38,7 +38,7 @@ process.env.DERUSH_SANS_NAVIGATEUR = '1';
 const lib = (m) => import(pathToFileURL(path.join(D, 'lib', m)).href);
 const {cheminFiltre, filtreCube} = await lib('couleurs.mjs');
 const {FFMPEG} = await lib('outils.mjs');
-const {argumentPourCmd, ligneCmd, preparerLancement, copierDossier, envPowerShell, WINDOWS} = await lib('plateforme.mjs');
+const {argumentPourCmd, ligneCmd, preparerLancement, copierDossier, envPowerShell, formatDuDisque, gardeLesDroits, WINDOWS} = await lib('plateforme.mjs');
 const {cibleDuScript} = await lib('ia.mjs');
 
 let bons = 0;
@@ -207,6 +207,86 @@ try {
   essai('PowerShell, vrai dossier personnel, cache déjà réglé ou autre système : l’environnement revient tel quel',
     envPowerShell(complete, true) === complete && envPowerShell({...nue, PSModuleAnalysisCachePath: 'C:\\cache'}, true).PSModuleAnalysisCachePath === 'C:\\cache'
     && envPowerShell(nue, false) === nue);
+  // ——— 3 bis. Un disque qui ne garde pas de droits d'accès ———
+  // Le bac à sable de Codex, sous Windows, pose un droit d'écriture sur chaque dossier donné : sur un disque FAT32 ou
+  // exFAT (le lecteur de Google Drive pour ordinateur, une clé, un disque externe), Windows refuse et Codex refuse alors
+  // toutes ses commandes. gardeLesDroits (lib/plateforme.mjs) dit si un dossier peut lui être donné.
+  const lus = [];
+  const lireDisque = (lettre) => { lus.push(lettre); return {E: 'exFAT', F: 'FAT32', N: 'NTFS', R: 'ReFS', U: ' UDF\r\n'}[lettre] ?? ''; };
+  const formats = [formatDuDisque('E:\\Rushes\\Japon', {windows: true, lire: lireDisque}), formatDuDisque('e:\\Autre dossier', {windows: true, lire: lireDisque})];
+  essai('le format d’un disque est demandé à Windows par la lettre du lecteur, une seule fois par lecteur', formats.join() === 'exFAT,exFAT' && lus.join('') === 'E', {formats, lus});
+  essai('FAT32, exFAT et UDF (le lecteur de Google Drive, une clé, un disque externe) ne gardent pas les droits d’accès ; NTFS et ReFS, oui',
+    !gardeLesDroits('F:\\Mon Drive\\Dérush', {windows: true, lire: lireDisque}) && !gardeLesDroits('E:\\x', {windows: true, lire: lireDisque}) && !gardeLesDroits('U:\\x', {windows: true, lire: lireDisque})
+    && gardeLesDroits('N:\\x', {windows: true, lire: lireDisque}) && gardeLesDroits('R:\\x', {windows: true, lire: lireDisque}), lus);
+  essai('un partage réseau, un lecteur qui ne répond pas, un autre système que Windows : comme avant, le dossier est donné',
+    gardeLesDroits('\\\\serveur\\partage\\x', {windows: true, lire: lireDisque}) && gardeLesDroits('Q:\\x', {windows: true, lire: () => { throw new Error('pas prêt'); }})
+    && gardeLesDroits('/Volumes/Clé/x', {windows: false, lire: () => 'FAT32'}) && formatDuDisque('/Volumes/Clé/x', {windows: false, lire: () => 'FAT32'}) === '' && gardeLesDroits('', {windows: true, lire: lireDisque}));
+  const fauxDisque = path.join(T, 'faux disque');
+  process.env.DERUSH_ESSAI_SANS_DROITS = fauxDisque;
+  const simules = [gardeLesDroits(fauxDisque), gardeLesDroits(path.join(fauxDisque, 'a', 'b')), gardeLesDroits(path.join(T, 'faux disque 2')), gardeLesDroits(T)];
+  delete process.env.DERUSH_ESSAI_SANS_DROITS;
+  essai('DERUSH_ESSAI_SANS_DROITS (les essais) : ce dossier et ce qu’il contient comptent comme un tel disque, pas son voisin ni son parent',
+    simules.join() === 'false,false,true,true' && gardeLesDroits(fauxDisque), simules);
+  if (WINDOWS) essai('sous Windows, le disque du dossier d’essai dit son vrai format', /^[A-Za-z0-9]{2,12}$/.test(formatDuDisque(T)), formatDuDisque(T));
+  // ——— 3 ter. Le navigateur de rendu, par son vrai chemin ———
+  // Remotion cherche son navigateur à partir du dossier courant, donc par le lien node_modules du dossier de travail :
+  // sous Windows, ce chemin passe vite 260 caractères (le nom du projet y est deux fois) et le navigateur ne démarre
+  // plus. Dérush le nomme donc partout par son vrai chemin, celui du moteur, qui est court (navigateurRendu, lib/rendu.mjs).
+  const {navigateurRendu} = await lib('rendu.mjs');
+  const {lier} = await lib('plateforme.mjs');
+  const poserNavigateur = (moteur, sous, age) => {
+    const d = path.join(moteur, 'node_modules', '.remotion', 'chrome-headless-shell', ...sous);
+    fs.mkdirSync(d, {recursive: true});
+    const f = path.join(d, 'chrome-headless-shell.exe');
+    fs.writeFileSync(f, 'faux navigateur');
+    fs.writeFileSync(path.join(d, 'headless_lib_data.pak'), 'x');
+    const quand = new Date(Date.now() - age * 86400000);
+    fs.utimesSync(f, quand, quand);
+    return fs.realpathSync(f);
+  };
+  const m1 = path.join(T, 'moteur ancien');
+  const ancien = poserNavigateur(m1, ['win64', 'chrome-headless-shell-win64'], 30);
+  fs.writeFileSync(path.join(m1, 'node_modules', '.remotion', 'chrome-headless-shell', 'VERSION'), '134');
+  const m2 = path.join(T, 'moteur récent');
+  const recent = poserNavigateur(m2, ['158.0.8127.2-remotion-v3', 'win64', 'chrome-headless-shell-win64'], 2);
+  essai('le navigateur de rendu est trouvé dans les deux dispositions de Remotion (sans, puis avec le dossier de sa version)',
+    navigateurRendu(m1) === ancien && navigateurRendu(m2) === recent, {ancien: navigateurRendu(m1), recent: navigateurRendu(m2)});
+  const m3 = path.join(T, 'moteur mis à jour');
+  poserNavigateur(m3, ['win64', 'chrome-headless-shell-win64'], 30);
+  const neuf = poserNavigateur(m3, ['158.0.8127.2-remotion-v3', 'win64', 'chrome-headless-shell-win64'], 2);
+  essai('un moteur mis à jour garde l’ancien navigateur : le plus récent est pris ; sans moteur, rien (null)',
+    navigateurRendu(m3) === neuf && navigateurRendu(path.join(T, 'pas de moteur')) === null, navigateurRendu(m3));
+  // comme dans un dossier de travail : le moteur atteint par un lien, au bout d'un chemin très long
+  const profond = path.join(T, `Un projet au nom vraiment très long — ${'tour '.repeat(24).trim()}`, 'exports', `${'un-projet-au-nom-vraiment-tres-long'}-pack-20261212-000054`, 'remotion');
+  fs.mkdirSync(profond, {recursive: true});
+  const relie = lier(path.join(m2, 'node_modules'), path.join(profond, 'node_modules'));
+  const parLeLien = path.join(profond, 'node_modules', '.remotion', 'chrome-headless-shell', '158.0.8127.2-remotion-v3', 'win64', 'chrome-headless-shell-win64', 'chrome-headless-shell.exe');
+  essai('par le lien d’un dossier de travail au nom long (plus de 260 caractères), il est rendu par son vrai chemin, celui du moteur',
+    relie && parLeLien.length > 260 && fs.existsSync(parLeLien) && navigateurRendu(profond) === recent && fs.realpathSync(parLeLien) === recent && recent.length < parLeLien.length,
+    {relie, longueur: parLeLien.length, rendu: navigateurRendu(profond)});
+  if (WINDOWS) {
+    // la raison du correctif, sur ce Windows : un programme au bout d'un chemin de plus de 260 caractères ne se lance
+    // pas (ENOENT), son vrai chemin, si. Le jour où Windows saura le lancer, seul le vrai chemin reste à vérifier.
+    const lienNode = path.join(profond, 'node-par-un-lien');
+    lier(path.dirname(process.execPath), lienNode);
+    const long = path.join(lienNode, path.basename(process.execPath));
+    const parLong = spawnSync(long, ['-v'], {encoding: 'utf8', windowsHide: true});
+    const parVrai = spawnSync(fs.realpathSync(long), ['-v'], {encoding: 'utf8', windowsHide: true});
+    essai(`sous Windows, un programme se lance par son vrai chemin là où son chemin long de ${long.length} caractères ${parLong.error ? 'est refusé' : 'passe aussi'}`,
+      long.length > 260 && parVrai.status === 0 && /^v\d+/.test(parVrai.stdout), {long: parLong.error?.code ?? parLong.status, vrai: parVrai.error?.code ?? parVrai.status});
+  }
+  // chaque endroit qui lance Remotion nomme son navigateur : les scripts du kit et l'export (browserExecutable), « Créer
+  // la vidéo » et les animations de l'IA (--browser-executable), la configuration du kit pour « npx remotion »
+  const lance = (f) => fs.readFileSync(path.join(D, f), 'utf8');
+  const sansNavigateur = [
+    ...['modeles/kit-remotion/rendre.mjs', 'modeles/kit-remotion/images.mjs', 'outils/exporter-ia.mjs'].filter((f) => !/ensureBrowser\(\)/.test(lance(f)) || !/realpathSync\(n\.path\)/.test(lance(f))
+      || (lance(f).match(/avecNavigateur/g) ?? []).length < 3),
+    ...['lib/rendu.mjs', 'lib/animations-ia.mjs'].filter((f) => !/\.\.\.argNavigateur\(\)/.test(lance(f))),
+    ...['modeles/kit-remotion/remotion.config.ts'].filter((f) => !/Config\.setBrowserExecutable\(navigateur\)/.test(lance(f))),
+  ];
+  essai('chaque rendu Remotion nomme son navigateur par son vrai chemin (kit, export, Créer la vidéo, animations, configuration)', sansNavigateur.length === 0, sansNavigateur);
+  essai('les outils du kit sont reposés à chaque demande dans un dossier de travail repris (rendre.mjs, recouper.mjs, images.mjs)',
+    ['rendre.mjs', 'recouper.mjs', 'images.mjs'].every((f) => lance('lib/claude.mjs').includes(`fs.copyFileSync(path.join(kit, '${f}'), path.join(atelier, 'remotion', '${f}'));`)) && !/existsSync\(path\.join\(atelier, 'remotion', 'images\.mjs'\)\)/.test(lance('lib/claude.mjs')));
   // dans le code (les commentaires mis à part), chaque lancement de PowerShell est accompagné d'un appel à envPowerShell
   const sansEnv = [];
   for (const f of sources) {

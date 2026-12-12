@@ -18,6 +18,15 @@ def charger(dossier):
     return processeur, modele.eval()
 
 
+def fins(processeur):
+    """Les jetons qui ferment une réponse. La configuration du modèle n'en nomme aucun : sans eux, il inventait la suite
+    de la conversation jusqu'au bout des 80 jetons. Mesuré le 5 déc. 2026 (RTX 3090 Ti) : même phrase, 39 jetons au
+    lieu de 80, 7,7 s au lieu de 17,7 s."""
+    jetons = processeur.tokenizer
+    ids = {jetons.convert_tokens_to_ids(t) for t in ("<|im_end|>", "<|endoftext|>")}
+    return sorted(i for i in ids if isinstance(i, int) and i >= 0 and i != jetons.unk_token_id)
+
+
 def decrire(processeur, modele, demande):
     images = []
     for chemin in demande["images"]:
@@ -35,8 +44,10 @@ def decrire(processeur, modele, demande):
     texte = processeur.apply_chat_template([{"role": "user", "content": contenu}], add_generation_prompt=True, tokenize=False)
     entrees = processeur(text=[texte], images=images or None, audio=audio, return_tensors="pt", padding=True)
     entrees = entrees.to(modele.device, dtype=torch.bfloat16)
+    fin = fins(processeur)
+    arret = {"eos_token_id": fin, "pad_token_id": fin[0]} if fin else {}
     with torch.inference_mode():
-        sortie = modele.generate(**entrees, max_new_tokens=80, do_sample=False)
+        sortie = modele.generate(**entrees, max_new_tokens=80, do_sample=False, **arret)
     return processeur.batch_decode(sortie[:, entrees.input_ids.shape[1]:], skip_special_tokens=True)[0].strip()
 
 

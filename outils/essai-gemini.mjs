@@ -26,7 +26,7 @@ fs.mkdirSync(process.env.DERUSH_SUPPORT, {recursive: true});
 // le dossier de Codex aussi : son vrai config.toml n'est jamais lu ici
 process.env.CODEX_HOME = path.join(essais, 'codex');
 fs.mkdirSync(process.env.CODEX_HOME, {recursive: true});
-const {modeleGemini, reglageIA, argsGemini, lecteurGemini, refusGemini, envIA, argsCodex, connecteursCodex, lireEvenementCodex, ligneTropLongue, aEssayer} = await import(pathToFileURL(path.join(D, 'lib', 'ia.mjs')).href);
+const {modeleGemini, reglageIA, argsGemini, lecteurGemini, refusGemini, envIA, argsCodex, connecteursCodex, lireEvenementCodex, ligneTropLongue, aEssayer, FONCTIONS_COUPEES, fonctionsCodex, fonctionsACouper, serveursDonnes} = await import(pathToFileURL(path.join(D, 'lib', 'ia.mjs')).href);
 const {changerReglages} = await import(pathToFileURL(path.join(D, 'lib', 'reglages.mjs')).href);
 const {WINDOWS} = await import(pathToFileURL(path.join(D, 'lib', 'plateforme.mjs')).href);
 const {racineOutil, outilsLisibles, reglagesGemini, envGemini} = await import(pathToFileURL(path.join(D, 'lib', 'gemini.mjs')).href);
@@ -184,6 +184,39 @@ await essai('ils sont éteints pour la demande, montage neuf ou conversation rep
 await essai('un « treg » branché par la personne est éteint aussi quand Treg est coupé ; un nom douteux n’arrive jamais sur la ligne', () => coupes(argsCodex({reglage: REGLAGE, aCouper: ['treg', 'gmail', 'a b', 'x.y', 'z"']})) === 'gmail,treg' && coupes(argsCodex({reglage: REGLAGE, mcp: TREG, aCouper: ['treg', 'gmail']})) === 'gmail');
 await essai('sans connecteur dans son Codex (ou sans fichier) : rien n’est ajouté', () => connecteursCodex(path.join(essais, 'absent.toml')).length === 0 && !argsCodex({reglage: REGLAGE, mcp: TREG, aCouper: []}).some((x) => /enabled/.test(x)));
 await essai('un connecteur dont Codex se sert est nommé dès le début de l’appel (pour pouvoir l’arrêter)', () => { const debut = lireEvenementCodex({type: 'item.started', item: {type: 'mcp_tool_call', server: 'gmail', tool: 'send'}}); const fin = lireEvenementCodex({type: 'item.completed', item: {type: 'mcp_tool_call', server: 'gmail', tool: 'send', arguments: {}}}); return (debut.connecteur === 'gmail' && !debut.geste && fin.connecteur === 'gmail' && fin.geste.outil === 'mcp__gmail__send' && !('connecteur' in lireEvenementCodex({type: 'item.started', item: {type: 'command_execution', command: 'ls'}}))) || [debut, fin]; });
+await essai('les outils de Codex lui-même (lister les ressources, sous le nom « codex ») ne sont pas un connecteur : GPT-6.3 Astra les appelle en commençant, et Dérush l’arrêtait', () => {
+  const ev = (tool, args) => lireEvenementCodex({type: 'item.started', item: {type: 'mcp_tool_call', server: 'codex', tool, ...(args ? {arguments: args} : {})}});
+  const fin = lireEvenementCodex({type: 'item.completed', item: {type: 'mcp_tool_call', server: 'codex', tool: 'list_mcp_resources', arguments: {}}});
+  return (ev('list_mcp_resources', {}).connecteur === '' && ev('list_mcp_resource_templates').connecteur === '' && fin.connecteur === '' && fin.geste.outil === 'mcp__codex__list_mcp_resources') || [ev('list_mcp_resources', {}), fin];
+});
+await essai('… mais lister ou lire chez un serveur nommé vaut pour ce serveur ; une lecture sans serveur, un autre outil de « codex » et « codex_apps » restent nommés', () => {
+  const ev = (server, tool, args) => lireEvenementCodex({type: 'item.started', item: {type: 'mcp_tool_call', server, tool, ...(args ? {arguments: args} : {})}}).connecteur;
+  const vus = [ev('codex', 'list_mcp_resources', {server: 'gmail'}), ev('codex', 'read_mcp_resource', {server: 'gmail', uri: 'x://y'}), ev('codex', 'read_mcp_resource', {uri: 'x://y'}), ev('codex', 'read_mcp_resource'),
+    ev('codex', 'autre_outil', {}), ev('codex_apps', 'list_mcp_resources', {}), ev('codex', 'read_mcp_resource', {server: 'derush', uri: 'x://y'}), ev('codex', 'list_mcp_resources', {server: 7})];
+  return vus.join() === 'gmail,gmail,codex,codex,codex,codex_apps,derush,' || vus;
+});
+
+// Les plugins de l'app Codex, les applications du compte ChatGPT et sa mémoire : coupés à chaque demande (11 déc. 2026).
+// Un faux Codex liste ses fonctions comme le vrai (« codex features list »), un autre ne connaît pas cette commande.
+const eteintes = (args) => args.filter((x) => /^features\.[a-z_.]+=false$/.test(x)).map((x) => x.slice(9, -6)).join();
+const fauxCodexQui = (nom, corps) => { const f = path.join(essais, 'fonctions', `${nom}.cjs`); fs.mkdirSync(path.dirname(f), {recursive: true}); fs.writeFileSync(f, corps); return f; };
+const codexRecent = fauxCodexQui('recent', `require('node:fs').appendFileSync(${JSON.stringify(path.join(essais, 'fonctions', 'appels.txt'))}, process.argv.slice(2).join(' ') + '\\n');
+if (process.argv[2] === 'features' && process.argv[3] === 'list') console.log(['apps                              stable             true', 'browser_use                       stable             true',
+  'computer_use                      stable             true', 'image_generation                  stable             true', 'memories                          stable             true',
+  'multi_agent_v2                    under development  false', 'plugins                           stable             true', 'shell_tool                        stable             true'].join('\\n'));
+else process.exit(2);`);
+const codexAncien = fauxCodexQui('ancien', `console.error("error: unrecognized subcommand 'features'"); process.exit(2);`);
+await essai('les fonctions de Codex qui donnent plus que Dérush n’a donné : plugins, applications du compte, mémoire, contrôle de l’ordinateur et navigateur', () => FONCTIONS_COUPEES.join() === 'plugins,apps,memories,computer_use,browser_use,browser_use_external' || FONCTIONS_COUPEES);
+await essai('ce que ce Codex connaît est lu dans « codex features list » (le nom en tête de ligne, quel que soit son état)', async () => { const n = await fonctionsCodex(codexRecent, '9.9.9'); return (n.has('plugins') && n.has('multi_agent_v2') && n.has('shell_tool') && !n.has('stable') && n.size === 8) || [...n]; });
+await essai('seules les fonctions qu’il connaît sont coupées (une clé inconnue l’empêcherait de démarrer), dans l’ordre de la liste', async () => { const f = await fonctionsACouper(codexRecent, '9.9.9'); return f.join() === 'plugins,apps,memories,computer_use,browser_use' || f; });
+await essai('la liste n’est lue qu’une fois par version de Codex, et relue après une mise à jour', async () => { const lus = () => fs.readFileSync(path.join(essais, 'fonctions', 'appels.txt'), 'utf8').trim().split('\n').length; await fonctionsACouper(codexRecent, '9.9.9'); const avant = lus(); await fonctionsACouper(codexRecent, '10.0.0'); return (avant === 1 && lus() === 2) || [avant, lus()]; });
+await essai('un Codex qui n’a pas cette commande : rien à couper, et il démarre comme avant', async () => { const f = await fonctionsACouper(codexAncien, '0.1.0'); return f.length === 0 || f; });
+await essai('elles sont éteintes pour la demande, montage neuf ou conversation reprise ; sans liste, rien n’est ajouté ; un nom douteux n’arrive jamais sur la ligne', () => {
+  const neuf = argsCodex({reglage: REGLAGE, eteindre: ['plugins', 'apps', 'memories']}); const repris = argsCodex({session: 'abc', reglage: REGLAGE, eteindre: ['plugins', 'apps', 'memories']});
+  return (eteintes(neuf) === 'plugins,apps,memories' && eteintes(repris) === 'plugins,apps,memories' && eteintes(argsCodex({reglage: REGLAGE})) === '' && eteintes(argsCodex({reglage: REGLAGE, eteindre: ['a b', 'x"y', 'Plugins', 'apps']})) === 'apps'
+    && neuf.indexOf('features.plugins=false') < neuf.indexOf('-s') && repris.indexOf('features.plugins=false') < repris.indexOf('abc')) || [eteintes(neuf), eteintes(repris)]; });
+await essai('avec le graphiste, l’outil d’images de Codex est coupé en plus, sans rien changer aux autres', () => eteintes(argsCodex({reglage: REGLAGE, sansImages: true, eteindre: ['plugins']})) === 'image_generation,plugins' || eteintes(argsCodex({reglage: REGLAGE, sansImages: true, eteindre: ['plugins']})));
+await essai('les serveurs que Dérush donne à Codex se lisent dans ses réglages (la porte, Treg) : tout autre appel est celui d’un intrus', () => { const s = serveursDonnes([...TREG, '-c', 'mcp_servers.derush.command="node"', '-c', 'mcp_servers.derush.args=["x"]', '-c', 'model_reasoning_effort="low"']); return ([...s].sort().join() === 'derush,treg' && !s.has('codex_apps') && serveursDonnes().size === 0) || [...s]; });
 
 // Les deux parties qui suivent tournent dans un Node à part, avec un faux dossier personnel et de fausses commandes
 // (claude, codex, agy) : rien de vrai n'est lancé, et rien n'est lu dans le dossier de la personne.

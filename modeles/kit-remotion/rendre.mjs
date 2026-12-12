@@ -105,7 +105,7 @@ const codeRelais = (await parBoite()) ?? (await parRelais());
 if (codeRelais !== null) process.exit(codeRelais);
 
 const {bundle} = await import('@remotion/bundler');
-const {renderMedia, selectComposition} = await import('@remotion/renderer');
+const {renderMedia, selectComposition, ensureBrowser} = await import('@remotion/renderer');
 
 // le dossier du kit : celui de ce script, ou celui que Dérush désigne quand il rend lui-même (relais)
 const ICI = process.env.DERUSH_PROJET_REMOTION ? path.resolve(process.env.DERUSH_PROJET_REMOTION) : path.dirname(fileURLToPath(import.meta.url));
@@ -131,6 +131,16 @@ fs.mkdirSync(path.dirname(sortie), {recursive: true});
 // depuis la racine du pack, qui n'en a pas, il en téléchargeait une copie de 570 Mo dans chaque projet. Depuis le
 // dossier du kit, il prend celui de Dérush (node_modules/.remotion). Tous les chemins sont déjà absolus.
 process.chdir(ICI);
+/**
+ * Le navigateur de rendu, par son vrai chemin. Laissé à lui-même, Remotion le lance par le lien node_modules du kit :
+ * sous Windows, ce chemin-là passe vite 260 caractères (le nom du projet y est deux fois), et le navigateur ne démarre
+ * plus (« Failed to launch the browser process… ENOENT »). Le vrai dossier du moteur de Dérush, lui, est court. Remotion
+ * dit lequel il prendrait (et le télécharge s'il manque) ; on le lui redonne par son vrai chemin. Sans réponse (une
+ * autre version de Remotion) : rien n'est imposé, il cherche comme avant.
+ */
+let cheminNavigateur = null;
+try { const n = await ensureBrowser(); if (n?.path) cheminNavigateur = fs.realpathSync(n.path); } catch { /* Remotion cherchera seul */ }
+const avecNavigateur = cheminNavigateur ? {browserExecutable: cheminNavigateur} : {};
 
 // le dossier que Dérush surveille
 const id = `${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}-${composition.replace(/[^\w-]/g, '').slice(0, 30)}`;
@@ -214,13 +224,13 @@ async function rendre(avecApercu) {
     onProgress: () => noter(),
     ...(garder ? {webpackOverride: garder} : {}),
   });
-  const comp = await selectComposition({serveUrl, id: composition, inputProps: props});
+  const comp = await selectComposition({serveUrl, id: composition, inputProps: props, ...avecNavigateur});
   Object.assign(etat, {total: comp.durationInFrames, fps: comp.fps, largeur: comp.width, hauteur: comp.height, etape: 'rendu'});
   noter(true);
   let derniere = -1;
   await renderMedia({
     composition: comp, serveUrl, codec: 'h264', outputLocation: sortie, inputProps: props, crf, colorSpace: 'bt709', scale: echelle,
-    imageFormat: 'jpeg', jpegQuality: qualiteJpeg, chromiumOptions: {gl: 'angle'}, overwrite: true, ffmpegOverride: ajouterApercu(avecApercu),
+    imageFormat: 'jpeg', jpegQuality: qualiteJpeg, chromiumOptions: {gl: 'angle'}, overwrite: true, ffmpegOverride: ajouterApercu(avecApercu), ...avecNavigateur,
     // les images passent par un tuyau ordinaire vers ffmpeg : on peut alors en tirer une deuxième sortie (l'aperçu)
     disableSharedMemoryCapture: avecApercu,
     onProgress: ({renderedFrames, encodedFrames, stitchStage}) => {

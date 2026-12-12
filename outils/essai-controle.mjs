@@ -83,6 +83,47 @@ essai('… mais un titre du montage coupé au bord le reste (« DEKO »)', avec.
 const ph = C.phrases(j);
 essai('les phrases disent quoi, où et quand', ph.some((x) => /^Mots collés : « cettecollection » à 0 s/.test(x)) && ph.some((x) => /« hideko » coupé au bord gauche/.test(x)), JSON.stringify(ph));
 
+// Les fausses alertes du 11 déc. 2026 : sur trois vidéos de voyage, une enseigne ou un maillot filmés et mal lus
+// (« UNDES », « MAVS », « aiai ») passaient pour deux mots du montage collés. Les lectures d'ici reprennent ce que
+// l'ordinateur avait lu, image par image.
+console.log('Un texte filmé mal lu n’est pas « deux mots collés »');
+const s1 = C.suitesDe(['J’ai reçu', 'cette', 'collection']);
+essai('les mots qui se suivent : dans un texte, d’un texte au suivant, autour d’une apostrophe', ['jai recu', 'ai recu', 'j ai', 'recu cette', 'cette collection'].every((x) => s1.has(x)) && !s1.has('recu collection'), JSON.stringify([...s1]));
+const vVoyage = C.vocabulaire(['on a un stade pour nous', 'des minutes de sport', 'ma soirée', 'France vs Japon', 'j’ai faim', 'ai-je dit', 'Osaka la nuit', 'un vieux Castle']);
+essai('le vocabulaire porte ses suites', vVoyage.suites?.has('un stade') && vVoyage.suites?.has('france vs') && !vVoyage.suites?.has('un des'));
+essai('deux petits mots du montage qui ne se suivent nulle part ne font pas des mots collés (« UNDES », « MAVS », « aiai »)',
+  C.decoupeCollee('UNDES', vVoyage) === null && C.decoupeCollee('MAVS', vVoyage) === null && C.decoupeCollee('aiai', vVoyage) === null, JSON.stringify(['UNDES', 'MAVS', 'aiai'].map((x) => C.decoupeCollee(x, vVoyage))));
+essai('… deux mots qui se suivent, si (« unstade »), et deux mots longs même sans se suivre (« OSAKACASTLE »)',
+  JSON.stringify(C.decoupeCollee('unstade', vVoyage)) === '["un","stade"]' && JSON.stringify(C.decoupeCollee('OSAKACASTLE', vVoyage)) === '["osaka","castle"]');
+essai('… la découpe choisie est celle des mots qui se suivent, pas la première trouvée (« mon » + « tre » ne se suivent pas, « mont » + « re » si)',
+  JSON.stringify(C.decoupeCollee('montre', C.vocabulaire(['mon ami', 'tre', 'du mont', 're']))) === '["mont","re"]', JSON.stringify(C.decoupeCollee('montre', C.vocabulaire(['mon ami', 'tre', 'du mont', 're']))));
+essai('un vocabulaire sans suites (un simple ensemble de mots) juge comme avant', JSON.stringify(C.decoupeCollee('UNDES', new Set(['un', 'des']))) === '["un","des"]');
+// une enseigne géante, coupée en haut de l'image, que la caméra longe : lue autrement à chaque image
+const vEnseigne = C.vocabulaire(['c’est un des stades du quartier', 'on y va', 'Spo-Cha · 90 minutes']);
+const enseigne = (lus) => ({images: lus.map((mots, k) => image(k / 3, [mots.map(([t, x, l, extra = {}]) => mot(t, x, 0, l, 0.35, extra)), [mot('SPO-CHA', 0.3, 0.6, 0.2, 0.05), mot('90', 0.52, 0.6, 0.05, 0.05), mot('MINUTES', 0.58, 0.6, 0.2, 0.05)]]))});
+const lEnseigne = enseigne([[['AVUNEETI', 0, 0.6, {connu: false}]], [['AVUNO', 0, 0.3, {connu: false}], ['OESTE', 0.32, 0.3, {connu: false}]], [['UNDES', 0, 0.63]], [['UNO', 0, 0.2], ['E', 0.22, 0.05], ['STCO', 0.3, 0.3, {connu: false}]], [['UNOEe', 0, 0.5, {connu: false}]]]);
+const jEnseigne = C.juger(lEnseigne, vEnseigne, {ips: 3});
+essai('« UNDES » lu une fois sur une enseigne (« AVUNO OESTE » avant, « UNO E STCO » après, au même endroit) : ni problème, ni « à regarder »', !types([...jEnseigne.problemes, ...jEnseigne.attention]).some((x) => /UNDES/.test(x)), JSON.stringify(types([...jEnseigne.problemes, ...jEnseigne.attention])));
+const lFixe = enseigne([[['AVUNO', 0, 0.3, {connu: false}], ['OESTE', 0.32, 0.3, {connu: false}]], [['UNDES', 0, 0.63]], [['UNDES', 0, 0.63]], [['STCO', 0.3, 0.3, {connu: false}]]]);
+const jFixe = C.juger(lFixe, vEnseigne, {ips: 3});
+essai('… lu deux fois de suite sans bouger, entre deux autres textes : « à regarder », avec la raison, pas un problème', !types(jFixe.problemes).some((x) => /UNDES/.test(x)) && jFixe.attention.some((x) => x.texte === 'UNDES' && /texte filmé/.test(x.detail)), JSON.stringify([types(jFixe.problemes), jFixe.attention.map((x) => x.detail)]));
+const lSeul = enseigne([[], [['UNDES', 0, 0.63]], [['UNDES', 0, 0.63]], []]);
+essai('… mais sans rien d’étranger autour, des mots qui se suivent et collés restent un problème', types(C.juger(lSeul, vEnseigne, {ips: 3}).problemes).includes('mots_colles:UNDES'), JSON.stringify(types(C.juger(lSeul, vEnseigne, {ips: 3}).problemes)));
+essai('… sauf si le rush porte cette ligne, même courte, lue pareil', !types(C.juger(lSeul, vEnseigne, {ips: 3, filme: ['undes']}).problemes).includes('mots_colles:UNDES') && types(C.juger(lSeul, vEnseigne, {ips: 3, filme: ['grandesundesrues']}).problemes).includes('mots_colles:UNDES'));
+// un sous-titre « DE LA PRIUS » : sur une image, la lecture rend « DELA » ; avant et après, « DE » et « LA » (deux lignes)
+const vPrius = C.vocabulaire(['il y a de la Prius partout', 'ici']);
+const sousTitre = (collee) => [...(collee ? [[mot('DELA', 0.2, 0.7, 0.2, 0.05)]] : [[mot('DE', 0.2, 0.7, 0.08, 0.05)], [mot('LA', 0.3, 0.7, 0.1, 0.05)]]), [mot('PRIUS', 0.42, 0.7, 0.25, 0.05)]];
+const lPrius = {images: [false, true, false].map((collee, k) => image(Math.round((k / 3) * 100) / 100, sousTitre(collee)))};
+essai('« DELA » lu une fois, « DE » et « LA » au même endroit sur les images d’à côté : une erreur de lecture, rien n’est signalé', C.juger(lPrius, vPrius, {ips: 3}).problemes.length === 0 && C.juger(lPrius, vPrius, {ips: 3}).attention.length === 0, JSON.stringify(types(C.juger(lPrius, vPrius, {ips: 3}).problemes)));
+const lColle = {images: [0, 1, 2].map((k) => image(Math.round((k / 3) * 100) / 100, sousTitre(true)))};
+essai('… vraiment collé sur toutes les images, il reste un problème', types(C.juger(lColle, vPrius, {ips: 3}).problemes).includes('mots_colles:DELA'));
+// un vrai sous-titre collé, montré un tiers de seconde entre deux autres sous-titres du montage : toujours un problème
+const lPasse = {images: [[mot('il', 0.2, 0.7, 0.05, 0.05), mot('y', 0.27, 0.7, 0.03, 0.05), mot('a', 0.32, 0.7, 0.03, 0.05)], [mot('DELA', 0.2, 0.7, 0.2, 0.05), mot('PRIUS', 0.42, 0.7, 0.25, 0.05)], [mot('partout', 0.2, 0.7, 0.3, 0.05, {connu: true})]].map((mots, k) => image(Math.round((k / 3) * 100) / 100, [mots]))};
+essai('un sous-titre collé vu sur une seule image, entre deux sous-titres du montage, reste un problème', types(C.juger(lPasse, vPrius, {ips: 3}).problemes).includes('mots_colles:DELA'), JSON.stringify(types(C.juger(lPasse, vPrius, {ips: 3}).problemes)));
+// les temps sont arrondis au centième : 0,33 puis 0,67 sont bien deux images qui se suivent
+const lArrondi = {images: [0.33, 0.67].map((t) => image(t, [[mot('DEKO', 0, 0.31, 0.17, 0.021), mot('MIZUNO', 0.18, 0.31, 0.29, 0.02)]]))};
+essai('deux images à 0,33 s et 0,67 s se suivent : un texte coupé qui n’y bouge pas est immobile (un problème)', types(C.juger(lArrondi, vocab, {ips: 3}).problemes).includes('texte_coupe:DEKO'), JSON.stringify(C.juger(lArrondi, vocab, {ips: 3})));
+
 console.log('Une vraie vidéo, lue par l’ordinateur (Apple Vision sur Mac, le moteur Vision PC ailleurs)');
 const possible = await C.controlePossible();
 if (!possible.ok) console.log(`  · (non essayé ici : ${possible.pourquoi})`);
@@ -161,6 +202,39 @@ const pc = await C.plancheEntiere(courte, path.join(tmp, 'p-courte'));
 essai('une vidéo de 5 s : une image par seconde, 5 cases', pc.pas_s === 1 && pc.cases === 5 && fs.statSync(pc.fichier).size > 1000, JSON.stringify(pc));
 const pl = await C.plancheEntiere(longue, path.join(tmp, 'p-longue'));
 essai('une vidéo de 100 s : une image toutes les 3 s, 48 cases au plus', pl.pas_s === 3 && pl.cases === 34 && fs.existsSync(pl.fichier), JSON.stringify(pl));
+console.log('Les couleurs du fichier');
+// une vidéo sans étiquette de couleur (ce qu'une IA obtient en encodant elle-même sans les options), la même étiquetée
+// BT.709 sans réencoder (la ligne que donne l'avis), et une vidéo dans un autre espace
+const nue = path.join(tmp, 'sans-etiquettes.mp4');
+const dite = path.join(tmp, 'etiquetee.mp4');
+const autre = path.join(tmp, 'autre-espace.mp4');
+execFileSync(FFMPEG, ['-v', 'error', '-y', '-i', courte, '-c', 'copy', '-bsf:v', 'h264_metadata=colour_primaries=2:transfer_characteristics=2:matrix_coefficients=2', nue]);
+const cn = await C.couleursVideo(nue);
+// un nom de fichier avec des espaces et un accent : entre guillemets dans la ligne à lancer
+fs.copyFileSync(nue, path.join(tmp, 'mon film à moi.mp4'));
+const avecEspace = await C.couleursVideo(path.join(tmp, 'mon film à moi.mp4'));
+essai('un fichier qui ne dit pas ses couleurs : à corriger, avec la ligne de FFmpeg qui les pose sans réencoder', cn.ok === false && cn.manque === true && cn.couleurs.join() === 'inconnu,inconnu,inconnu'
+  && /h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1/.test(cn.avis) && /-c copy/.test(cn.avis) && /rendre\.mjs/.test(cn.avis)
+  && /ffmpeg -i sans-etiquettes\.mp4 /.test(cn.avis) && avecEspace.avis.includes('ffmpeg -i "mon film à moi.mp4" '), JSON.stringify(cn));
+// la ligne de l'avis, jouée telle quelle (le nom du fichier et la sortie mis à part)
+const ligne = /ffmpeg -i \S+ (.+?) <sortie\.mp4>/.exec(cn.avis)?.[1]?.split(' ') ?? [];
+execFileSync(FFMPEG, ['-v', 'error', '-y', '-i', nue, ...ligne, dite]);
+const cd = await C.couleursVideo(dite);
+const md5 = (f) => execFileSync(FFMPEG, ['-v', 'error', '-i', f, '-map', '0:v', '-f', 'md5', '-']).toString().trim();
+essai('cette ligne étiquette le fichier en BT.709 sans changer une image', ligne.length > 4 && cd.ok === true && cd.avis === null && cd.couleurs.join() === 'bt709,bt709,bt709' && md5(nue) === md5(dite), `${JSON.stringify(cd)} ${ligne.join(' ')}`);
+execFileSync(FFMPEG, ['-v', 'error', '-y', '-i', courte, '-c', 'copy', '-bsf:v', 'h264_metadata=colour_primaries=9:transfer_characteristics=16:matrix_coefficients=9', autre]);
+const ca = await C.couleursVideo(autre);
+essai('un autre espace de couleurs (HDR) : à regarder, pas une étiquette à poser ; un fichier illisible : aucun avis',
+  ca.ok === false && ca.manque === false && /bt2020/.test(ca.avis) && !/h264_metadata/.test(ca.avis) && (await C.couleursVideo(path.join(tmp, 'nulle-part.mp4'))).avis === null, JSON.stringify(ca));
+const cc = spawnSync(process.execPath, [path.join(ICI, 'derush-controle.mjs'), nue, '--sans-rythme', '--sortie', path.join(tmp, 'c-couleurs')], {encoding: 'utf8', env: process.env});
+let jcc = null;
+try { jcc = JSON.parse(cc.stdout); } catch { /* jugé ci-dessous */ }
+const cq = spawnSync(process.execPath, [path.join(ICI, 'derush-controle.mjs'), dite, '--sans-rythme', '--sortie', path.join(tmp, 'c-couleurs-2')], {encoding: 'utf8', env: process.env});
+let jcq = null;
+try { jcq = JSON.parse(cq.stdout); } catch { /* jugé ci-dessous */ }
+essai('derush-controle le dit à l’IA avant la livraison : code 2 et la ligne à lancer ; étiqueté, plus rien',
+  cc.status === 2 && jcc?.couleurs?.ok === false && jcc.a_corriger.some((x) => /h264_metadata/.test(x)) && jcq?.couleurs?.ok === true && !jcq.a_corriger.some((x) => /Couleurs/.test(x)),
+  `${cc.status} ${cq.status} ${cc.stdout.slice(0, 300)} ${cc.stderr.slice(-200)}`);
 const c0 = spawnSync(process.execPath, [path.join(ICI, 'derush-controle.mjs')], {encoding: 'utf8'});
 essai('derush-controle sans rien : son mode d’emploi (accroche, voix, rythme compris), code 0', c0.status === 0 && /Usage/.test(c0.stdout) && /accroche/i.test(c0.stdout) && /rythme/i.test(c0.stdout));
 const c1 = spawnSync(process.execPath, [path.join(ICI, 'derush-controle.mjs'), path.join(tmp, 'nulle-part.mp4')], {encoding: 'utf8'});

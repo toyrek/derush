@@ -52,6 +52,8 @@ console.log('Son environnement');
 const env = H.envHyperframes(process.env);
 essai('aucune clé : ni Treg, ni ElevenLabs, ni Gemini, ni HeyGen', !['TREG_TOKEN', 'ELEVENLABS_API_KEY', 'DERUSH_GEMINI_CLE', 'HEYGEN_API_KEY'].some((k) => k in env));
 essai('télémétrie, mises à jour, compétences et modules à la volée coupés', ['HYPERFRAMES_NO_TELEMETRY', 'DO_NOT_TRACK', 'HYPERFRAMES_NO_UPDATE_CHECK', 'HYPERFRAMES_SKIP_SKILLS', 'HYPERFRAMES_NO_OPTIONAL_INSTALL', 'HYPERFRAMES_NO_AUTO_INSTALL'].every((k) => env[k] === '1'));
+// « check » lancerait sinon un navigateur détaché, gardé cinq minutes dans le dossier de travail (warmCheck.js)
+essai('le navigateur gardé au chaud de « check » est coupé (CI) : rien ne reste ouvert après la commande', env.CI === '1');
 essai('ses dossiers dans celui de Dérush, rien dans le dossier personnel', [env.HYPERFRAMES_CONFIG_DIR, env.HYPERFRAMES_CACHE_DIR].every((d) => d.startsWith(H.dossierHyperframes())));
 essai('le bac à sable de Chrome coupé seulement dans celui d’une IA', !('HYPERFRAMES_CHROME_SANDBOX' in env) && H.envHyperframes(process.env, {bacASable: true}).HYPERFRAMES_CHROME_SANDBOX === '0');
 essai('Node 22 ou plus', H.nodeAssezRecent('22.0.0') && !H.nodeAssezRecent('20.12.0'));
@@ -96,6 +98,11 @@ else {
   let jc = null;
   try { jc = JSON.parse(c.stdout); } catch { /* pas du JSON */ }
   essai('check : le projet est lu par le vrai navigateur, sans erreur', jc?.lint?.errorCount === 0 && jc?.browserSkipped === false, c.stdout.slice(0, 300) || c.stderr.slice(-300));
+  // rien ne reste ouvert dans le dossier du projet après « check » : sous Windows, un programme resté dedans (le
+  // navigateur gardé au chaud d'HyperFrames, cinq minutes) empêcherait de le renommer ou de l'effacer
+  let libre = true;
+  try { fs.renameSync(HF, `${HF}-libre`); fs.renameSync(`${HF}-libre`, HF); } catch { libre = false; }
+  essai('… et rien ne reste ouvert dans le dossier du projet après « check » : il se renomme tout de suite', libre);
   const r = lancer(['render', '-o', '../rendu/final.mp4', '--quality', 'draft'], HF);
   const mp4 = path.join(W, 'rendu', 'final.mp4');
   const sonde = fs.existsSync(mp4) ? spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', mp4], {encoding: 'utf8'}) : null;
@@ -127,6 +134,41 @@ console.log(JSON.stringify({rendu: {code: rendu.code, e: rendu.e.slice(0, 300)},
   essai('par l’adresse locale du relais (Codex) : le même rendu, hors du bac à sable', jb?.adresse?.code === 0 && fs.existsSync(path.join(W, 'rendu', 'adresse.mp4')) && /hors du bac à sable/.test(jb.adresse.e), JSON.stringify(jb?.adresse));
 }
 
+// ce que le relais refuse avant de rien lancer (le moteur n'a pas besoin d'être installé) : HyperFrames est le
+// programme d'un autre, tout ce qui peut être un chemin reste dans le dossier de travail (11 déc. 2026)
+console.log('Le relais d’une IA en bac à sable : rien hors du dossier de travail');
+{
+  const {ouvrirRelais} = await import(pathToFileURL(path.join(D, 'lib', 'relais.mjs')).href);
+  const A = path.join(tmp, 'atelier-relais');
+  const dehors = path.join(tmp, 'dehors-relais');
+  fs.mkdirSync(path.join(A, 'hf'), {recursive: true});
+  fs.mkdirSync(path.join(A, 'rendu'), {recursive: true});
+  fs.mkdirSync(dehors, {recursive: true});
+  const relais = await ouvrirRelais(A, {});
+  const demande = async (args, cwd = path.join(A, 'hf')) => {
+    const r = await fetch(`${relais.url}/hyperframes`, {method: 'POST', headers: {'x-derush-relais': relais.jeton, 'content-type': 'application/json'}, body: JSON.stringify({args, cwd})});
+    const l = /##DERUSH-HYPERFRAMES (.*)##/.exec(await r.text())?.[1];
+    return l ? JSON.parse(l) : null;
+  };
+  const horsTravail = (r) => r?.ok === false && /dossier de travail/.test(r.message);
+  const f = path.join(dehors, 'film.mp4');
+  essai('une sortie hors du dossier de travail : refusée, même donnée en second (« -o dedans -o dehors »), collée (« --output=… », « -o… ») ou sous un autre nom d’option',
+    horsTravail(await demande(['render', '-o', f])) && horsTravail(await demande(['render', '-o', '../rendu/a.mp4', '-o', f])) && horsTravail(await demande(['render', `--output=${f}`])) && horsTravail(await demande(['render', `-o${f}`])) && horsTravail(await demande(['render', '--frames-dir', dehors])));
+  essai('un projet créé hors du dossier de travail (« init <dehors> », « init ../../ailleurs ») : refusé, rien n’y est écrit',
+    horsTravail(await demande(['init', path.join(dehors, 'projet')], A)) && horsTravail(await demande(['init', '../../ailleurs-relais'], A)) && !fs.existsSync(path.join(dehors, 'projet')) && !fs.existsSync(path.join(tmp, '..', 'ailleurs-relais')));
+  let lie = true;
+  try { fs.symlinkSync(dehors, path.join(A, 'lien'), 'junction'); } catch { lie = false; }
+  if (lie) {
+    essai('une sortie à travers un dossier lié vers l’extérieur, dans un sous-dossier pas encore créé : refusée', horsTravail(await demande(['render', '-o', '../lien/nouveau/film.mp4'])) && !fs.existsSync(path.join(dehors, 'nouveau')));
+    fs.rmSync(path.join(A, 'lien'), {recursive: true, force: true});
+  }
+  const permis = await demande(['render', '-o', '../rendu/final.mp4', '--quality', 'draft', '--at', '0.5,1.5,3']);
+  essai('une demande ordinaire (« render -o ../rendu/final.mp4 --quality draft ») passe ces vérifications', !!permis && !horsTravail(permis), JSON.stringify(permis)?.slice(0, 300));
+  relais.fermer();
+}
+
 console.log(`\n${ok} essais réussis sur ${ok + ko}`);
-if (!ko) fs.rmSync(tmp, {recursive: true, force: true}); else console.log(`Dossier d’essai gardé : ${tmp}`);
+// (sous Windows, le navigateur d'un vrai rendu garde son dossier un instant après la fin : on réessaie, et un dossier
+// pas tout à fait effacé ne fait pas échouer des essais réussis)
+if (!ko) { try { fs.rmSync(tmp, {recursive: true, force: true, maxRetries: 10, retryDelay: 300}); } catch { console.log(`Dossier d’essai pas tout à fait effacé : ${tmp}`); } } else console.log(`Dossier d’essai gardé : ${tmp}`);
 process.exit(ko ? 1 : 0);

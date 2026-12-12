@@ -65,7 +65,42 @@ const auto2 = await S.voixClaire(sale, path.join(tmp, 'auto-sale.wav'), {force: 
 essai('voix claire « auto » sur une voix avec souffle : « normal », souffle retiré', auto2.force === 'normal' && auto2.fait.some((x) => /souffle retiré/.test(x)), `${auto2.force}`);
 essai('la voix claire donne la brillance avant et après', Number.isFinite(auto2.avant.brillance_db) && Number.isFinite(auto2.apres.brillance_db));
 essai('une voix sans aigus (sous −16 dB) : « sourde », avec le conseil', /sourde/.test(S.avisBrillance(-18.3) ?? '') && /derush-son clair/.test(S.avisBrillance(-16.8) ?? ''));
-essai('une voix nette (−15 à −11) : rien à dire ; au-dessus de −8 : elle siffle', S.avisBrillance(-13.6) === null && S.avisBrillance(-11) === null && /siffler/.test(S.avisBrillance(-6) ?? ''));
+essai('une voix nette (−15 à −11) : rien à dire ; au-dessus de −8, sans voix d’origine : dite brillante, à écouter, sans ordre de la retoucher',
+  S.avisBrillance(-13.6) === null && S.avisBrillance(-11) === null && /^Voix brillante/.test(S.avisBrillance(-6) ?? '') && /ne la retouche que s’ils sifflent/.test(S.avisBrillance(-6) ?? '') && !/très brillante/.test(S.avisBrillance(-6) ?? ''));
+// une voix brillante de nature (aiguë, jeune, de synthèse) : comparée aux rushes, elle n'est un défaut que si le montage l'a rendue plus brillante
+essai('la voix d’origine : la moyenne des rushes qui parlent, pondérée par les mots dits ; ni une musique à trois mots, ni un bruitage (+8 dB) ne comptent',
+  S.brillanceSource([{brillance_db: -9.6, mots: 257}, {brillance_db: -9.7, mots: 212}, {brillance_db: -15.8, mots: 2}, {brillance_db: 7.9, mots: 4}, {brillance_db: -30, mots: 12}, {brillance_db: null, mots: 40}]) === -9.6
+  && S.brillanceSource([]) === null && S.brillanceSource([{brillance_db: -12, mots: 1}]) === null, String(S.brillanceSource([{brillance_db: -9.6, mots: 257}, {brillance_db: -9.7, mots: 212}, {brillance_db: -15.8, mots: 2}, {brillance_db: 7.9, mots: 4}, {brillance_db: -30, mots: 12}, {brillance_db: null, mots: 40}])));
+essai('une voix à −7 dB déjà à −9 dans les rushes : rien à dire ; rendue plus brillante de 4 dB ou plus par le montage : signalée, avec les deux mesures',
+  S.avisBrillance(-7, {source: -9}) === null && S.avisBrillance(-6.4, {source: -9.7}) === null && /plus brillante que dans les rushes/.test(S.avisBrillance(-6, {source: -12}) ?? '') && /-12 dB à l’origine|−12 dB à l’origine|-12 dB/.test(S.avisBrillance(-6, {source: -12}) ?? ''), String(S.avisBrillance(-6, {source: -12})));
+essai('une voix sourde reste sourde, même si elle l’était déjà dans les rushes', /sourde/.test(S.avisBrillance(-17, {source: -19}) ?? ''));
+// ——— les voix qu'on entend vraiment : un film de voix off sur des plans de rue (le cas du 12 déc. 2026, avec des phrases
+// inventées). Deux voix enregistrées, brillantes de nature, et deux rushes où l'on parle d'autre chose, plus sourds.
+{
+  const mots = (t) => t.split(' ');
+  const voix1 = {brillance_db: -3, mots: 9, texte: mots('Les lanternes ou le ciel, lequel tu préfères ici ?')};
+  const voix2 = {brillance_db: -9, mots: 12, texte: mots("Pour la première photo, place-toi au milieu de la rue, face à l'horloge.")};
+  const rue = {brillance_db: -14.5, mots: 40, texte: mots('On a trouvé un magasin de peluches, regarde celle-là, elle est trop bien, je la prends pour ma sœur, non mais attends, combien elle coûte, mille yens, ah oui quand même, bon allez on y va, on verra au retour')};
+  const musique = {brillance_db: -15.8, mots: 8, texte: mots('C est la la la oh oh oui')};
+  const sources = [voix1, voix2, rue, musique];
+  // ce que Whisper entend du film fini : les deux voix off, avec ses petites différences (casse, ponctuation, apostrophe)
+  const film = mots("les lanternes ou le ciel lequel tu préfères ici Pour la première photo place-toi au milieu de la rue, face à l’horloge.");
+  const e = S.voixEntendues(film, sources);
+  const moyenne = Math.round(((-3 * e[0].mots - 9 * e[1].mots) / (e[0].mots + e[1].mots)) * 10) / 10;
+  essai('les voix qu’on entend dans le film : les deux voix off pèsent tout, le rush où l’on parle d’autre chose et la musique rien',
+    e.length === 4 && e[0].mots >= 5 && e[1].mots >= 8 && e[2].mots === 0 && e[3].mots === 0 && S.brillanceSource(e) === moyenne && moyenne > -8, JSON.stringify(e));
+  essai('… la voix du film (−7,5 dB) n’est plus dite « plus brillante que dans les rushes » (tous les rushes : −11,7 dB, l’ancienne comparaison)',
+    S.brillanceSource(sources) < -11.4 && /plus brillante que dans les rushes/.test(S.avisBrillance(-7.5, {source: S.brillanceSource(sources)}) ?? '') && S.avisBrillance(-7.5, {source: S.brillanceSource(e)}) === null,
+    `${S.brillanceSource(sources)} ${S.brillanceSource(e)}`);
+  essai('… une voix de rush vraiment éclaircie par le montage reste signalée (on entend le rush, pas les voix off)',
+    /plus brillante que dans les rushes/.test(S.avisBrillance(-7.5, {source: S.brillanceSource(S.voixEntendues(mots('On a trouvé un magasin de peluches, regarde celle-là, elle est trop bien'), sources))}) ?? ''));
+  essai('… on ne peut pas le dire (pas de paroles, aucun texte, rien de retrouvé) : null, l’appelant garde toutes ses sources',
+    S.voixEntendues([], sources) === null && S.voixEntendues(undefined, sources) === null && S.voixEntendues(film, []) === null && S.voixEntendues(film, [{brillance_db: -9, mots: 4}]) === null
+    && S.voixEntendues(mots('rien de tout cela ne se dit dans ces rushes'), sources) === null && S.voixEntendues(mots('deux mots'), sources) === null);
+}
+essai('la note du banc ne retire rien pour une voix brillante comme dans ses rushes, et retire 10 quand le montage l’a rendue plus brillante',
+  B.noter({video: 'v.mp4', textes_a_corriger: 0, accroche_pct: 15, brillance_db: -7, brillance_source_db: -9, lufs: -14}).note === 100 && B.noter({video: 'v.mp4', textes_a_corriger: 0, accroche_pct: 15, brillance_db: -6, brillance_source_db: -12, lufs: -14}).note === 90
+  && B.noter({video: 'v.mp4', textes_a_corriger: 0, accroche_pct: 15, brillance_db: -6, lufs: -14}).note === 90);
 const bil = await S.bilanSon(propre);
 essai('derush-son mesurer donne la brillance et le conseil qui va avec', Number.isFinite(bil.brillance_db) && bil.conseils.some((x) => /sourde/.test(x)), JSON.stringify(bil));
 const mauvaise = lancer(path.join(ICI, 'derush-son.mjs'), ['clair', propre, path.join(tmp, 'x.wav'), '--force', 'tres-fort']);
@@ -83,6 +118,11 @@ const tard = R.jugerRythme(ph('bonjour à tous et bienvenue', 1.4));
 essai('une parole qui commence tard (1,4 s) : signalée', tard.debut_parole_s === 1.4 && tard.attention.some((x) => /ne commence qu/.test(x)));
 const net = R.jugerRythme(ph('une phrase nette sans rien à redire du tout', 0.1));
 essai('une parole nette : rien à regarder, et le débit en mots par minute', net.attention.length === 0 && net.debit_mots_min > 150, `${JSON.stringify(net.attention)} ${net.debit_mots_min}`);
+// Whisper rend « l'horloge » en deux morceaux (« l », « 'horloge ») : pour le rythme, c'est un seul mot
+const morceaux = (liste, t0) => liste.map((t, k) => ({t, d: t0 + k * 0.3, f: t0 + k * 0.3 + 0.25}));
+const elisions = R.jugerRythme([...morceaux(['on', 'marche', 'jusqu', "'à", 'l', "'horloge."], 0), ...morceaux(['Puis', 'on', 'revient', 'jusqu', "'à", 'l', "'horloge"], 3)]);
+essai('« l » + « \'horloge » : un seul mot (compté une fois, dit en entier après une pause), et « jusqu\'à l\'horloge » deux fois n’est pas une redite de quatre mots',
+  elisions.mots === 9 && elisions.pauses.length === 1 && elisions.pauses[0].avant === "l'horloge." && elisions.redites.length === 0, JSON.stringify({mots: elisions.mots, pauses: elisions.pauses, redites: elisions.redites}));
 
 console.log('L’accroche écrite (les 2 premières secondes)');
 const vocab = C.vocabulaire(['Réception presse de chez Akata', 'service presse', 'la collection Héritages']);
@@ -94,6 +134,15 @@ const a2 = C.accrocheEcrite(lecture([ligne('SERVICE PRESSE', 0.015, 0.1), ligne(
 essai('une étiquette et des sous-titres seulement (4,7 %) : accroche discrète, avec le conseil', !a2.ok && a2.hauteur_pct === 4.7 && /derrière la personne/.test(a2.detail), JSON.stringify(a2));
 const a3 = C.accrocheEcrite(lecture([ligne('PLANETES', 0.12)]), vocab, {filme: ['planetes']});
 essai('un grand texte filmé (un livre) ne compte pas comme accroche', !a3.ok, JSON.stringify(a3));
+// un bout d'enseigne mal lu sur une seule image (« VIO », au bord), plus grand que le vrai titre qui arrive ensuite
+const vocabVille = C.vocabulaire(['Marche dans Shinsekai', 'La tour entre les enseignes']);
+const titre = ligne('SHINSEKAI', 0.063, 0.11);
+const imagesVille = [[ligne('VIO', 0.097, 0.28)], [], [], [titre], [titre], [titre], [titre]].map((lignes, k) => ({t: k / 3, lignes}));
+const a5 = C.accrocheEcrite({images: imagesVille}, vocabVille, {filme: ['hitachi']});
+essai('un bout d’enseigne lu sur une seule image ne passe pas pour l’accroche : le vrai titre est jugé (6,3 % : discrète)', !a5.ok && a5.texte === 'SHINSEKAI' && a5.hauteur_pct === 6.3, JSON.stringify(a5));
+const pose = ligne('WAOUH', 0.11);
+const a6 = C.accrocheEcrite({images: [[pose], [pose], []].map((lignes, k) => ({t: k / 3, lignes}))}, vocabVille, {filme: ['hitachi']});
+essai('un grand texte hors du vocabulaire mais tenu à l’écran (deux images de suite) compte toujours : il a été ajouté au montage', a6.ok && a6.texte === 'WAOUH', JSON.stringify(a6));
 const a4 = C.accrocheEcrite({images: [{t: 0, lignes: []}]}, vocab);
 essai('aucun texte : accroche discrète, et on le dit', !a4.ok && /aucun texte/.test(a4.detail));
 essai('la phrase de l’accroche discrète est à part (« Accroche discrète : … »)', C.phrases({problemes: [], attention: [{type: 'accroche', texte: '', a: '0 s', detail: 'aucun texte'}]})[0] === 'Accroche discrète : aucun texte');
@@ -149,6 +198,10 @@ essai('un montage sans défaut mesuré : 100', parfait.note === 100 && !parfait.
 const moyen = B.noter({video: 'v.mp4', textes_a_corriger: 32, accroche_pct: 4.7, brillance_db: -16.8, pauses: 1, hesitations: 0, redites: 1, reprises: 0, lufs: -14.1, crete_dbtp: -1.7});
 essai('32 mots collés, une accroche discrète, une voix sourde, deux accrocs : 34, avec les raisons', moyen.note === 34 && moyen.pourquoi.length === 4, JSON.stringify(moyen));
 essai('aucune vidéo livrée : 0', B.noter({video: null}).note === 0);
+essai('un fichier qui ne dit pas BT.709 (encodé à la main, sans étiquettes) : 5 points de moins, la raison dite ; étiqueté : rien',
+  B.noter({video: 'v.mp4', textes_a_corriger: 0, accroche_pct: 15, lufs: -14, couleurs: {ok: false, fichier: 'inconnu / inconnu / bt709'}}).note === 95
+  && /inconnu \/ inconnu \/ bt709/.test(B.noter({video: 'v.mp4', couleurs: {ok: false, fichier: 'inconnu / inconnu / bt709'}}).pourquoi.join(' '))
+  && B.noter({video: 'v.mp4', textes_a_corriger: 0, accroche_pct: 15, lufs: -14, couleurs: {ok: true, fichier: 'bt709 / bt709 / bt709'}}).note === 100);
 
 // Le banc lance une vraie IA : il ne doit jamais travailler dans la vraie installation, ni piloter un autre Dérush que
 // le sien (l'app ouverte de la personne : il y créerait ses projets et l'éteindrait à la fin).

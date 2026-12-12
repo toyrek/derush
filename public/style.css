@@ -1479,6 +1479,23 @@ body.tire-col iframe, body.tire-lig iframe, body.tire-col video, body.tire-lig v
 .fiche-moments { display: flex; flex-direction: column; gap: 5px; margin-bottom: 8px; }
 .fiche-moments .moment { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; font-size: 12px; }
 .fiche-moments .moment b { color: #ffd60a; font-size: 10px; letter-spacing: 1px; }
+.fiche-derushage { margin: 10px 0 0; border-top: 1px solid var(--ligne); padding-top: 8px; }
+.fiche-derushage summary { display: flex; align-items: center; gap: 7px; list-style: none; font-size: 12px; }
+.fiche-derushage summary::-webkit-details-marker { display: none; }
+.fiche-derushage summary .ic { width: 14px; height: 14px; color: var(--braise-1); }
+.fiche-derushage summary small { color: var(--dim); font-size: 11px; }
+.fiche-derushage summary::after { content: '›'; margin-left: auto; color: var(--dim); transition: transform .15s; }
+.fiche-derushage[open] summary::after { transform: rotate(90deg); }
+.fiche-derushage[open] summary { margin-bottom: 8px; }
+.fiche-derushage h5 { margin: 10px 0 5px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .5px; }
+.fiche-derushage .fiche-moments { max-height: 260px; overflow-y: auto; padding-right: 4px; }
+.fiche-derushage .moment { align-items: start; }
+.fiche-derushage .moment span { line-height: 1.45; }
+.fiche-derushage .moment em { font-style: normal; color: var(--dim); }
+.fiche-derushage .moment.faible span { opacity: .6; }
+.fiche-derushage .moment i { width: 0; }
+.fiche-conseil { display: flex; gap: 7px; align-items: flex-start; }
+.fiche-conseil .ic { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--braise-1); }
 .lien-temps { border: 0; background: rgba(255, 179, 64, .14); color: #ffd9a0; font: 11px var(--tc); padding: 2px 7px; border-radius: 6px; }
 .fiche-defauts { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 5px; }
 .fiche-defauts li { display: grid; grid-template-columns: 16px 1fr; gap: 7px; font-size: 12px; line-height: 1.45; }
@@ -2068,6 +2085,28 @@ body.tire-col iframe, body.tire-lig iframe, body.tire-col video, body.tire-lig v
 .trouver-t:hover { background: rgba(255, 179, 64, .28); }
 .trouver-dit { display: flex; gap: 6px; align-items: baseline; margin: 3px 0; font-size: 11.5px; color: var(--texte); line-height: 1.35; }
 .trouver-dit span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* l'étoile des meilleurs moments, à droite du champ ; la vue qu'elle ouvre */
+.trouver { display: flex; align-items: center; gap: 4px; }
+.trouver input { flex: 1; min-width: 0; width: auto; }
+.trouver .icone-btn { flex: none; }
+.trouver .icone-btn .ic { position: static; transform: none; width: 16px; height: 16px; color: inherit; }
+.trouver .icone-btn.actif { color: #ffd28a; background: rgba(255, 179, 64, .16); }
+.trouver-tete { display: flex; align-items: center; gap: 6px; padding: 2px 0 2px 2px; }
+.trouver-tete > div { flex: 1; min-width: 0; }
+.trouver-tete b { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.trouver-tete b .ic { width: 14px; height: 14px; color: #ffd28a; }
+.trouver-tete small { display: block; color: var(--dim); font-size: 11px; margin-top: 1px; }
+.trouver-tete b, .trouver-tete small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trouver-ligne small .vides { opacity: .25; }
+.trouver-ligne.meilleurs { align-items: center; }
+.trouver-ligne.meilleurs small { margin-bottom: 0; }
+.trouver-passages { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 7px; }
+.trouver-moment { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 7px; align-items: center; }
+.trouver-moment i { font-style: normal; color: #ffd28a; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trouver-moment p { grid-column: 1 / -1; margin: 3px 0 0; font-size: 11.5px; line-height: 1.35; color: var(--texte); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.trouver-plus { flex: none; align-self: center; width: 22px; height: 22px; display: inline-grid; place-items: center; border-radius: 6px; border: 1px solid var(--ligne-forte); background: rgba(255, 255, 255, .05); color: var(--texte); }
+.trouver-plus:hover { background: rgba(255, 255, 255, .14); }
+.trouver-plus .ic { width: 12px; height: 12px; }
 .trouver-rien, .trouver-attente { font-size: 12px; margin: 4px 2px; display: flex; gap: 6px; align-items: center; }
 /* 12.0 — les ambiances de couleur */
 .ambiances { display: flex; flex-wrap: wrap; gap: 5px; margin: 2px 0 10px; }

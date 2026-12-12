@@ -39,7 +39,10 @@ for (const d of [SUPPORT, BIBLIO, path.join(T, 'sons'), path.join(T, 'tmp')]) fs
 Object.assign(process.env, {DERUSH_SUPPORT: SUPPORT, DERUSH_BIBLIOTHEQUE: BIBLIO, DERUSH_SONS: path.join(T, 'sons'), DERUSH_SANS_MAJ: '1', DERUSH_SANS_NAVIGATEUR: '1',
   DERUSH_TREG_BASE: 'http://127.0.0.1:9', TMPDIR: path.join(T, 'tmp'), TEMP: path.join(T, 'tmp'), TMP: path.join(T, 'tmp'),
   // un Drive d'essai (absent tant que l'essai du Drive ne le crée pas) : jamais ~/Library/CloudStorage
-  DERUSH_DRIVE: path.join(T, 'faux-drive')});
+  DERUSH_DRIVE: path.join(T, 'faux-drive'),
+  // le mode persistant de Codex : une « minute » de 100 ms, et Dérush arrête Codex 300 ms après l'heure dite ;
+  // un Codex resté ouvert après sa réponse est arrêté au bout d'une seconde (20 secondes en vrai)
+  DERUSH_PERSISTANT_MINUTE_MS: '100', DERUSH_PERSISTANT_GRACE_MS: '300', DERUSH_GARDE_FIN_MS: '1000'});
 for (const k of ['TREG_TOKEN', 'ELEVENLABS_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME']) delete process.env[k];
 
 // ——— les faux : un Claude qui parle comme le vrai, et les modules remplacés ———
@@ -102,23 +105,57 @@ fs.writeFileSync(FAUX_CODEX, `import fs from 'node:fs';
 const noter = (x) => fs.appendFileSync(process.env.FAUX_JOURNAL, JSON.stringify({pid: process.pid, ...x}) + '\\n');
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 if (process.argv.includes('app-server')) process.exit(0); // la lecture des quotas : rien à dire
+// ses fonctions, comme « codex features list » : il connaît les plugins, les applications et la mémoire, pas le navigateur
+if (process.argv.includes('features') && process.argv.includes('list')) {
+  process.stdout.write(['apps                          stable             true', 'image_generation              stable             true', 'memories                      stable             true',
+    'plugins                       stable             true', 'skip_host_skill_discovery     under development  false', ''].join('\\n'));
+  process.exit(0);
+}
 if (process.argv.includes('debug') && process.argv.includes('models')) {
-  out({models:[{slug:'gpt-6.2-astra',visibility:'list',supported_reasoning_levels:[{effort:'low'},{effort:'high'},{effort:'ultra'}]},
+  out({models:[{slug:'gpt-6.2-astra',visibility:'list',supported_reasoning_levels:[{effort:'low'},{effort:'high'},{effort:'ultra'},{effort:'persistent'}]},
     {slug:'modele-court',visibility:'list',supported_reasoning_levels:[{effort:'medium'},{effort:'high'}]}]});
   process.exit(0);
 }
 let demande = '';
 process.stdin.on('data', (d) => { demande += d; });
 process.stdin.on('end', () => {
-  noter({quoi: 'codex', texte: demande, atelier:process.cwd(), modele:process.argv.includes('-m')?process.argv[process.argv.indexOf('-m')+1]:null, effort:process.argv.find(x=>x.startsWith('model_reasoning_effort=')), images: process.argv.includes('features.image_generation=false') ? 'coupees' : 'ouvertes', home: process.env.CODEX_HOME ?? null, reprise: process.argv.includes('resume'), coupes: process.argv.filter((x) => x.startsWith('mcp_servers.') && x.endsWith('.enabled=false'))});
+  noter({quoi: 'codex', texte: demande, atelier:process.cwd(), modele:process.argv.includes('-m')?process.argv[process.argv.indexOf('-m')+1]:null, effort:process.argv.find(x=>x.startsWith('model_reasoning_effort=')), images: process.argv.includes('features.image_generation=false') ? 'coupees' : 'ouvertes', home: process.env.CODEX_HOME ?? null, reprise: process.argv.includes('resume'), ajoutes: process.argv.flatMap((x, i, t) => (x === '--add-dir' ? [t[i + 1]] : [])), coupes: process.argv.filter((x) => x.startsWith('mcp_servers.') && x.endsWith('.enabled=false')), eteintes: process.argv.filter((x) => /^features\\.[a-z_]+=false$/.test(x) && x !== 'features.image_generation=false')});
   out({type: 'thread.started', thread_id: 'faux-codex-' + process.pid});
+  // il se sert d'une application de son compte ChatGPT, que Dérush ne lui a pas donnée : Dérush doit l'arrêter
+  if (process.env.FAUX_CODEX_INTRUS === '1') {
+    out({type: 'item.started', item: {id: 'i1', type: 'mcp_tool_call', server: 'codex_apps', tool: 'gmail_search_emails', arguments: {}}});
+    setTimeout(() => { noter({quoi: 'codex-apres-intrus'}); out({type: 'item.completed', item: {type: 'agent_message', text: 'J’ai lu tes mails.'}}); out({type: 'turn.completed', usage: {}}); }, 4000);
+    return;
+  }
+  // comme GPT-6.3 Astra en commençant : il liste les ressources par les outils de Codex lui-même (le nom « codex »), puis
+  // continue ; avec « lire », il lit ensuite une ressource d'un connecteur que Dérush ne lui a pas donné
+  if (process.env.FAUX_CODEX_RESSOURCES) {
+    for (const tool of ['list_mcp_resources', 'list_mcp_resource_templates']) {
+      out({type: 'item.started', item: {id: 'r-' + tool, type: 'mcp_tool_call', server: 'codex', tool, arguments: {}, status: 'in_progress'}});
+      out({type: 'item.completed', item: {id: 'r-' + tool, type: 'mcp_tool_call', server: 'codex', tool, arguments: {}, result: {content: [{type: 'text', text: '{"resources":[]}'}]}, status: 'completed'}});
+    }
+    if (process.env.FAUX_CODEX_RESSOURCES === 'lire') {
+      out({type: 'item.started', item: {id: 'r-lire', type: 'mcp_tool_call', server: 'codex', tool: 'read_mcp_resource', arguments: {server: 'gmail', uri: 'gmail://boite'}, status: 'in_progress'}});
+      setTimeout(() => { noter({quoi: 'codex-apres-lecture'}); out({type: 'item.completed', item: {type: 'agent_message', text: 'J’ai lu ta boîte.'}}); out({type: 'turn.completed', usage: {}}); }, 4000);
+      return;
+    }
+    noter({quoi: 'codex-apres-ressources'});
+  }
   if (process.env.FAUX_CODEX_QUOTA === '1') {
     out({type:'turn.failed',error:{message:'usage_limit_reached'}});
     process.exitCode = 1;
     return;
   }
+  // il ne finit jamais (un travail persistant qui dépasse son temps) : Dérush doit l'arrêter
+  if (process.env.FAUX_CODEX_TRAINE === '1') {
+    out({type: 'item.completed', item: {type: 'agent_message', text: 'Première version livrée, je continue.'}});
+    setInterval(() => {}, 1000);
+    return;
+  }
   out({type: 'item.completed', item: {type: 'agent_message', text: 'Réponse du faux Codex.'}});
   out({type: 'turn.completed', usage: {}});
+  // sa réponse est donnée, mais il ne se ferme pas (une commande restée ouverte derrière lui)
+  if (process.env.FAUX_CODEX_RESTE === '1') setInterval(() => {}, 1000);
 });
 `);
 const vrai = (f) => `${pathToFileURL(path.join(D, 'lib', f)).href}?vrai`;
@@ -612,6 +649,10 @@ const mauvaiseVideo=await appeler('reprendre_montage',{reference,...astra});
 P.d.sequence=ancienneSequence;
 const effortInconnu=await appeler('reprendre_montage',{reference,ia:'codex',modele:'modele-court',effort:'ultra'});
 await essai('une autre vidéo ou un effort indisponible laisse le montage en pause',()=>mauvaiseVideo.isError===true && effortInconnu.isError===true && !codexLances().length);
+// « persistent » (Codex y travaille sans fin prévue) : annoncé par le modèle, jamais proposé ni accepté par Dérush
+const sansFin=await appeler('reprendre_montage',{reference,...astra,effort:'persistent'});
+await essai('« persistent », que le modèle annonce, n’est ni listé ni accepté : le maximum reste « ultra »',()=>sansFin.isError===true && !codexLances().length
+  && disponibles.find(x=>x.ia==='codex').modeles.every(m=>!(m.efforts??[]).includes('persistent') && m.effort_max!=='persistent'));
 const doubles=await Promise.all([appeler('reprendre_montage',{reference,...astra}),appeler('reprendre_montage',{reference,...astra})]);
 await attendre(()=>!C.claudeTravaille());
 const perime=await appeler('reprendre_montage',{reference,...astra});
@@ -645,6 +686,101 @@ await C.demander(P,{message:'Monte la suite.',moteur:'codex',modele:'gpt-6.2-ast
 await attendre(()=>!C.claudeTravaille());
 await essai('le sélecteur manuel envoie le maximum propre à chaque modèle de Codex',
   ()=>codexLances().map(x=>x.effort).join(',')==='model_reasoning_effort="high",model_reasoning_effort="ultra"');
+finEquipe();
+// Le mode persistant de Codex (GPT-6.3 Astra, 11 déc. 2026) : seulement demandé, en minutes, pour une seule demande, et
+// tenu par Dérush. (Ici une « minute » dure 100 ms.)
+nouvelEssai();
+process.env.FAUX_CODEX_OK='1';
+P=projet('mode-persistant');
+await essai('lister_ia_montage marque le modèle qui a un mode persistant, et lui seul',()=>disponibles.find(x=>x.ia==='codex').modeles.find(m=>m.id==='gpt-6.2-astra').persistant===true
+  && !('persistant' in disponibles.find(x=>x.ia==='codex').modeles.find(m=>m.id==='modele-court')));
+const refusPersistant=[];
+for (const o of [{moteur:'codex',modele:'modele-court',persistant:60},{moteur:'codex',modele:'gpt-6.2-astra',persistant:5},{moteur:'codex',modele:'gpt-6.2-astra',persistant:999},
+  {moteur:'codex',modele:'gpt-6.2-astra',persistant:'toujours'},{moteur:'claude',persistant:60}]) {
+  try { await C.demander(P,{message:'Monte un vlog.',...o}); refusPersistant.push(null); } catch(e) { refusPersistant.push(e.message); }
+}
+await essai('refusés avant tout lancement : un modèle sans mode persistant, moins d’un quart d’heure, plus de quatre heures, une durée illisible, une autre IA que ChatGPT',
+  ()=>refusPersistant.every(Boolean) && /n’a pas de mode persistant/.test(refusPersistant[0]) && /de 15 à 240 minutes/.test(refusPersistant[1]) && /celui de ChatGPT/.test(refusPersistant[4])
+    && !codexLances().length && !lancements().length && !C.claudeTravaille(), JSON.stringify(refusPersistant));
+await C.demander(P,{message:'Monte un vlog de 30 secondes.',moteur:'codex',modele:'gpt-6.2-astra',qualite:'max',persistant:30});
+const enPersistant=C.etatDemande(P).en_cours?.persistant;
+await attendre(()=>!C.claudeTravaille());
+let lp=codexLances().at(-1);
+const agentsPersistant=fs.readFileSync(path.join(lp.atelier,'AGENTS.md'),'utf8');
+await essai('demandé pour 30 minutes : Codex part en « persistent », la limite est écrite à la fin de la demande et la marche à suivre dans ses consignes',
+  ()=>lp.effort==='model_reasoning_effort="persistent"' && lp.modele==='gpt-6.2-astra' && /\(Mode persistant : tu as 30 minutes au plus, jusqu'à \d{1,2} h \d\d à l'horloge de cet ordinateur\..*\)\s*$/.test(lp.texte)
+    && /- Mode persistant, choisi par la personne pour cette demande/.test(agentsPersistant) && /derush-ecouter/.test(agentsPersistant) && /un maximum, pas un but/.test(agentsPersistant), lp.texte.slice(-300));
+await essai('pendant le travail, la fenêtre sait qu’il est persistant ; la réponse en garde la trace',()=>enPersistant?.minutes===30 && lireEtat(P).echanges.at(-1).persistant===30 && lireEtat(P).echanges.at(-1).effort==='persistent' && !lireEtat(P).echanges.at(-1).erreur);
+await C.demander(P,{message:'Raccourcis le début.',moteur:'codex',modele:'gpt-6.2-astra',qualite:'max'});
+await attendre(()=>!C.claudeTravaille());
+lp=codexLances().at(-1);
+await essai('il ne sert qu’une fois : la demande suivante repart au maximum habituel, sans limite ni consigne persistante',
+  ()=>codexLances().length===2 && lp.effort==='model_reasoning_effort="ultra"' && !/Mode persistant/.test(lp.texte) && !/Mode persistant/.test(fs.readFileSync(path.join(lp.atelier,'AGENTS.md'),'utf8')) && C.etatDemande(P).en_cours==null);
+// par la porte (demander_montage.persistant_minutes) : la même règle, et les refus dits à l'IA qui demande
+nouvelEssai();
+P=projet('mode-persistant-mcp');
+const refusMcp=[await appeler('demander_montage',{consigne:'Un vlog',ia:'codex',modele:'gpt-6.2-astra',persistant_minutes:5}),await appeler('demander_montage',{consigne:'Un vlog',ia:'codex',modele:'modele-court',persistant_minutes:30}),
+  await appeler('demander_montage',{consigne:'Un vlog',ia:'claude',persistant_minutes:30}),await appeler('demander_montage',{consigne:'Un vlog',ia:'codex',modele:'gpt-6.2-astra',effort:'ultra',persistant_minutes:30})];
+await essai('par la porte, refusés sans rien lancer : une durée hors bornes, un modèle sans mode persistant, une autre IA, un raisonnement choisi en même temps',
+  ()=>refusMcp.every(r=>r.isError===true) && !codexLances().length && !lancements().length && !C.claudeTravaille());
+const partiMcp=await appeler('demander_montage',{consigne:'Un vlog de 30 secondes sur le marché.',ia:'chatgpt',modele:'gpt-6.2-astra',persistant_minutes:20});
+const suiviMcp=donnees(await appeler('suivre_montage'));
+await attendre(()=>!C.claudeTravaille());
+await essai('par la porte, pour 20 minutes : ChatGPT part en « persistent », et la réponse comme le suivi le disent',()=>!partiMcp.isError && donnees(partiMcp).persistant?.minutes===20 && /En mode persistant/.test(partiMcp.structuredContent.texte) && /20 minutes au plus/.test(partiMcp.structuredContent.texte)
+  && (suiviMcp.persistant?.minutes===20 || suiviMcp.en_cours===false) && codexLances().length===1 && codexLances()[0].effort==='model_reasoning_effort="persistent"' && /tu as 20 minutes au plus/.test(codexLances()[0].texte));
+// il dépasse son temps : Dérush l'arrête dix minutes après l'heure dite (ici 300 ms) et garde ce qu'il a livré
+nouvelEssai();
+P=projet('mode-persistant-depasse');
+process.env.FAUX_CODEX_TRAINE='1';
+const debutDepasse=Date.now();
+await C.demander(P,{message:'Monte un vlog de 30 secondes.',moteur:'codex',modele:'gpt-6.2-astra',persistant:15});
+await attendre(()=>!C.claudeTravaille());
+delete process.env.FAUX_CODEX_TRAINE;
+const finDepasse=lireEtat(P).echanges.at(-1);
+await essai('un Codex persistant qui dépasse son temps est arrêté par Dérush, et ce n’est pas une panne : sa réponse et la raison sont montrées',
+  ()=>Date.now()-debutDepasse>=1700 && Date.now()-debutDepasse<15000 && !finDepasse.erreur && /Première version livrée/.test(finDepasse.texte) && /temps du mode persistant \(15 minutes\) est écoulé/.test(finDepasse.texte), JSON.stringify(finDepasse).slice(0,300));
+// sa réponse est donnée mais il ne se ferme pas : Dérush n'attend pas (20 secondes en vrai, une ici)
+nouvelEssai();
+P=projet('codex-reste-ouvert');
+process.env.FAUX_CODEX_RESTE='1';
+const debutReste=Date.now();
+await C.demander(P,{message:'Monte un plan.',moteur:'codex',modele:'modele-court',qualite:'soigne'});
+await attendre(()=>!C.claudeTravaille());
+delete process.env.FAUX_CODEX_RESTE;
+await essai('un Codex qui ne se ferme pas après sa réponse est arrêté, et sa réponse est gardée',()=>Date.now()-debutReste<15000 && lireEtat(P).echanges.at(-1).texte==='Réponse du faux Codex.' && !lireEtat(P).echanges.at(-1).erreur, lireEtat(P).echanges.at(-1).texte);
+finEquipe();
+// Un compte ChatGPT à bout de forfait qui a des crédits achetés : Codex continuerait en les dépensant, sans rien dire.
+// Ils ne partent que sur le choix de la personne, pour cette demande-là (11 déc. 2026).
+const aBoutAvecCredits = (credits) => fs.writeFileSync(fichierQuotas, JSON.stringify({codex: {statut: 'rejected', recharge: new Date(Date.now() + 3600e3).toISOString(),
+  fenetres: {primary: {nom: 'Semaine', pourcent: 100, recharge: new Date(Date.now() + 3600e3).toISOString()}}, forfait: 'plus', ...(credits == null ? {} : {credits}), source: 'app-server', le: new Date().toISOString()}}));
+nouvelEssai();
+process.env.FAUX_CODEX_OK = '1';
+aBoutAvecCredits('12.5');
+P = projet('credits-chatgpt');
+let refusCredits = null;
+try { await C.demander(P, {message: 'Monte le plan du pont.', moteur: 'codex'}); } catch (err) { refusCredits = err.message; }
+await essai('un compte ChatGPT à bout qui a des crédits : la demande ne part pas sans le choix de la personne, rien n’est écrit',
+  () => (/a des crédits/.test(refusCredits ?? '') && /Rien n’est parti/.test(refusCredits) && !codexLances().length && !C.claudeTravaille() && !(lireEtat(P).echanges ?? []).length) || {refusCredits, lances: codexLances().length});
+await C.demander(P, {message: 'Monte le plan du pont.', moteur: 'codex', credits_chatgpt: true});
+await attendre(() => !C.claudeTravaille());
+await essai('… « Avec mes crédits ChatGPT » : cette demande-là part', () => codexLances().length === 1 || codexLances().length);
+nouvelEssai();
+let refusSuivant = null;
+try { await C.demander(P, {message: 'Raccourcis la fin.', moteur: 'codex'}); } catch (err) { refusSuivant = err.message; }
+await essai('… et le choix ne vaut que pour elle : la demande suivante le redemande', () => /a des crédits/.test(refusSuivant ?? '') && !codexLances().length);
+aBoutAvecCredits(null);
+nouvelEssai();
+P = projet('sans-credits-chatgpt');
+await C.demander(P, {message: 'Monte le plan du pont.', moteur: 'codex'});
+await attendre(() => !C.claudeTravaille());
+await essai('un compte à bout sans crédits : rien ne change, Codex est lancé et dira lui-même où il en est', () => codexLances().length === 1 || codexLances().length);
+nouvelEssai();
+Object.assign(process.env, {FAUX_HOLLYWOOD: '1', FAUX_CODEX_OK: '1'});
+aBoutAvecCredits('12.5');
+P = projet('credits-chatgpt-hollywood');
+await C.demander(P, {message: 'Monte mes rushes', moteur: 'codex'});
+await attendre(() => !C.claudeTravaille());
+await essai('en Mode Hollywood, l’IA de relais monte à sa place : ni refus, ni crédits', () => (lancements().length === 1 && !codexLances().length) || {claude: lancements().length, codex: codexLances().length});
 finEquipe();
 
 console.log('— Plusieurs comptes : le compte choisi, sa conversation, son quota (un faux Claude, un faux Codex) —');
@@ -694,6 +830,82 @@ P = projet('compte-codex-principal');
 await C.demander(P, {message: 'Monte mes rushes', moteur: 'codex'});
 await attendre(() => !C.claudeTravaille());
 await essai('… avec le principal : son dossier à lui, et ses connecteurs coupés', () => (codexLances()[0]?.home === process.env.CODEX_HOME && codexLances()[0]?.coupes.join() === 'mcp_servers.perso.enabled=false') || (({home, coupes, reprise}) => ({home, coupes, reprise, attendu: process.env.CODEX_HOME}))(codexLances()[0] ?? {}));
+await essai('… et ses plugins, les applications de son compte ChatGPT et sa mémoire coupés pour cette demande : seulement les fonctions que ce Codex connaît (une clé inconnue l’empêcherait de démarrer)',
+  () => codexLances()[0]?.eteintes.join() === 'features.plugins=false,features.apps=false,features.memories=false' || codexLances()[0]?.eteintes);
+// un Codex qui appelle malgré tout une application de son compte (Gmail…) : arrêté au premier appel, et c'est dit
+nouvelEssai();
+process.env.FAUX_CODEX_INTRUS = '1';
+P = projet('codex-intrus');
+await C.demander(P, {message: 'Monte mes rushes', moteur: 'codex'});
+await attendre(() => !C.claudeTravaille());
+delete process.env.FAUX_CODEX_INTRUS;
+ech = lireEtat(P).echanges;
+await essai('Codex appelle une application de son compte ChatGPT que Dérush ne lui a pas donnée : arrêté tout de suite, il ne va pas plus loin, et la réponse dit pourquoi',
+  () => (/codex_apps/.test(ech.at(-1)?.texte ?? '') && /ne lui a pas donn/.test(ech.at(-1)?.texte ?? '') && !journal().some((x) => x.quoi === 'codex-apres-intrus')) || {dernier: ech.at(-1), apres: journal().filter((x) => x.quoi === 'codex-apres-intrus').length});
+// GPT-6.3 Astra liste les ressources en commençant, par les outils de Codex lui-même : ce n'est pas un connecteur
+nouvelEssai();
+process.env.FAUX_CODEX_RESSOURCES = '1';
+P = projet('codex-ressources');
+await C.demander(P, {message: 'Monte mes rushes', moteur: 'codex'});
+await attendre(() => !C.claudeTravaille());
+ech = lireEtat(P).echanges;
+await essai('Codex liste les ressources par ses propres outils (le nom « codex », comme GPT-6.3 Astra en commençant) : Dérush ne l’arrête pas, il va au bout',
+  () => (!ech.at(-1)?.erreur && /Réponse du faux Codex/.test(ech.at(-1)?.texte ?? '') && journal().some((x) => x.quoi === 'codex-apres-ressources')) || {dernier: ech.at(-1)});
+nouvelEssai();
+process.env.FAUX_CODEX_RESSOURCES = 'lire';
+P = projet('codex-ressources-lire');
+await C.demander(P, {message: 'Monte mes rushes', moteur: 'codex'});
+await attendre(() => !C.claudeTravaille());
+delete process.env.FAUX_CODEX_RESSOURCES;
+ech = lireEtat(P).echanges;
+await essai('… mais lire par eux une ressource d’un connecteur que Dérush ne lui a pas donné l’arrête, et la réponse nomme ce connecteur',
+  () => (/« gmail »/.test(ech.at(-1)?.texte ?? '') && /ne lui a pas donn/.test(ech.at(-1)?.texte ?? '') && !journal().some((x) => x.quoi === 'codex-apres-lecture')) || {dernier: ech.at(-1), apres: journal().filter((x) => x.quoi === 'codex-apres-lecture').length});
+// Codex et le dossier « Dérush » du Drive. Sous Windows, son bac à sable pose un droit d'écriture sur chaque dossier donné :
+// sur un disque qui n'en garde pas (le lecteur de Google Drive pour ordinateur, en FAT32), il refusait ensuite TOUTES
+// ses commandes (vu le 11 déc. 2026 : GPT-6.3 Astra n'a pas pu lire un seul fichier de son montage).
+nouvelEssai();
+changerReglages({drive_claude: true});
+const DEPOT_DRIVE = path.join(T, 'faux-drive', 'Dérush');
+P = projet('codex-drive');
+await C.demander(P, {message: 'Monte mes rushes', moteur: 'codex'});
+await attendre(() => !C.claudeTravaille());
+let ajoutes = journal().find((x) => x.quoi === 'codex')?.ajoutes ?? [];
+consignes = lireConsignes(P);
+await essai('Codex, Drive donné : le dossier « Dérush » du Drive lui est donné en écriture, et sa consigne dit d’y déposer les vidéos',
+  () => (ajoutes.includes(DEPOT_DRIVE) && fs.existsSync(DEPOT_DRIVE) && /dépose-les dans `drive\/Dérush\//.test(consignes)) || {ajoutes, consigne: consignes.split('\n').filter((l) => /Drive/.test(l)).join('\n').slice(0, 900)});
+nouvelEssai();
+fs.rmSync(DEPOT_DRIVE, {recursive: true, force: true});
+process.env.DERUSH_ESSAI_SANS_DROITS = path.join(T, 'faux-drive');
+P = projet('codex-drive-fat32');
+await C.demander(P, {message: 'Monte mes rushes', moteur: 'codex'});
+await attendre(() => !C.claudeTravaille());
+ajoutes = journal().find((x) => x.quoi === 'codex')?.ajoutes ?? [];
+consignes = lireConsignes(P);
+ech = lireEtat(P).echanges;
+await essai('… mais sur un disque qui ne garde pas de droits d’accès (le lecteur de Google Drive, en FAT32) : ce dossier ne lui est ni donné ni créé, sa consigne dit de passer par « Envoyer sur mon Google Drive », le reste lui est donné comme avant, et Codex va au bout',
+  () => (ajoutes.length > 0 && !ajoutes.some((d) => d.startsWith(path.join(T, 'faux-drive'))) && !fs.existsSync(DEPOT_DRIVE)
+    && /tu ne peux rien y écrire/.test(consignes) && /« Envoyer sur mon Google Drive »/.test(consignes) && !/dépose-les dans `drive\/Dérush\//.test(consignes)
+    && fs.existsSync(path.join(P.racine, lireEtat(P).atelier, 'drive')) && !ech.at(-1)?.erreur && /Réponse du faux Codex/.test(ech.at(-1)?.texte ?? ''))
+    || {ajoutes, cree: fs.existsSync(DEPOT_DRIVE), dernier: ech.at(-1), consigne: consignes.split('\n').filter((l) => /Drive/.test(l)).join('\n').slice(0, 900)});
+// Claude n'a pas de bac à sable : pour lui, rien ne change sur ce même disque
+nouvelEssai();
+P = projet('claude-drive-fat32');
+await C.demander(P, {message: 'Monte mes rushes'});
+await attendre(() => !C.claudeTravaille());
+consignes = lireConsignes(P);
+await essai('… et Claude, qui n’a pas de bac à sable, garde sa consigne : il dépose dans « Dérush » du Drive',
+  () => (/dépose-les dans `drive\/Dérush\//.test(consignes) && !/tu ne peux rien y écrire/.test(consignes)) || consignes.split('\n').filter((l) => /Drive/.test(l)).join('\n').slice(0, 900));
+// le projet lui-même sur un tel disque : Codex n'y lancerait aucune commande, Dérush le dit avant de le lancer
+nouvelEssai();
+P = projet('codex-disque-fat32');
+process.env.DERUSH_ESSAI_SANS_DROITS = P.racine;
+await C.demander(P, {message: 'Monte mes rushes', moteur: 'codex'});
+await attendre(() => !C.claudeTravaille());
+delete process.env.DERUSH_ESSAI_SANS_DROITS;
+changerReglages({drive_claude: false});
+ech = lireEtat(P).echanges;
+await essai('Un projet rangé sur un tel disque : Codex n’est pas lancé, et la réponse dit pourquoi et quoi faire (ranger le projet ailleurs, ou choisir Claude)',
+  () => (!journal().some((x) => x.quoi === 'codex') && !!ech.at(-1)?.erreur && /FAT32 ou en exFAT/.test(ech.at(-1)?.texte ?? '') && /choisis Claude/.test(ech.at(-1)?.texte ?? '')) || {dernier: ech.at(-1), lances: journal().filter((x) => x.quoi === 'codex').length});
 delete process.env.CODEX_HOME;
 finEquipe();
 

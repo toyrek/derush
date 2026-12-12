@@ -26,6 +26,7 @@ Une fois le dépôt cloné (étape 2), `node derush.mjs installer --bilan` refai
 - **Mac à puce Intel, Windows, Linux** : Whisper tourne avec `faster-whisper` (plus lent que sur une puce Apple) ; c'est automatique ;
 - **Windows et Linux** : le recadrage qui suit les visages, le titre « derrière la personne », la recherche par ce qu'on voit, la lecture du texte à l'écran et la photo en relief passent par le moteur Vision PC (des modèles libres, à la place d'Apple Vision) : dis à la personne qu'il s'installe d'un clic dans Réglages (environ 400 Mo ; 2,2 Go avec une carte NVIDIA, qui le rend bien plus rapide). Sans lui, Dérush recadre au centre ; le reste marche pareil.
 - **Windows et Linux, en option** : « Parole fine » (Réglages) recale chaque mot sur la voix après la transcription (on coupe au mot près) et, quand plusieurs personnes sont filmées ensemble, fait suivre au cadre celle qui parle. Environ 2,4 Go, 4,4 Go avec une carte NVIDIA (PyTorch pour la carte). Sans elle, les mots gardent les temps de la transcription (à 0,15 s près environ).
+- **Windows et Linux, avec une carte NVIDIA, en option** : « Repérer dans les rushes » (Réglages) retrouve un passage par ce qu'on y voit et entend, cherche dans les notes d'une langue à l'autre, sépare les voix d'une interview et donne la profondeur d'un plan, sans rien envoyer en ligne (la commande `derush-medias` de l'IA). Environ 44 Go sur le disque. Ses moteurs tournent un par un : la plupart tiennent dans 8 Go de mémoire de la carte, le reclasseur en demande 20 (une carte de 24 Go pour tous). Ne l'installe que si la personne le veut. Sans lui, l'IA cherche par la transcription et les images analysées.
 
 ## 1. Git et Node.js
 
@@ -141,5 +142,5 @@ Ajoute ce qui n'a pas pu être installé, et la commande exacte que la personne 
 ## Plus tard
 
 - **Mettre à jour** : Dérush prévient tout seul quand une nouvelle version sort (une petite fenêtre, bouton *Mettre à jour*). À la main : Connexions → Version → *Vérifier* ; ou `node derush.mjs mettre-a-jour` dans le dossier.
-- **Ajouter un moteur** : `node derush.mjs installer whisper` (ou `voix`, `blender`, `remotion`, `rendu`, `outils`, `real-sfx`, `earshot`).
+- **Ajouter un moteur** : `node derush.mjs installer whisper` (ou `voix`, `alignement`, `reperer`, `blender`, `remotion`, `rendu`, `outils`, `real-sfx`, `earshot`).
 - **Désinstaller** : supprimer le dossier `Derush`, le dossier des moteurs (macOS `~/Library/Application Support/Dérush`, Windows `%APPDATA%\Dérush`, Linux `~/.local/share/derush`) et le raccourci. Les projets (`Movies/Dérush`, `Vidéos\Dérush`) restent : c'est à la personne de décider.

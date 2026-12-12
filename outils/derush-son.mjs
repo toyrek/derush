@@ -36,8 +36,11 @@ Usage :
       Puis : ffmpeg -i video.mp4 -i mix.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 256k final.mp4
 
   derush-son mesurer <fichier>
-      Volume (LUFS), crêtes (dBTP), plage, brillance de la voix, et ce qu'il faut corriger (conseils).
-      Cible d'une vidéo pour les réseaux : −14 LUFS (±1), crête sous −1 dBTP, brillance entre −15 et −11 dB.
+      Volume (LUFS), crêtes (dBTP), plage, brillance de la voix, ce qu'il faut corriger (conseils) et ce qui est
+      seulement à écouter (a_regarder). Cible d'une vidéo pour les réseaux : −14 LUFS (±1), crête sous −1 dBTP.
+      La brillance n'est pas une cible : une voix filmée nette est entre −15 et −11 dB (sous −16 : sourde), une voix
+      aiguë, jeune ou de synthèse est plus brillante de nature (jusqu'à −3) et ne se retouche pas pour ça.
+      derush-controle la compare aux voix d'origine et dit si le montage l'a rendue plus brillante.
 
 Pièges : extrais le son en virgule flottante (-c:a pcm_f32le), sinon les crêtes au-dessus de 0 dB sont écrêtées.
 Avec la version de FFmpeg de Dérush, -vsync n'existe plus : écris -fps_mode passthrough (ou cfr).

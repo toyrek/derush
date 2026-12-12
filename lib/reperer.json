@@ -1,0 +1,191 @@
+{
+  "releve": "2026-12-05",
+  "taille": "44 Go",
+  "python": "3.12",
+  "index_torch": "https://download.pytorch.org/whl/cu128",
+  "pythons": {
+    "recherche": {
+      "dossier": "qwen3-vl-recherche/python",
+      "go": 7.3,
+      "torch": ["torch==2.8.0+cu128", "torchvision==0.23.0+cu128"],
+      "paquets": ["transformers==4.57.6", "qwen-vl-utils==0.0.14", "accelerate==1.16.0", "av==19.0.2", "huggingface-hub==0.36.2", "tokenizers==0.22.2", "safetensors==0.8.0", "numpy==2.5.4", "pillow==13.0.0", "scipy==1.18.1"]
+    },
+    "medias": {
+      "dossier": "medias-yabai/python",
+      "go": 7.6,
+      "torch": ["torch==2.8.0+cu128", "torchvision==0.23.0+cu128", "torchaudio==2.8.0+cu128"],
+      "paquets": ["transformers==5.25.1", "huggingface-hub==2.5.0", "tokenizers==0.23.3", "safetensors==0.8.0", "accelerate==1.16.0", "av==19.0.2", "timm==1.0.31", "einops==0.8.2", "easydict==1.15", "opencv-python-headless==5.1.0.95", "sentencepiece==0.2.3", "soundfile==0.14.0", "scipy==1.18.1", "numpy==2.5.4", "pillow==13.0.0", "tqdm==4.70.1"]
+    }
+  },
+  "modeles": {
+    "qwen3-vl-embedding": {
+      "nom": "Qwen3-VL-Embedding 2B",
+      "role": "retrouve un passage ou une photo par ce qu’on y voit",
+      "python": "recherche",
+      "dossier": "qwen3-vl-recherche/modeles/Qwen3-VL-Embedding-2B",
+      "depot": "Qwen/Qwen3-VL-Embedding-2B",
+      "revision": "9f2f7e710d6d81056aa5c0a4f04764fec6bb7bda",
+      "licence": "Apache-2.0 (Qwen, Alibaba Cloud)",
+      "source": "https://huggingface.co/Qwen/Qwen3-VL-Embedding-2B",
+      "fichiers": {
+        "added_tokens.json": [707],
+        "chat_template.jinja": [5519],
+        "config.json": [1570],
+        "config_sentence_transformers.json": [238],
+        "merges.txt": [1671853],
+        "model.safetensors": [4255140312, "c73fa9caeddeb3ff831d46c085a7a5708343248ca777e90f2d486964464509c1"],
+        "modules.json": [429],
+        "preprocessor_config.json": [783],
+        "scripts/qwen3_vl_embedding.py": [13258, "8ffa74a1a6bb759610c57865ea416fd4daf9936cb787520e1112a3e1d547f36a"],
+        "sentence_bert_config.json": [770],
+        "special_tokens_map.json": [613],
+        "tokenizer.json": [11423705],
+        "tokenizer_config.json": [5404],
+        "video_preprocessor_config.json": [817],
+        "vocab.json": [2776833]
+      }
+    },
+    "qwen3-vl-reranker": {
+      "nom": "Qwen3-VL-Reranker 8B",
+      "role": "relit les meilleurs candidats d’une recherche, plus lentement et plus finement",
+      "python": "recherche",
+      "dossier": "qwen3-vl-recherche/modeles/Qwen3-VL-Reranker-8B",
+      "depot": "Qwen/Qwen3-VL-Reranker-8B",
+      "revision": "b212dc8c91a8164aef1ea2de9c1a867611e75c04",
+      "licence": "Apache-2.0 (Qwen, Alibaba Cloud)",
+      "source": "https://huggingface.co/Qwen/Qwen3-VL-Reranker-8B",
+      "fichiers": {
+        "added_tokens.json": [707],
+        "chat_template.jinja": [5292],
+        "config.json": [1621],
+        "config_sentence_transformers.json": [294],
+        "generation_config.json": [213],
+        "merges.txt": [1671853],
+        "model-00001-of-00004.safetensors": [4998056552, "00db2779f4c81c18a551b05ee617a4012af2601ec47181c15629ae756ef367d6"],
+        "model-00002-of-00004.safetensors": [4915962464, "6ef4ccabf1f72c42eed016adca6d46528e66875171268e5ff603c1df2f97fa3d"],
+        "model-00003-of-00004.safetensors": [4915962496, "f036e887d2b27b56a3b22fe200bbdd7e0c8f075100f87bd2b6653fa8fca02973"],
+        "model-00004-of-00004.safetensors": [2704357976, "723d600bc3947051da769a35fb7bb62419d60d558bee7e9c9bb15919ccc79190"],
+        "model.safetensors.index.json": [67795],
+        "modules.json": [285],
+        "preprocessor_config.json": [628],
+        "scripts/qwen3_vl_reranker.py": [10873, "bd5d2f5d97fc4a738864d93f6b15d8850243e60da4484f3ea78867a46efdebd6"],
+        "sentence_bert_config.json": [756],
+        "special_tokens_map.json": [613],
+        "tokenizer.json": [11422654],
+        "tokenizer_config.json": [5445],
+        "video_preprocessor_config.json": [817],
+        "vocab.json": [2776833]
+      }
+    },
+    "pe-av": {
+      "nom": "PE-AV Small, 16 images",
+      "role": "retrouve un passage filmé par ce qu’on y voit et entend ensemble",
+      "python": "medias",
+      "dossier": "medias-yabai/modeles/pe-av-small-16-frame",
+      "depot": "facebook/pe-av-small-16-frame",
+      "revision": "9f888eea95c83622212bb742e91bf01d3b46fe96",
+      "licence": "Apache-2.0 (Meta)",
+      "source": "https://huggingface.co/facebook/pe-av-small-16-frame",
+      "fichiers": {
+        "config.json": [31503],
+        "model.safetensors": [3388082648, "5db3ff97be47b9e369df9f557b7daa11017dfcacc79087557b83ea4378d78c6a"],
+        "preprocessor_config.json": [225],
+        "processor_config.json": [1184],
+        "special_tokens_map.json": [694],
+        "tokenizer.json": [3583119],
+        "tokenizer_config.json": [434],
+        "video_preprocessor_config.json": [403]
+      }
+    },
+    "bge-m3": {
+      "nom": "BGE-M3",
+      "role": "cherche dans des notes et des transcriptions, même d’une langue à l’autre",
+      "python": "medias",
+      "dossier": "medias-yabai/modeles/bge-m3",
+      "depot": "BAAI/bge-m3",
+      "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+      "licence": "MIT (BAAI)",
+      "source": "https://huggingface.co/BAAI/bge-m3",
+      "fichiers": {
+        "1_Pooling/config.json": [191],
+        "colbert_linear.pt": [2100674, "19bfbae397c2b7524158c919d0e9b19393c5639d098f0a66932c91ed8f5f9abb"],
+        "config.json": [687],
+        "config_sentence_transformers.json": [123],
+        "modules.json": [349],
+        "pytorch_model.bin": [2271145830, "b5e0ce3470abf5ef3831aa1bd5553b486803e83251590ab7ff35a117cf6aad38"],
+        "sentence_bert_config.json": [54],
+        "sentencepiece.bpe.model": [5069051, "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865"],
+        "sparse_linear.pt": [3516, "45c93804d2142b8f6d7ec6914ae23a1eee9c6a1d27d83d908a20d2afb3595ad9"],
+        "special_tokens_map.json": [964],
+        "tokenizer.json": [17098108, "21106b6d7dab2952c1d496fb21d5dc9db75c28ed361a05f5020bbba27810dd08"],
+        "tokenizer_config.json": [444]
+      }
+    },
+    "nemotron-diarization": {
+      "nom": "Nemotron 3 Diarization",
+      "role": "dit qui parle quand dans une interview",
+      "python": "medias",
+      "dossier": "medias-yabai/modeles/Nemotron-3-Diarization",
+      "depot": "nvidia/Nemotron-3-Diarization",
+      "revision": "52a432672732425e4c19765b9fec9b5810e6f4ba",
+      "licence": "OpenMDW-1.1 (NVIDIA)",
+      "source": "https://huggingface.co/nvidia/Nemotron-3-Diarization",
+      "fichiers": {
+        "config.json": [1458],
+        "model.safetensors": [396954592, "c074d86335b3b794f8fa5edc25594558f128bdb3914d27806a3a5a2e44963cb6"],
+        "processor_config.json": [623]
+      }
+    },
+    "video-depth-anything": {
+      "nom": "Video Depth Anything Small",
+      "role": "donne la profondeur d’un plan, image par image, sans scintiller",
+      "python": "medias",
+      "dossier": "medias-yabai/modeles/Video-Depth-Anything-Small",
+      "depot": "depth-anything/Video-Depth-Anything-Small",
+      "revision": "256875362cff76724b920335dfb4b29dd611f66e",
+      "licence": "Apache-2.0 (ByteDance)",
+      "source": "https://huggingface.co/depth-anything/Video-Depth-Anything-Small",
+      "fichiers": {
+        "video_depth_anything_vits.pth": [116440756, "13379300b739e659f076a59d52e9801bd8d38c541a7e71f73bbca4dcfb013609"]
+      }
+    }
+  },
+  "codes": {
+    "video-depth-anything": {
+      "nom": "Video Depth Anything (son code)",
+      "dossier": "medias-yabai/code/Video-Depth-Anything",
+      "depot": "https://github.com/DepthAnything/Video-Depth-Anything",
+      "commit": "4f5ae23172ba60fd7bc11ef671cca678842c7072",
+      "adresse": "https://raw.githubusercontent.com/DepthAnything/Video-Depth-Anything/4f5ae23172ba60fd7bc11ef671cca678842c7072/",
+      "licence": "Apache-2.0 (ByteDance ; DINOv2 : Meta)",
+      "fichiers": {
+        "LICENSE": [11356, "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1"],
+        "utils/util.py": [2449, "f02cf85f5a9543ce0f832a4fde1492076026650c8eb25c6a8cc4315bf67a8ed2"],
+        "video_depth_anything/video_depth.py": [6712, "208e882d60a41434b3a0d9935a7025b01cce0756c17b3d889c6db0c4c945eb29"],
+        "video_depth_anything/dinov2.py": [15178, "d22df8d0da44c8525ebed898fd9c33b3acfcda919a84d577cc2a08bfd3d50ac1"],
+        "video_depth_anything/dpt.py": [5467, "4751fac16206892889d74fd7f564f275e0efa3a903172c9350a1b55ed850c7d8"],
+        "video_depth_anything/dpt_temporal.py": [5909, "b80c448f4fe66d0ca7092be887c0ea3925a4ce7c03cffa0083480e7e2f55805d"],
+        "video_depth_anything/dinov2_layers/__init__.py": [382, "e3c28c7b775165b6844000eb69f44d104d6c3803ac7da5d59f6ac3ecfb46d9d8"],
+        "video_depth_anything/dinov2_layers/attention.py": [2343, "0d2410ce8b8b4499a6b0cdab939ae2bceab8971efd8660d999b0f3088f28cbf7"],
+        "video_depth_anything/dinov2_layers/block.py": [9332, "093266ea08084c7cce7b8ddd779ecfaaa13055735faa8a7d68b5924f385b395b"],
+        "video_depth_anything/dinov2_layers/drop_path.py": [1160, "949100aac4d9c19c9d65319dbd362886c5d46a72d7586ba4fd500e9f1d51570c"],
+        "video_depth_anything/dinov2_layers/layer_scale.py": [823, "356817b5d1390737128cbcc03a5333fd3060b73beae478772282ccb851d0ef85"],
+        "video_depth_anything/dinov2_layers/mlp.py": [1272, "c18c5b3f021408597a473bb710070ec3fb3b39f5a2e42e88ae83ced425a608b5"],
+        "video_depth_anything/dinov2_layers/patch_embed.py": [2832, "b3f82e19926c9cfb63f10136aca5e8a723bde1ad62dae1d04f90d405f9439baf"],
+        "video_depth_anything/dinov2_layers/swiglu_ffn.py": [1859, "df81d9901240214edc1831ce1b77558dcd6227b29a2f000fc5f546df55d2d09a"],
+        "video_depth_anything/motion_module/attention.py": [16719, "15e4049641f04f73027ea520ada3ba2c81196cea1339f0d6a6063d944df61c8b"],
+        "video_depth_anything/motion_module/motion_module.py": [12744, "73d6a9cee40681532ae2603dd426405e840dc5c592a313005fa367f6fe4c69e8"],
+        "video_depth_anything/util/blocks.py": [4064, "8a9fde84bddbfa2498b5f5ef06895ddc941c1fc12c5919e9891fad481997b7dd"],
+        "video_depth_anything/util/transform.py": [6075, "a97df1dbb687457a40c387fdc3482edee7ddc5c142c7d2735ca6235a8ae2885f"]
+      }
+    }
+  },
+  "moteurs": {
+    "qwen": {"python": "recherche", "modeles": ["qwen3-vl-embedding"], "role": "l’image : une photo, ou seize images prises dans le passage"},
+    "reclasser": {"python": "recherche", "modeles": ["qwen3-vl-reranker"], "role": "relit les meilleurs candidats d’une première recherche", "memoire_mo": 20000},
+    "pe-av": {"python": "medias", "modeles": ["pe-av"], "role": "l’image et le son ensemble, d’un passage filmé avec du son"},
+    "notes": {"python": "medias", "modeles": ["bge-m3"], "role": "des textes : notes, phrases transcrites, d’une langue à l’autre"},
+    "voix": {"python": "medias", "modeles": ["nemotron-diarization"], "role": "qui parle quand dans une interview, et ses répliques"},
+    "profondeur": {"python": "medias", "modeles": ["video-depth-anything"], "codes": ["video-depth-anything"], "role": "la profondeur d’un plan, image par image"}
+  }
+}

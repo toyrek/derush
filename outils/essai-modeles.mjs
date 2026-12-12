@@ -72,6 +72,16 @@ const lu = MI.lireCatalogueCodex(fs.readFileSync(catalogue, 'utf8'));
 essai('Codex : seulement les modèles visibles, dans l’ordre de Codex', JSON.stringify(lu.map((m) => m.id)) === '["gpt-6-astra","gpt-6-luna"]' && lu[0].nom === 'GPT-6-Astra', JSON.stringify(lu));
 essai('un catalogue illisible ne casse rien', MI.lireCatalogueCodex('pas du json').length === 0);
 essai('les vitesses de chaque modèle (Fast, Ultrafast…) sont lues', lu[0].vitesses?.[0]?.id === 'priority' && lu[0].vitesses[0].nom === 'Fast' && lu[1].vitesses.length === 0, JSON.stringify(lu));
+// le mode persistant (GPT-6.3 Astra) : « persistent » n'est jamais une réflexion comme les autres
+const avecPersistant = MI.lireCatalogueCodex(JSON.stringify({models: [
+  {slug: 'gpt-6.3-astra', visibility: 'list', priority: 1, supported_reasoning_levels: [{effort: 'low'}, {effort: 'ultra'}, {effort: 'persistent'}]},
+  {slug: 'gpt-6.2-astra', visibility: 'list', priority: 2, supported_reasoning_levels: [{effort: 'low'}, {effort: 'ultra'}]}]}));
+essai('un modèle qui annonce « persistent » est marqué « persistant », sans que ce soit une de ses réflexions', avecPersistant[0].persistant === true && JSON.stringify(avecPersistant[0].efforts) === '["low","ultra"]' && !('persistant' in avecPersistant[1]) && !('persistant' in lu[0]), JSON.stringify(avecPersistant));
+essai('sa durée : des minutes entières, d’un quart d’heure à quatre heures, rien d’autre', MI.minutesPersistant(30) === 30 && MI.minutesPersistant('120') === 120 && MI.minutesPersistant(15) === 15 && MI.minutesPersistant(240) === 240
+  && [14, 241, 0, -30, null, undefined, true, '', 'une heure', '1e2', NaN, Infinity, {}, [60]].every((x) => MI.minutesPersistant(x) === null) && JSON.stringify(MI.PERSISTANT.choix) === '[30,60,120]');
+const limite = new Date(2026, 11, 11, 22, 7, 0);
+essai('la limite est dite au modèle à l’heure de l’ordinateur, et la consigne lui dit de regarder, d’écouter et de recommencer', MI.lignePersistant({minutes: 60, jusqu_a: limite.toISOString()}) === "(Mode persistant : tu as 60 minutes au plus, jusqu'à 22 h 07 à l'horloge de cet ordinateur. C'est ma limite de temps : ta meilleure version finie doit être livrée avant. La commande « date » te donne l'heure.)"
+  && /derush-controle/.test(MI.consignePersistant()) && /derush-ecouter/.test(MI.consignePersistant()) && /un maximum, pas un but/.test(MI.consignePersistant()) && IA.reglageIA('codex', 'max', 'gpt-6.3-astra', 'persistent').effort === 'high', MI.lignePersistant({minutes: 60, jusqu_a: limite.toISOString()}));
 const fam = MI.famillesGemini(['gemini-3.8-flash-low', 'gemini-4-argon-high', 'gemini-4-hydrogen-high', 'gemini-4-hydrogen-xhigh', 'gemini-pro-orchestrator-g1-pro', 'claude-opus-5-5-high']);
 essai('Gemini : une ligne par famille, la plus forte d’abord, sans l’orchestrateur ni les autres marques', JSON.stringify(fam.map((m) => m.id)) === '["gemini-4-hydrogen","gemini-4-argon","gemini-3.8-flash"]' && fam[0].nom === 'Gemini 4 Hydrogen', JSON.stringify(fam));
 const disponibles = ['gemini-4-hydrogen-low', 'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high', 'gemini-4-hydrogen-xhigh', 'gemini-3.8-flash-medium'];

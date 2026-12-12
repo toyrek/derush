@@ -19,7 +19,10 @@ Ce qu'il regarde :
      Seuls les mots du montage sont jugés (ce qui est dit, sous-titres, titres, table de montage, textes du kit) :
      le texte filmé dans les rushes (une page, un livre, une enseigne) ne l'est jamais.
   2. L'accroche : le plus grand texte des 2 premières secondes. Sous 7 % de la hauteur de l'image, elle est discrète.
-  3. La voix : ses aigus (brillance, entre −15 et −11 dB pour une voix nette ; sous −16 : sourde).
+  3. La voix : ses aigus (brillance, entre −15 et −11 dB pour une voix nette ; sous −16 : sourde). Au-dessus de −8,
+     elle est comparée aux voix d'origine (voix.source_db) : celles des rushes ou des voix off dont on entend les
+     paroles dans la vidéo, mesurées à l'import. Une voix aiguë, jeune ou de synthèse est brillante de nature : elle
+     ne se retouche pas, et n'est signalée que si le montage l'a rendue plus brillante (4 dB ou plus).
   4. Le rythme (Whisper réécoute la vidéo) : un début qui tarde, les pauses de plus de 0,7 s, les « euh », les redites
      (les mêmes 4 mots deux fois), les mots repris, et le temps qu'on pourrait gagner.
   5. Le mouvement (FFmpeg compare chaque image à la précédente) : les passages figés de 0,8 s ou plus, ceux où presque
@@ -31,6 +34,10 @@ Ce qu'il regarde :
      droite et ligne par ligne). Regarde-la comme si un autre l'avait montée, note-la sur 10 (les deux premières
      secondes, la lisibilité sur un téléphone, le mouvement, la variété, le son et sa synchro), corrige les trois pires
      défauts, rends de nouveau et recommence jusqu'à 8 sur 10 : deux passes de correction au plus.
+  7. Les couleurs du fichier : il doit dire BT.709 (primaires, transfert, matrice). Un rendu par « node
+     remotion/rendre.mjs » le dit toujours ; une vidéo encodée à la main avec FFmpeg ne le dit pas sans
+     « -color_primaries bt709 -color_trc bt709 -colorspace bt709 », et certaines applis l'affichent alors un peu
+     autrement. Des étiquettes absentes sont À CORRIGER (la réponse donne la ligne de FFmpeg, sans réencoder).
 
 Par défaut, le pack est le dossier courant s'il contient montage.json (réseau et langue lus dedans). Une planche des
 images en cause est écrite dans --sortie (par défaut rendu/controle/ du pack) : regarde-la.
@@ -39,7 +46,7 @@ Exemple, depuis le pack :
   derush-controle rendu/final.mp4
 
 Réponse en JSON : a_corriger (à corriger avant de livrer), a_regarder (à juger), et le détail par partie (textes,
-accroche, voix, rythme, mouvement). Code 2 s'il reste quelque chose à corriger, 0 sinon, 1 en cas d'erreur.
+accroche, voix, rythme, mouvement, couleurs). Code 2 s'il reste quelque chose à corriger, 0 sinon, 1 en cas d'erreur.
 Compte 20 à 40 s pour une vidéo d'une minute (le rythme en prend la moitié ; --sans-rythme pour aller plus vite).`;
 
 const args = process.argv.slice(2);
@@ -54,11 +61,14 @@ try {
   pack = pack ? path.resolve(pack) : null;
   let plateforme = opt('--plateforme');
   let langue = opt('--langue');
+  let voixSources = []; // les rushes du montage qui parlent : leur brillance mesurée à l'import, leurs mots dits (nombre, texte)
   if (pack) {
     try {
       const m = JSON.parse(fs.readFileSync(path.join(pack, 'montage.json'), 'utf8'));
       plateforme ??= m.style?.plateforme ?? m.habillage?.style?.plateforme ?? (m.sortie?.hauteur > m.sortie?.largeur ? 'tiktok' : null);
       langue ??= m.projet?.langue ?? m.langue ?? null;
+      const motsDe = (f) => { try { const t = JSON.parse(fs.readFileSync(path.join(pack, f), 'utf8')); return (t.mots ?? t.words ?? []).filter((w) => !w.ev && !w.evenement).map((w) => String(w.t ?? w.mot ?? w.word ?? w.text ?? '')); } catch { return []; } };
+      voixSources = (m.sources ?? []).filter((s) => s.utilise && s.type !== 'image' && s.transcription).map((s) => { const texte = motsDe(s.transcription); return {brillance_db: s.mesures?.son?.brillance_db ?? null, mots: texte.length, texte}; });
     } catch { /* pas de montage.json lisible */ }
   }
   const ips = Number(opt('--ips') ?? 3);
@@ -69,38 +79,44 @@ try {
   const video = args.find((x) => !x.startsWith('--'));
   if (!video) throw new Error('Usage : derush-controle <vidéo.mp4> [--pack dossier] [--plateforme tiktok] (derush-controle --help)');
   if (!fs.existsSync(video)) throw new Error(`Vidéo introuvable : ${video}`);
-  const {controlerTextes, plancheEntiere} = await import('../lib/controle.mjs');
-  const {brillance, avisBrillance} = await import('../lib/son.mjs');
+  const {controlerTextes, plancheEntiere, couleursVideo} = await import('../lib/controle.mjs');
+  const {brillance, avisBrillance, brillanceSource, voixEntendues} = await import('../lib/son.mjs');
   const {controlerRythme} = await import('../lib/rythme.mjs');
   const {mesurerMouvement} = await import('../lib/mouvement.mjs');
   const v = path.resolve(video);
   // les trois contrôles en même temps : Apple Vision, FFmpeg et Whisper ne se gênent pas
-  const [r, b, ry, pl, mv] = await Promise.all([
+  const [r, b, ry, pl, mv, co] = await Promise.all([
     controlerTextes(v, {pack, textes, plateforme, ips: Math.min(10, Math.max(0.5, ips || 3)), sortie}),
     sansVoix ? null : brillance(v),
     sansRythme ? null : controlerRythme(v, {langue: langue || 'fr'}).catch((e) => ({ok: false, pourquoi: e.message, attention: []})),
     plancheEntiere(v, sortie).catch(() => null),
     sansMouvement ? null : mesurerMouvement(v).catch((e) => ({ok: false, pourquoi: e.message, attention: []})),
+    couleursVideo(v).catch(() => null),
   ]);
   // le second regard (le contrôle « jusqu'à 8 sur 10 ») : la planche de toute la vidéo, à regarder et à noter
   const secondRegard = pl ? {planche: pl.fichier, pas_s: pl.pas_s, cases: pl.cases,
     consigne: `Ouvre la planche (une case = ${pl.pas_s} s, de gauche à droite puis ligne par ligne). Regarde-la comme si un autre avait monté la vidéo et note-la sur 10 : les deux premières secondes, la lisibilité sur un téléphone, le mouvement, la variété, le son et sa synchro. Sous 8 : corrige les trois pires défauts, rends de nouveau et refais ce contrôle (deux passes de correction au plus). Dis ta note finale dans ton compte rendu.`} : null;
-  const voix = sansVoix ? null : {brillance_db: b, avis: avisBrillance(b)};
-  const aCorriger = r.ok ? r.phrases.slice(0, r.problemes.length) : [];
+  // la voix d'origine : celle des rushes dont on entend les paroles dans la vidéo (Whisper vient de la réécouter pour le
+  // rythme) ; sans cela (--sans-rythme, pas de paroles), tous les rushes du montage qui parlent
+  const origine = brillanceSource(voixEntendues(ry?.paroles, voixSources) ?? voixSources);
+  const voix = sansVoix ? null : {brillance_db: b, ...(origine != null ? {source_db: origine} : {}), avis: avisBrillance(b, {source: origine})};
+  // des étiquettes de couleur absentes : une ligne de FFmpeg les pose, sans réencoder (à corriger) ; un autre espace : à juger
+  const aCorriger = [...(r.ok ? r.phrases.slice(0, r.problemes.length) : []), ...(co?.avis && co.manque ? [co.avis] : [])];
   const aRegarder = [
     ...(r.ok ? r.phrases.slice(r.problemes.length) : []),
     ...(voix?.avis ? [voix.avis] : []),
     ...(ry?.ok ? ry.attention : []),
     ...(mv?.ok ? mv.attention : []),
+    ...(co?.avis && !co.manque ? [co.avis] : []),
   ];
   const mouvement = !mv ? null : mv.ok ? {graphe: mv.graphe, figes: mv.figes, presque_immobile: mv.calmes, vides: mv.vides, fin_tenue_s: mv.fin_tenue_s, part_figee: mv.part_figee} : {ok: false, pourquoi: mv.pourquoi};
   const nonFait = [r.ok ? null : `Textes : ${r.pourquoi}`, ry && !ry.ok ? `Rythme : ${ry.pourquoi}` : null, mv && !mv.ok ? `Mouvement : ${mv.pourquoi}` : null].filter(Boolean);
   const bilan = aCorriger.length ? `${aCorriger.length} problème(s) à corriger avant de livrer.`
     : aRegarder.length ? `Rien de sûr à corriger ; ${aRegarder.length} point(s) à regarder.`
-      : 'Aucun mot collé, aucun texte coupé ni caché ; accroche, voix, rythme et mouvement sans remarque.';
+      : 'Aucun mot collé, aucun texte coupé ni caché ; accroche, voix, rythme, mouvement et couleurs sans remarque.';
   const {phrases: _p, ...textesDetail} = r;
   sortir({ok: r.ok, bilan, a_corriger: aCorriger, a_regarder: aRegarder, ...(nonFait.length ? {non_controle: nonFait} : {}),
-    ...(secondRegard ? {second_regard: secondRegard} : {}), ...textesDetail, voix, rythme: ry, mouvement, phrases: r.phrases ?? []}, aCorriger.length ? 2 : 0);
+    ...(secondRegard ? {second_regard: secondRegard} : {}), ...textesDetail, voix, rythme: ry, mouvement, ...(co?.couleurs ? {couleurs: {ok: co.ok, fichier: co.couleurs.join(' / ')}} : {}), phrases: r.phrases ?? []}, aCorriger.length ? 2 : 0);
 } catch (e) {
   sortir({erreur: e.message}, 1);
 }

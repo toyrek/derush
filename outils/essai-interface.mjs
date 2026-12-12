@@ -20,9 +20,11 @@
 //   {"jusqua": "expression", "max": 15000} attend que l'expression soit vraie
 //   {"capture": "chemin.png"}             capture la fenêtre
 // DERUSH_ESSAI_ECHELLE=2 prend des captures deux fois plus fines (pour la documentation).
+// DERUSH_CHROME=<programme> : le Chrome à lancer (sous Windows ou Linux, ou un autre que celui du Mac).
 // La page expose window.derush : aller(t), lire(), pause(), temps(), ajouterEffet(modele, t), selectionner(id), projet(), style().
 import {spawn} from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const [adresse, fichierEtapes, largeur = '1480', hauteur = '920'] = process.argv.slice(2);
@@ -39,10 +41,14 @@ const url = (() => {
 })();
 if (!new URL(url).searchParams.has('c')) console.log('⚠️ l’adresse ne porte pas la clé de la fenêtre (« ?c=… ») : Dérush refusera la page (voir l’en-tête de ce fichier)');
 const etapes = JSON.parse(fs.readFileSync(fichierEtapes, 'utf8'));
-const ICI = process.env.TMPDIR || '/tmp';
+const ICI = process.env.TMPDIR || os.tmpdir();
+// le Chrome donné, sinon celui du Mac, de Windows ou de Linux, là où il s'installe d'habitude
+const CHROME = process.env.DERUSH_CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((c) => fs.existsSync(c));
+if (!CHROME) { console.error('Chrome introuvable : DERUSH_CHROME=<programme> pour en donner un.'); process.exit(1); }
 const PORT = 9341;
 const attendre = (ms) => new Promise((ok) => setTimeout(ok, ms));
-const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [
+const chrome = spawn(CHROME, [
   '--headless=new', '--hide-scrollbars', `--user-data-dir=${path.join(ICI, 'derush-essai-chrome')}`, `--force-device-scale-factor=${Number(process.env.DERUSH_ESSAI_ECHELLE) || 1}`, `--window-size=${largeur},${hauteur}`,
   // un faux micro et une fausse caméra, acceptés sans question : pour essayer « Enregistrer » sans matériel
   '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
