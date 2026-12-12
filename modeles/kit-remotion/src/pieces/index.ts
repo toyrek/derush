@@ -11,5 +11,6 @@ export {VieuxPapier} from './VieuxPapier';
 export {CasesQuiSeDessinent} from './CasesQuiSeDessinent';
 export {BoutonAbonnement} from './BoutonAbonnement';
 export {CartonDeFin} from './CartonDeFin';
+export {TitreVoyage, TrajetVoyage} from './BilletVoyage';
 export {ACCENT, ZONE_SURE, arrive, glisse, largeurTexte, lignesDe, progres, sortie, tailleQuiTient, usePolices} from './commun';
 export type {Mot} from './SousTitres';

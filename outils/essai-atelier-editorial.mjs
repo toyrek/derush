@@ -19,12 +19,40 @@ const {dossierPublication,etatAnalyse,notesVideos}=await import('../lib/publicat
 const {profilsConnecteurs}=await import('../lib/porte-apps.mjs');
 const {ouvrirGestesGemini}=await import('../lib/gestes-gemini.mjs');
 const {ecrireJson,renommer}=await import('../lib/outils.mjs');
-const {clesPropres,valeurCle}=await import('../public/moteur.js');
+const {clesPropres,valeurCle,volumeDuRendu}=await import('../public/moteur.js');
 const {instantCommun}=await import('../public/correspondance.js');
 const {pistePropre,motsDePiste}=await import('../public/pistes-texte.js');
 const {chercherOutils,ressourcePorte}=await import('../lib/guide-porte.mjs');
-const {phrases,chercherDit}=await import('../lib/porte-ia.mjs');
+const {phrases,chercherDit,avancementDuMontage,outilsServeur}=await import('../lib/porte-ia.mjs');
+const {livraisons}=await import('../lib/claude.mjs');
 let n=0; const verifier=(nom,ok)=>{assert.ok(ok,nom);n++;console.log('✓ '+nom);};
+{
+  const atelier=path.join(racine,'copies'), dossier=path.join(atelier,'rendu','livraison');
+  fs.mkdirSync(dossier,{recursive:true});
+  const film=path.join(dossier,'copie.mp4'), fiche=path.join(dossier,'livraison.json');
+  fs.writeFileSync(film,Buffer.alloc(11000));
+  const creation=fs.statSync(film).birthtimeMs, debut=creation-1000, avant=new Date(creation-60000);
+  fs.utimesSync(film,avant,avant);
+  verifier('un ancien rendu non déclaré reste écarté',livraisons(atelier,debut).length===0);
+  fs.writeFileSync(fiche,JSON.stringify([{fichier:'copie.mp4',titre:'Version animée'}]));
+  verifier('une copie neuve et déclarée peut garder la date du MP4 original',livraisons(atelier,debut)[0]?.titre==='Version animée');
+  fs.utimesSync(fiche,avant,avant);
+  verifier('un ancien manifeste ne fait pas ressortir la copie',livraisons(atelier,debut).length===0);
+  const plusTard=new Date(creation+60000);
+  fs.utimesSync(fiche,plusTard,plusTard);
+  verifier('réécrire le manifeste seul ne livre pas une ancienne vidéo',livraisons(atelier,creation+30000).length===0);
+}
+{
+  const c={moteur:'codex',etape:'claude',progression:1};
+  const file={enCours:{id:7,progression:.43,meta:{type:'rendu',sequence:'V2',ia:'ChatGPT'}}};
+  const suivi=avancementDuMontage(c,file,'V2');
+  verifier('le suivi voit la progression du rendu de ChatGPT sur sa vidéo',suivi.rendu===7 && suivi.progression===.43 && suivi.etape==='claude');
+  verifier('aucun faux 100 % pendant la réflexion ou le rendu d’une autre vidéo',avancementDuMontage(c,null,'V2').progression===undefined && avancementDuMontage(c,file,'V1').progression===undefined);
+  verifier('la préparation et le rendu d’une autre IA restent distincts',avancementDuMontage({...c,etape:'preparation',progression:.22},file,'V2').progression===.22 && avancementDuMontage({...c,moteur:'claude'},file,'V2').rendu===undefined);
+  const porte=outilsServeur({P:{racine}},{creerVideo:()=>({etat:'erreur',erreur:'Mixage interrompu'})});
+  const refus=await porte.creer_video({attendre:true}).catch(e=>e.message);
+  verifier('si le mixage échoue, creer_video le dit au lieu de renvoyer le dernier succès',refus==='Mixage interrompu');
+}
 try {
   const P=new Projet(path.join(racine,'Interview')), E=outilsEditoriaux(()=>P), S=outilsPublication(()=>P);
   const vid=path.join(P.racine,'vidéos','livree.mp4');fs.mkdirSync(path.dirname(vid),{recursive:true});
@@ -77,6 +105,15 @@ try {
   verifier('Le glossaire se garde seul, sans toucher aux pistes',glossaireSeul.glossaire.length===2 && glossaireSeul.active==='fr' && glossaireSeul.langues.fr.length===1);
   const cles=clesPropres({gain:[{temps:2,valeur:-12},{temps:0,valeur:0}],zoom:[{temps:0,valeur:1},{temps:2,valeur:2}]});
   verifier('Les points sont triés et interpolés dans le même moteur',valeurCle(cles,'gain',1)===-6 && valeurCle(cles,'zoom',1)===1.5);
+  const musique = {debut:{image:78}, son:{gain_db:6}, fondu:{quoi:'son',entree:3,sortie:3},
+    cles:clesPropres({gain:Array.from({length:34}, (_, i) => ({temps:i*1.6, valeur:i%2 ? 6 : -8, courbe:'douce'}))})};
+  const volume = volumeDuRendu(musique,78,1685,30);
+  const niveaux = Array.from({length:1685}, (_,i) => volume(i));
+  verifier('Une musique amplifiée garde ses fondus et ses crêtes sans dépasser la profondeur de FFmpeg',
+    new Set(niveaux).size<=98 && volume(0)===0 && volume(1685)===0 && Math.max(...niveaux)===10**(6/20));
+  verifier('Le gain fixe et les points sous 0 dB gardent leur précision, même avec le son en avance',
+    volumeDuRendu({son:musique.son},0,600,30)===10**(6/20) &&
+    volumeDuRendu({...musique,cles,fondu:null},48,600,30)(60)===10**(-6/20));
   const verrou=E.regler_protection({piste:'montage',debut:0,fin:1}).donnees[0];
   assert.throws(()=>P.appliquer({montage:[]}),/protégé/);verifier('Une retouche protégée est annulée aussi sur disque',P.d.montage.length===1 && new Projet(P.racine).d.montage.length===1);
   E.regler_protection({retirer:verrou.id});

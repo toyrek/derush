@@ -235,6 +235,12 @@ export async function resolve(specifier, context, next) {
     let num = 0;
     const attente = new Map();
     const erreursPage = [];
+    // Chrome peut terminer avant d’accuser réception de Browser.close.
+    // Libérer aussi tout appel en cours si la fenêtre disparaît pendant l’essai.
+    sock.onclose = () => {
+      for (const repondre of attente.values()) repondre({error:{message:'Le navigateur d’essai est fermé.'}});
+      attente.clear();
+    };
     sock.onmessage = (m) => {
       const j = JSON.parse(m.data);
       if (j.id && attente.has(j.id)) { attente.get(j.id)(j); attente.delete(j.id); }
@@ -337,13 +343,42 @@ export async function resolve(specifier, context, next) {
     essai('sur un portable, le chat, le zoom, les deux vues et le lecteur sont accessibles en Suivi', await js(`['#cl-texte', '.outils-tl [data-a=tout]', '[data-a=tl-precis]', '.rush-apercu'].every((s) => {const e=document.querySelector(s), b=e.getBoundingClientRect();return b.height>0 && b.bottom<=innerHeight && b.right<=innerWidth && e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));})`));
     essai('la préférence de mouvement réduit est respectée', await js("parseFloat(getComputedStyle(document.querySelector('.rush-image')).transitionDuration) === 0"));
     await capture('01d-portable');
+    const hauteurPortable = await hauteur();
+    await touche('f', 'KeyF', 70);
+    essai('F agrandit le lecteur au clavier sans déplacer la tête de lecture',
+      await js("document.querySelector('#b-grand-lecteur').getAttribute('aria-pressed') === 'true' && document.activeElement.id === 'ecran' && document.querySelector('#visionneuse').offsetWidth === innerWidth")
+      && avantVue[0] === await js("window.derush.temps()"));
+    await touche('Escape', 'Escape', 27);
+    essai('Échap rétablit les panneaux et leur disposition', await js("!document.querySelector('.grand-lecteur') && document.querySelector('#b-grand-lecteur').getAttribute('aria-pressed') === 'false'") && await hauteur() === hauteurPortable);
     await cdp('Emulation.setDeviceMetricsOverride', {width: 1024, height: 600, deviceScaleFactor: 1, mobile: false});
+    await taper('#cl-texte', 'Garde le son du lac.');
+    await touche('f', 'KeyF', 70);
+    essai('écrire dans le brouillon n’active pas le grand lecteur', await js("!document.querySelector('.grand-lecteur') && document.activeElement.id === 'cl-texte'"));
+    await clic('[data-cl=preparer]');
+    essai('la demande guidée s’ouvre sur une timeline vide, sans proposer une fausse retouche',
+      await js("!!document.querySelector('.preparer[role=dialog][aria-modal=true]') && !document.querySelector('.preparer option[value=passage],.preparer option[value=reprise]') && !document.querySelector('.preparer .direction-contexte').textContent.includes('Image et son')"));
+    await clic('.preparer [data-annuler]');
+    essai('annuler ne change pas le brouillon et redonne la main au clavier', await js("document.querySelector('#cl-texte').value === 'Garde le son du lac.' && document.activeElement.dataset.cl === 'preparer'"));
+    await clic('[data-cl=preparer]');
+    await js(`for (const [k,v] of Object.entries({intention:'extraits',duree:'30',style:'reportage'})) document.querySelector('.preparer [name='+k+']').value = v;`);
+    await clic('.preparer input[value=mouvement]');
+    await clic('.preparer [data-inserer]');
+    const demandeGuidee = await js("document.querySelector('#cl-texte').value");
+    essai('le style, le minutage par extrait et les animations complètent le brouillon sans lancer l’IA',
+      demandeGuidee.startsWith('Garde le son du lac.') && demandeGuidee.includes('par extrait de 30 secondes') && demandeGuidee.includes('les sons du lieu')
+      && demandeGuidee.includes('Anime les éléments') && !demandeGuidee.includes('écoute le rendu') && !(await appels('/claude\\/demander/')).length && !lancements().length);
     await taper('#cl-texte', longMessage);
     essai('un long message avec une vidéo de référence défile et laisse la flèche accessible sur un portable',
       await envoiVisible() && await js("document.querySelector('#cl-texte').scrollHeight > document.querySelector('#cl-texte').clientHeight"));
     await js("const champEssai = document.querySelector('#cl-texte'); champEssai.value = ''; champEssai.dispatchEvent(new Event('input', {bubbles:true}));");
     await cdp('Emulation.clearDeviceMetricsOverride');
     await cdp('Emulation.setEmulatedMedia', {features: []});
+    // Chrome applique la nouvelle taille au prochain dessin. Mesurer le bouton après ce dessin.
+    await js("new Promise(fini => requestAnimationFrame(() => requestAnimationFrame(() => fini(true))))");
+    essai('après redimensionnement le bouton de la voix off reste visible et accessible', await js(`(() => {
+      const b = document.querySelector('#claude [data-cl=vo-replier]'), r = b.getBoundingClientRect();
+      return r.width > 0 && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })()`));
     await clic('#claude .vo-carte [data-cl="vo-replier"]');
     essai('la carte se replie en une ligne qui dit l’essentiel (« conseillée »), et se rouvre',
       await jusqua("document.querySelector('#claude .vo-carte.replie')") && /conseillée/.test(await texteDe('#claude .vo-carte.replie .vo-carte-tete small'))
@@ -583,6 +618,8 @@ export async function resolve(specifier, context, next) {
     await clic('.studio-prises .studio-indications summary');
     await taper('.studio-prises [data-ton]','Avec curiosité');
     await taper('.studio-prises [data-pause]','Respire à la fin');
+    essai('les repères du studio distinguent le temps de lecture estimé et les bornes du film',await jusqua("document.querySelector('.studio-prises [data-diagnostic]')?.textContent.includes('Repères de lecture') && document.querySelectorAll('.studio-prises [data-debit]').length===2 && !document.querySelector('.studio-prises [data-debut]').value",3000));
+    await capture('studio-00-textes');
     await clic('.studio-prises [data-action="inviter"]');
     essai('le monteur obtient le lien et le QR dans l’éditeur',await jusqua("document.querySelector('.studio-prises [data-lien]')?.value.includes('/#') && document.querySelector('.studio-prises [data-qr] svg path')"));
     lienMobile=await js("document.querySelector('.studio-prises [data-lien]').value");
@@ -897,7 +934,7 @@ export async function resolve(specifier, context, next) {
       const dernierePrise = r.passages[1];
       essai('le MP4 ne contient pas les trois secondes du décompte',dernierePrise && dernierePrise.sortie - dernierePrise.entree < 2.8);
     }
-    try { await cdp('Browser.close'); } catch { /* déjà fermé */ }
+    try { await Promise.race([cdp('Browser.close'),dormir(2500)]); } catch { /* déjà fermé */ }
     sock.close();
     await Promise.race([ctx.file.vide(), dormir(20000)]);
     essai('le serveur n’a laissé tomber aucune erreur', tombes.length === 0, tombes.map((e) => String(e?.stack ?? e).slice(0, 300)));

@@ -58,12 +58,28 @@ Donne une note sur 10 pour TikTok, Instagram Reels et YouTube Shorts, avec une p
 est plus ou moins à sa place (durée, ton, recherche, partage en privé). Les trois réseaux récompensent d'abord la même
 chose : qu'on regarde jusqu'au bout et qu'on partage.
 
+## Le format et les voix
+
+Sur un vlog en voix continue, écoute les pauses signalées. Une transcription peut sauter une réaction brève ou une voix couverte par la foule. Distingue un silence du mixage, une respiration sur la musique et une phrase mal reconnue. Donne le temps précis de la correction et vérifie la version après rendu. Une relance naturelle entre deux personnes vaut souvent mieux qu'une phrase de narration ajoutée.
+
+Lis d'abord les intentions de la vidéo quand elles figurent dans `contexte.md`. Une longue explication se juge
+sur la clarté des étapes et des résultats intermédiaires. Dans un sketch, protège la pause qui prépare la chute.
+Dans un clip ou un documentaire, demande ce que racontent le mouvement et le son avant de réclamer de la parole.
+
+En voix continue, écoute les raccords du son direct avec la narration si tu peux entendre. Sinon indique la
+limite. Les mots transcrits pointent des passages à vérifier, y compris les intervalles de plus de 0,85 seconde.
+Une pause peut contenir un rire, une respiration, de la musique ou un son du lieu. Préfère une réaction réelle
+dans son contexte à du remplissage. Ne réécris pas les propos des personnes. Vérifie la lisibilité des visages
+et des textes ensemble. Pour tester une idée, précise le passage à modifier, ce qui doit rester identique et
+la mesure à comparer sur une même période. Une comparaison décrit un écart sans en prouver la cause.
+
 ## Les tendances
 
-Si tu as la recherche sur le web : deux ou trois recherches ciblées sur le sujet de la vidéo et son format (pas une
-recherche générale), des sources de moins de trois mois si possible, l'adresse et la date de chacune. Préfère ce que
-les réseaux publient eux-mêmes et les études chiffrées aux articles de blog. Sans recherche, ou si elle ne donne rien de
-sûr : ne remplis pas la liste avec des généralités, appuie-toi sur reperes.md et dis-le dans `limites`.
+Si tu as la recherche web, fais deux ou trois recherches ciblées sur le sujet et le format. Garde des pages
+précises en HTTPS avec une date de publication ou de mise à jour des trente derniers jours, au format
+AAAA-MM-JJ ou AAAA-MM. Distingue publicité, classement, étude et exemple. Dis quels pays et quelles périodes
+sont couverts. Ne déduis pas les coupes d'une simple légende. Si tu ne peux pas établir de tendance récente,
+laisse la liste vide et explique pourquoi dans `limites`. Les repères de fond restent utiles.
 
 Ne recommande jamais d'utiliser une musique ou une vidéo dont la personne n'a pas les droits, ni de faire croire à
 quelque chose de faux pour accrocher.

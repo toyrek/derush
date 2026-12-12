@@ -5,6 +5,8 @@ description: Deterministic audio production execution Skill for the AI Video Pro
 
 # audio-production
 
+> **Dans Dérush, décembre 2026.** Mesure le mix final après encodage, avec sa cible de niveau et son plafond de crête. Vérifie aussi les écarts entre répliques, le premier mot après une coupe et la musique sur les passages calmes. Garde des pistes séparées. Utilise la mesure locale de Dérush et évite une deuxième normalisation si la sortie respecte déjà la cible.
+
 Machine interface: `audio-production run - --json` with a `audio-production/request@1` document on stdin; exactly one
 `audio-production/response@1` document on stdout. `skill --json` prints the contract, `doctor --json` the environment,
 `plan - --json` a dry run, `validate - --json` a schema check.

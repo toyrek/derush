@@ -59,7 +59,16 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64').replace(/=+
 if (a[0] === '--version') { console.log('codex-cli 99.0.0'); process.exit(0); }
 if (a[0] === 'login' && a[1] === 'status') { noter('status'); if (fs.existsSync(auth)) { console.log('Logged in using ChatGPT'); process.exit(0); } console.log('Not logged in'); process.exit(1); }
 if (a[0] === 'login') { noter('login'); console.log('Starting local login server on http://localhost:1455.'); console.log('If your browser did not open, navigate to this URL to authenticate:'); console.log(''); console.log('https://auth.openai.com/oauth/authorize?response_type=code&client_id=essai&state=etat-essai');
-  setTimeout(() => { fs.mkdirSync(maison, {recursive: true}); fs.writeFileSync(auth, JSON.stringify({auth_mode: 'chatgpt', tokens: {id_token: b64({alg: 'none'}) + '.' + b64({sub: process.env.FAUX_SUB || 'sub-deux', email: 'deux@example.com'}) + '.x', account_id: 'acc'}})); }, 250); setTimeout(() => process.exit(0), 900); return; }
+  // Le troisième essai choisit le compte AVANT de terminer la connexion. Il libère lui-même la réponse.
+  const autoriser = ${JSON.stringify(path.join(T,'connexion-trois'))};
+  const fin = Date.now()+15000;
+  const connecter = () => {
+    if (Date.now() > fin) return process.exit(1);
+    if (process.env.FAUX_SUB === 'sub-trois' && !fs.existsSync(autoriser)) return setTimeout(connecter,40);
+    fs.mkdirSync(maison, {recursive: true}); fs.writeFileSync(auth, JSON.stringify({auth_mode: 'chatgpt', tokens: {id_token: b64({alg: 'none'}) + '.' + b64({sub: process.env.FAUX_SUB || 'sub-deux', email: 'deux@example.com'}) + '.x', account_id: 'acc'}}));
+    setTimeout(() => process.exit(0),650);
+  };
+  setTimeout(connecter,250); return; }
 if (a[0] === 'logout') { noter('logout'); fs.rmSync(auth, {force: true}); process.exit(0); }
 if (a[0] === 'app-server') { noter('app-server'); const part = Number((() => { try { return fs.readFileSync(path.join(maison, 'part.txt'), 'utf8'); } catch { return '9'; } })());
   let t = ''; process.stdin.on('data', (d) => { t += d; let i; while ((i = t.indexOf('\\n')) >= 0) { const l = t.slice(0, i); t = t.slice(i + 1); const m = JSON.parse(l);
@@ -206,6 +215,7 @@ try {
   essai('« ajouter » : le compte est créé et sa page de connexion s’ouvre ; Dérush ne le choisit pas', r.code === 200 && /^c-/.test(trois?.id ?? '') && /navigateur/.test(r.j.message) && !r.j.comptes.find((k) => k.id === trois.id)?.actif, r);
   r = await api('POST', '/api/comptes/codex/choisir', {id: trois.id});
   const refusAvant = r;
+  fs.writeFileSync(path.join(T,'connexion-trois'),'ok');
   await jusqua(() => fs.existsSync(path.join(C.dossierCompte('codex', trois.id), 'auth.json')));
   essai('un compte pas encore connecté ne peut pas être choisi (sinon l’IA s’arrêterait net)', refusAvant.code === 400 && /pas connecté/.test(refusAvant.j?.erreur ?? refusAvant.j?.message ?? ''), refusAvant);
   r = await api('GET', `/api/connexions?compte=codex:${trois.id}`);

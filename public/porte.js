@@ -251,6 +251,8 @@ export function creerPorte(c) {
       return simuler({gestes}, ia, gestes.length);
     },
     creer_variante(a) { return c.changerSequence('/api/sequences',{copier:a.sequence || P().sequence,nom:String(a.nom || '').slice(0,80),ouvrir:true}); },
+    creer_premiere_coupe(a) { return c.changerSequence('/api/sequences/premiere-coupe',a); },
+    caler_voix_off(a) { return c.changerSequence('/api/sequences/caler-voix',a); },
     ouvrir_sequence(a) { return c.changerSequence('/api/sequences/activer',{id:a.sequence}); },
     reprendre_livraison(a) { return c.changerSequence('/api/sequences/depuis-ia',{version:a.version,video:a.video ?? 0,ouvrir:true}); },
     simuler_gestes: simuler,

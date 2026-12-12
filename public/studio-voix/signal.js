@@ -1,3 +1,33 @@
+// Lecture sur le téléphone. Un son peut être de la voix, du bruit ou un effet.
+// On avertit sur le niveau et la durée audible, sans juger les mots ni bloquer une prise.
+export function diagnosticPrise(tampon) {
+  const pas = Math.max(1, Math.round(tampon.sampleRate * .02));
+  const energie = new Float64Array(Math.ceil(tampon.length / pas));
+  let crete = 0, limites = 0;
+  for (let c = 0; c < tampon.numberOfChannels; c++) {
+    const canal = tampon.getChannelData(c);
+    for (let i = 0; i < canal.length; i++) {
+      const amplitude = Math.abs(canal[i]);
+      if (amplitude >= .997) limites++;
+      if (amplitude > crete) crete = amplitude;
+      energie[Math.floor(i / pas)] += amplitude * amplitude;
+    }
+  }
+  let premier = -1, dernier = -1, niveau = 0;
+  for (let i = 0; i < energie.length; i++) {
+    const rms = Math.sqrt(energie[i] / (tampon.numberOfChannels * Math.min(pas, tampon.length - i * pas)));
+    if (rms > niveau) niveau = rms;
+    if (rms < Math.max(.002, crete * .025)) continue;
+    if (premier < 0) premier = i;
+    dernier = i;
+  }
+  const audible = premier < 0 ? 0 : (Math.min(tampon.length, (dernier + 1) * pas) - premier * pas) / tampon.sampleRate;
+  const alerte = niveau < .002 ? 'Presque aucun son. Vérifie le micro et réécoute avant de garder.'
+    : limites >= Math.max(6, tampon.length * tampon.numberOfChannels * .003) ? 'Le son risque de saturer. Éloigne un peu le micro.'
+      : niveau < .018 ? 'Le son est faible. Essaie de te rapprocher du micro.' : '';
+  return {audible, alerte};
+}
+
 // Le graphe représente l’amplitude du signal. Le micro ne se branche jamais sur les haut-parleurs.
 export function creerVisualiseur(toile, niveau) {
   const dessin = toile.getContext('2d');
@@ -152,6 +182,7 @@ export function creerVisualiseur(toile, niveau) {
         }
       }
       afficher({points, duree: tampon.duration});
+      return diagnosticPrise(tampon);
     } catch {
       if (version === generation && !mesure) niveau.textContent = 'Aperçu indisponible';
     }

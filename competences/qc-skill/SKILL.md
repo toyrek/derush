@@ -5,6 +5,8 @@ description: Deterministic media quality control / validation. Measures and chec
 
 # qc-skill
 
+> **Dans Dérush, décembre 2026.** Pour vérifier le calage, compare la piste active aux paroles audibles. Impact signale les phrases affichées en avance et les changements de texte au milieu d’un mot. Valide les alertes sur le rendu. Un grand titre animé peut déjà porter le chiffre prononcé. Ne le double pas. Une transcription absente ou incertaine exige une écoute. Utilise seulement les règles disponibles dans la commande locale.
+
 ## Commands
 
 ```bash

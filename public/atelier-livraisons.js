@@ -50,6 +50,43 @@ export function lireTableau(texte, duree) {
   return {points, ignorees};
 }
 export const pointsDuTableau = (texte, duree) => lireTableau(texte, duree).points;
+// Conserver les temps réellement mesurés. Une courbe de rétention peut dépasser 100 %.
+// On rapproche les mêmes secondes dans les deux exports, sans inventer de point intermédiaire.
+export function comparerRetention(a,b) {
+  const borne=Math.min(a.duree,b.duree);
+  const index=new Map(b.points.map(p=>[Math.round(p.temps*1000),p]));
+  const communs=[];
+  for(const p of a.points){
+    const q=index.get(Math.round(p.temps*1000));
+    if(!q||Math.max(p.temps,q.temps)>borne)continue;
+    communs.push({temps:p.temps,a:p.pourcent,b:q.pourcent,ecart:p.pourcent-q.pourcent});
+  }
+  if(communs.length<=6)return communs;
+  const retenus=new Set();
+  for(const t of [3,6,15,30,borne/2,borne]){
+    if(t>borne)continue;
+    const point=communs.reduce((x,y)=>Math.abs(y.temps-t)<Math.abs(x.temps-t)?y:x);
+    retenus.add(point);
+  }
+  return [...retenus].sort((x,y)=>x.temps-y.temps);
+}
+
+function dessinerComparaison(zone,a,b,film) {
+  if(!b.points?.length){zone.textContent='Aucune mesure sur la seconde vidéo. Choisis cette vidéo en haut pour y importer sa courbe.';return;}
+  const fin=Math.max(a.duree,b.duree);
+  const max=Math.max(100,...a.points.map(p=>p.pourcent),...b.points.map(p=>p.pourcent));
+  const trace=(r,couleur)=>'<polyline fill="none" stroke="'+couleur+'" vector-effect="non-scaling-stroke" stroke-width="2" points="'+
+    r.points.map(p=>(600*p.temps/fin).toFixed(2)+','+(120-120*p.pourcent/max).toFixed(2)).join(' ')+'"/>';
+  const nombre=x=>x.toLocaleString('fr-FR',{maximumFractionDigits:1});
+  const lignes=comparerRetention(a,b);
+  zone.innerHTML='<div class="imp-retete"><b>Vidéo ouverte</b><b>Seconde vidéo</b></div>'+
+    '<svg class="imp-courbes" viewBox="0 0 600 120" preserveAspectRatio="none" role="img" aria-label="Rétention comparée en secondes">'+trace(a,'#80dfc6')+trace(b,'#ff8b79')+'</svg>'+
+    '<div class="imp-retete"><span>0 s</span><span>'+nombre(fin)+' s</span></div>'+
+    (lignes.length?'<p>Aux mêmes instants, vidéo ouverte moins seconde vidéo</p><div class="imp-releve">'+lignes.map(p=>'<button class="btn petit" data-instant="'+p.temps+'"><b>'+nombre(p.temps)+' s</b><span>'+nombre(p.a)+' %</span><span>'+nombre(p.b)+' %</span><strong>'+(p.ecart>0?'+':'')+nombre(p.ecart)+' pts</strong></button>').join('')+'</div>':'<p>Aucun instant commun aux relevés. Les deux tracés restent consultables.</p>')+
+    '<p>Compare des vidéos de durée proche, sur le même réseau, à audience et délai de mesure comparables. Un écart seul ne donne pas sa cause.</p>';
+  zone.querySelectorAll('[data-instant]').forEach(x=>{x.onclick=()=>{film.currentTime=Number(x.dataset.instant);};});
+}
+
 export async function relireLivraison(nom,{zone,info,el,esc,bouton,select,actions,api,commande,urlVideo,actif,viser,fermer}) {
   const {videos}=await api('GET','/api/publication/videos');if(!actif())return;
   if(!videos.length){zone.textContent='Rends d’abord une vidéo.';return;}
@@ -77,6 +114,24 @@ export async function relireLivraison(nom,{zone,info,el,esc,bouton,select,action
         const chutes=points.filter((p)=>p.variation<0).sort((a,b)=>a.variation-b.variation).slice(0,8);
         el('[data-chutes]').innerHTML=chutes.map((p,i)=>bouton('chute'+i,p.temps.toFixed(1)+' s · '+p.variation.toFixed(1)+' points'+(p.source?' · '+(p.source.plan??p.source.media):''))).join(' ');
         chutes.forEach((p,i)=>{actions['chute'+i]=()=>{film.currentTime=p.temps;};});
+        const autres=videos.filter(x=>x.nom!==v.nom);
+        if(autres.length){
+          const div=document.createElement('div');
+          div.className='imp-comparaison';
+          div.innerHTML='<label>Comparer la rétention avec '+select('comparer-avec',[['','Choisir une autre version'],...autres.map(x=>[x.nom,x.titre+' · '+x.nom])])+'</label><div data-comparaison></div>';
+          el('[data-chutes]').after(div);
+          const choix=div.querySelector('select'),zone=div.querySelector('[data-comparaison]');
+          choix.onchange=async()=>{
+            const autre=autres.find(x=>x.nom===choix.value);
+            zone.textContent=autre?'Lecture des mesures…':'';
+            if(!autre)return;
+            const afficher=()=>ici()&&div.isConnected&&choix.value===autre.nom;
+            try{
+              const b=await commande('lire_retention',{video:autre.nom,revision:autre.revision});
+              if(afficher())dessinerComparaison(zone,r,b,film);
+            } catch(e){if(afficher())zone.textContent=e.message;}
+          };
+        }
         el('[data-courbe]').onclick=(e)=>{const rect=e.currentTarget.getBoundingClientRect();film.currentTime=Math.max(0,Math.min(fin,(e.clientX-rect.left)*fin/rect.width));};
       }
       const duree=()=>{const t=Number.isFinite(film.duration)?film.duration:v.duree;if(!(t>0))throw new Error('Attends la lecture de la durée du fichier.');return t;};

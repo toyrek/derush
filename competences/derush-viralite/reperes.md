@@ -1,4 +1,14 @@
-# Repères des réseaux — relevés le 12 novembre 2026
+# Repères des réseaux
+
+## Vérifier une idée de montage · 12 décembre 2026
+
+- [TikTok et la recommandation](https://support.tiktok.com/fr/using-tiktok/exploring-videos/how-tiktok-recommends-content) décrit plusieurs signaux, dont le temps passé et les passages ignorés. Sur une vidéo parlée, rapproche les départs du public des moments où le fil de la parole se perd. Regarde aussi ce que l’image apporte à cet instant.
+- [YouTube et les moments clés](https://support.google.com/youtube/answer/9314415?hl=fr) aide à relire les premières secondes, les pics et les baisses. Un pic peut signaler une relecture pour comprendre. Vérifie les mots, le rythme et la lisibilité avant d’imiter le passage.
+- [Les Reels de test](https://about.fb.com/news/2024/12/trial-reels-try-content-non-followers-first-see-what-perfoms-best/) permettent de tester un format auprès de personnes qui ne suivent pas le compte si la fonction est disponible. Laisse la personne décider de la diffusion.
+
+Deux exemples à dater et à vérifier de nouveau avant de les présenter comme actuels. [La sélection de voyage du 23 novembre](https://myglobie.com/fr/tendances/2026-11-23/) décrit un montage de détails locaux à Strasbourg. Pour un autre voyage, essaie un lieu reconnaissable, le geste d’une personne puis sa réaction. [La sélection de décembre](https://katall.fr/trend-tiktok) décrit des contrastes en deux temps. Essaie une annonce puis une image qui change son sens. Ce sont des pistes de création. Leurs résultats ne se transposent pas d’un compte à l’autre.
+
+## Repères relevés le 12 novembre 2026
 
 Ce fichier sépare ce que les réseaux disent eux-mêmes, ce que montrent les études chiffrées, et les estimations qui
 circulent. Les réseaux ne publient ni leurs formules ni leurs seuils : tout chiffre de « seuil » est une estimation.

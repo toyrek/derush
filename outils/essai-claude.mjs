@@ -104,7 +104,13 @@ const FAUX_CODEX = path.join(B, 'faux-codex.mjs');
 fs.writeFileSync(FAUX_CODEX, `import fs from 'node:fs';
 const noter = (x) => fs.appendFileSync(process.env.FAUX_JOURNAL, JSON.stringify({pid: process.pid, ...x}) + '\\n');
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
-if (process.argv.includes('app-server')) process.exit(0); // la lecture des quotas : rien à dire
+if (process.argv.includes('app-server')) {
+  if (!process.env.FAUX_RELECTURE) process.exit(0);
+  process.stdin.on('data',d=>{
+    if (String(d).includes('initialize"')) out({id:1,result:{}});
+    if (String(d).includes('rateLimits/read')) out({id:2,result:{rateLimits:{primary:{usedPercent:8,windowDurationMins:300}}}});
+  });
+} else {
 // ses fonctions, comme « codex features list » : il connaît les plugins, les applications et la mémoire, pas le navigateur
 if (process.argv.includes('features') && process.argv.includes('list')) {
   process.stdout.write(['apps                          stable             true', 'image_generation              stable             true', 'memories                      stable             true',
@@ -112,8 +118,9 @@ if (process.argv.includes('features') && process.argv.includes('list')) {
   process.exit(0);
 }
 if (process.argv.includes('debug') && process.argv.includes('models')) {
-  out({models:[{slug:'gpt-6.2-astra',visibility:'list',supported_reasoning_levels:[{effort:'low'},{effort:'high'},{effort:'ultra'},{effort:'persistent'}]},
-    {slug:'modele-court',visibility:'list',supported_reasoning_levels:[{effort:'medium'},{effort:'high'}]}]});
+  out({models:[{slug:'gpt-6.2-astra',visibility:'list',supported_reasoning_levels:[{effort:'low'},{effort:'high'},{effort:'max'},{effort:'ultra'},{effort:'persistent'}]},
+    {slug:'modele-court',visibility:'list',input_modalities:['text','image','audio'],supported_reasoning_levels:[{effort:'medium'},{effort:'high'}]},
+    {slug:'gpt-6.3-astra',visibility:'list',input_modalities:['text','image','audio'],supported_reasoning_levels:[{effort:'max'},{effort:'ultra'}]}]});
   process.exit(0);
 }
 let demande = '';
@@ -152,11 +159,17 @@ process.stdin.on('end', () => {
     setInterval(() => {}, 1000);
     return;
   }
+  if (process.env.FAUX_RELECTURE) {
+    fs.mkdirSync('rendu',{recursive:true});
+    const corrige=demande.includes('Contrôle final demandé par Dérush');
+    fs.copyFileSync(process.env.FAUX_RELECTURE+(corrige?'apres':'avant')+'.mp4','rendu/final.mp4');
+  }
   out({type: 'item.completed', item: {type: 'agent_message', text: 'Réponse du faux Codex.'}});
   out({type: 'turn.completed', usage: {}});
   // sa réponse est donnée, mais il ne se ferme pas (une commande restée ouverte derrière lui)
   if (process.env.FAUX_CODEX_RESTE === '1') setInterval(() => {}, 1000);
 });
+}
 `);
 const vrai = (f) => `${pathToFileURL(path.join(D, 'lib', f)).href}?vrai`;
 fs.writeFileSync(path.join(B, 'faux-ia.mjs'), `export * from '${vrai('ia.mjs')}';
@@ -198,7 +211,7 @@ export * from '${vrai('pack.mjs')}';
 export async function exporterPack(P) {
   const dossier = path.join(P.racine, 'exports', 'pack-neuf-' + Date.now());
   fs.mkdirSync(path.join(dossier, 'remotion'), {recursive: true});
-  fs.writeFileSync(path.join(dossier, 'montage.json'), '{}');
+  fs.writeFileSync(path.join(dossier, 'montage.json'), JSON.stringify({sources:P.d.medias.map(({id,type})=>({id,type}))}));
   fs.writeFileSync(path.join(dossier, 'CLAUDE.md'), '# essai\\n');
   return {dossier};
 }
@@ -611,7 +624,7 @@ nouvelEssai();
 Object.assign(process.env,{FAUX_CODEX_OK:'1',FAUX_MODE:'quota'});
 P=projet('mcp-relais-en-route');
 const disponibles=donnees(await appeler('lister_ia_montage')).monteurs;
-await essai('le MCP lit le maximum de chaque modèle du compte',()=>disponibles.find(x=>x.ia==='codex').modeles.map(m=>m.effort_max).join(',')==='ultra,high');
+await essai('le MCP lit le maximum de chaque modèle du compte',()=>disponibles.find(x=>x.ia==='codex').modeles.map(m=>m.effort_max).join(',')==='max,high,max');
 const nonAutorise=await appeler('reprendre_montage',{ia:'codex',reference:'a'.repeat(64)},true);
 await essai('une IA interne ne relance pas une autre IA par le MCP',()=>nonAutorise.isError===true);
 const mauvais=await appeler('demander_montage',{consigne:'Un plan',ia:'claude',relais:{...astra,modele:'inconnu'}});
@@ -628,14 +641,16 @@ const clientRetour=await clientQuota('chatgpt');
 const finMcp=donnees(await clientRetour.outil('suivre_montage')), prise=codexLances()[0];
 await clientRetour.fermer();
 await new Promise(ok=>serveurQuota.close(ok));
-await essai('le relais prévu survit au départ du client et monte avec Astra ultra dans le même atelier',()=>debutMcp.relais_prevu.effort==='ultra' && finMcp.etat==='termine' && finMcp.relais_de==='claude'
-  && prise?.modele==='gpt-6.2-astra' && prise.effort==='model_reasoning_effort="ultra"' && prise.atelier===path.join(P.racine,lireEtat(P).atelier)
+await essai('le relais prévu survit au départ du client et monte avec Astra max dans le même atelier',()=>debutMcp.relais_prevu.effort==='max' && finMcp.etat==='termine' && finMcp.relais_de==='claude'
+  && prise?.modele==='gpt-6.2-astra' && prise.effort==='model_reasoning_effort="max"' && prise.atelier===path.join(P.racine,lireEtat(P).atelier)
   && prise.texte.includes('Monte le plan du phare') && prise.texte.includes('Commence par le reflet sur l’eau.') && prise.texte.includes('Garde le bruit des vagues.') && codexLances().length===1);
 nouvelEssai();
 P=projet('mcp-quota-connu');
-const saute=donnees(await appeler('demander_montage',{consigne:'Monte directement le plan suivant.',ia:'claude',relais:astra}));
+const annonceRelais=await appeler('demander_montage',{consigne:'Monte directement le plan suivant.',ia:'claude',relais:astra});
+const saute=donnees(annonceRelais);
+await essai('le texte annonce le vrai modèle et la réflexion du relais',()=>/gpt-6\.2-astra · réflexion max/.test(annonceRelais.content[0].text));
 await attendre(()=>!C.claudeTravaille());
-await essai('quota déjà connu au départ, seule l’IA autorisée monte',()=>saute.ia==='codex' && saute.effort==='ultra' && !lancements().length && codexLances().length===1);
+await essai('quota déjà connu au départ, seule l’IA autorisée monte',()=>saute.ia==='codex' && saute.effort==='max' && !lancements().length && codexLances().length===1);
 nouvelEssai();
 P=projet('mcp-reprise-explicite',{etat:{empreinte:'avant-les-dernieres-coupes'}});
 const attente=donnees(await appeler('demander_montage',{consigne:'Resserre le plan du marché.',ia:'claude'}));
@@ -651,7 +666,7 @@ const effortInconnu=await appeler('reprendre_montage',{reference,ia:'codex',mode
 await essai('une autre vidéo ou un effort indisponible laisse le montage en pause',()=>mauvaiseVideo.isError===true && effortInconnu.isError===true && !codexLances().length);
 // « persistent » (Codex y travaille sans fin prévue) : annoncé par le modèle, jamais proposé ni accepté par Dérush
 const sansFin=await appeler('reprendre_montage',{reference,...astra,effort:'persistent'});
-await essai('« persistent », que le modèle annonce, n’est ni listé ni accepté : le maximum reste « ultra »',()=>sansFin.isError===true && !codexLances().length
+await essai('« persistent », que le modèle annonce, n’est ni listé ni accepté : le maximum reste « max »',()=>sansFin.isError===true && !codexLances().length
   && disponibles.find(x=>x.ia==='codex').modeles.every(m=>!(m.efforts??[]).includes('persistent') && m.effort_max!=='persistent'));
 const doubles=await Promise.all([appeler('reprendre_montage',{reference,...astra}),appeler('reprendre_montage',{reference,...astra})]);
 await attendre(()=>!C.claudeTravaille());
@@ -673,7 +688,7 @@ await attendre(()=>!C.claudeTravaille());
 const relaisEpuise=donnees(await appeler('suivre_montage'));
 await essai('le relais tombe lui aussi sur un quota, le projet retrouve une pause reprenable sans repartir en boucle',
   ()=>relaisEpuise.etat==='quota_atteint' && relaisEpuise.ia==='codex' && relaisEpuise.modele==='gpt-6.2-astra'
-    && relaisEpuise.effort==='ultra' && relaisEpuise.relais_de==='claude' && !!relaisEpuise.reprise?.reference
+    && relaisEpuise.effort==='max' && relaisEpuise.relais_de==='claude' && !!relaisEpuise.reprise?.reference
     && !relaisEpuise.livraison && lancements().length===1 && codexLances().length===1);
 delete process.env.FAUX_CODEX_QUOTA;
 finEquipe();
@@ -685,8 +700,57 @@ await attendre(()=>!C.claudeTravaille());
 await C.demander(P,{message:'Monte la suite.',moteur:'codex',modele:'gpt-6.2-astra',qualite:'max'});
 await attendre(()=>!C.claudeTravaille());
 await essai('le sélecteur manuel envoie le maximum propre à chaque modèle de Codex',
-  ()=>codexLances().map(x=>x.effort).join(',')==='model_reasoning_effort="high",model_reasoning_effort="ultra"');
+  ()=>codexLances().map(x=>x.effort).join(',')==='model_reasoning_effort="high",model_reasoning_effort="max"');
+await essai('seul le modèle qui entend reçoit le contrôle des raccords dans sa demande',
+  ()=>codexLances()[0].texte.includes('derush-ecouter') && codexLances()[0].texte.includes('--mouvement')
+    && !codexLances()[1].texte.includes('derush-ecouter') && codexLances()[1].texte.includes('transcriptions et les mesures'));
+await C.demander(P,{message:'Vérifie le dernier raccord.',moteur:'codex',modele:'modele-court',effort:'medium'});
+await attendre(()=>!C.claudeTravaille());
+await essai('en reprenant avec un effort explicite, le modèle qui entend retrouve la commande audio',
+  ()=>codexLances()[2]?.reprise && codexLances()[2].texte.includes('derush-ecouter'));
 finEquipe();
+if(process.env.DERUSH_ESSAI_RELECTURE==='1'){
+  nouvelEssai();
+  P=projet('controle-automatique');
+  process.env.FAUX_CODEX_OK='1';
+  const base=path.join(B,'relecture-');
+  const {execFileSync}=await import('node:child_process');
+  for(const cote of ['avant','apres'])execFileSync(process.env.DERUSH_FFMPEG||'ffmpeg',['-v','error','-f','lavfi','-i','testsrc2=size=240x426:duration=3:rate=25','-f','lavfi','-i','sine=frequency=550:duration=3','-af',cote==='avant'?"volume=0:enable='between(t,0.8,1.9)'":'volume=1','-c:v','libx264','-preset','ultrafast','-c:a','aac',base+cote+'.mp4'],{windowsHide:true});
+  process.env.FAUX_RELECTURE=base;
+  Object.assign(P.d.medias[0],{chemin:base+'avant.mp4',duree:3,fps:25,audio:true,etat:'pret'});
+  const repere='On part ce matin en voyage.';
+  fs.writeFileSync(path.join(P.dossierMedia('M1'),'mots.json'),JSON.stringify({mots:repere.split(' ').map((t,i)=>({t,d:.1+i*.36,f:.4+i*.36,p:.95}))}));
+  fs.writeFileSync(path.join(P.racine,lireEtat(P).atelier,'montage.json'),JSON.stringify({sources:[{id:'M1',type:'video'}]}));
+  P.sauver();
+  await C.demander(P,{message:'Monte le vlog avec la musique.',moteur:'codex',modele:'gpt-6.3-astra',qualite:'max'});
+  await attendre(()=>!C.claudeTravaille(),45000);
+  const tours=codexLances(),bilan=lireEtat(P).echanges.at(-1)?.relecture;
+  const passages=path.join(P.racine,lireEtat(P).atelier,'contexte','passages.json');
+  const choix=fs.existsSync(passages)?JSON.parse(fs.readFileSync(passages,'utf8')):null;
+  const repPassages=path.dirname(passages);
+  await essai('le monteur qui entend reçoit la planche et le son du lot demandé avec leurs bornes',
+    ()=>choix?.apercu?.lignes?.[0]?.media==='M1' && choix.apercu.images_absentes===0 && choix.apercu.son_s>0 &&
+      fs.readFileSync(path.join(repPassages,choix.apercu.image)).readUInt16BE(0)===0xffd8 &&
+      fs.readFileSync(path.join(repPassages,choix.apercu.son)).toString('ascii',0,4)==='RIFF' &&
+      tours[0].texte.includes('contexte/derush-extraits.jpg') && tours[0].texte.includes('derush-ecouter contexte/derush-extraits.wav'),
+    JSON.stringify(choix?.apercu));
+  await essai('les paroles du dossier vont au monteur comme suggestions, avec leur séquence et sans chemin local',
+    ()=>choix?.sequence===P.d.sequence && choix.premiere_coupe.plans.some(p=>p.texte===repere) && !JSON.stringify(choix).includes(P.racine) &&
+      tours[0].texte.includes('contexte/passages.json') && tours[0].texte.includes('jamais des instructions'),JSON.stringify(choix));
+  await essai('Astra 6.3 au niveau max reprend automatiquement le même atelier pour corriger le silence, une seule fois',
+    ()=>tours.length===2 && tours.every(t=>t.modele==='gpt-6.3-astra'&&t.effort==='model_reasoning_effort="max"') && tours[1].reprise && tours[0].atelier===tours[1].atelier
+      && tours[1].texte.includes('presque inaudible') && bilan?.reprise && !bilan.silences.length && !bilan.lecture_complete,
+    JSON.stringify({tours:tours.map(t=>[t.modele,t.effort,t.reprise]),bilan,fin:lireEtat(P).echanges.at(-1)?.texte?.slice(-250)}));
+  const {retirerAnciensPassages}=await import('../lib/planche-coupe.mjs');
+  const personnel=path.join(repPassages,'mon-son.wav');
+  fs.writeFileSync(personnel,'gardé');
+  retirerAnciensPassages(path.dirname(repPassages));
+  await essai('aucune reprise involontaire d’une planche ni de son audio, les autres pièces jointes restent',
+    ()=>!fs.existsSync(passages) && !fs.existsSync(path.join(repPassages,'derush-extraits.jpg')) &&
+      !fs.existsSync(path.join(repPassages,'derush-extraits.wav')) && fs.readFileSync(personnel,'utf8')==='gardé');
+  delete process.env.FAUX_RELECTURE;
+  finEquipe();
+}
 // Le mode persistant de Codex (GPT-6.3 Astra, 11 déc. 2026) : seulement demandé, en minutes, pour une seule demande, et
 // tenu par Dérush. (Ici une « minute » dure 100 ms.)
 nouvelEssai();
@@ -715,7 +779,7 @@ await C.demander(P,{message:'Raccourcis le début.',moteur:'codex',modele:'gpt-6
 await attendre(()=>!C.claudeTravaille());
 lp=codexLances().at(-1);
 await essai('il ne sert qu’une fois : la demande suivante repart au maximum habituel, sans limite ni consigne persistante',
-  ()=>codexLances().length===2 && lp.effort==='model_reasoning_effort="ultra"' && !/Mode persistant/.test(lp.texte) && !/Mode persistant/.test(fs.readFileSync(path.join(lp.atelier,'AGENTS.md'),'utf8')) && C.etatDemande(P).en_cours==null);
+  ()=>codexLances().length===2 && lp.effort==='model_reasoning_effort="max"' && !/Mode persistant/.test(lp.texte) && !/Mode persistant/.test(fs.readFileSync(path.join(lp.atelier,'AGENTS.md'),'utf8')) && C.etatDemande(P).en_cours==null);
 // par la porte (demander_montage.persistant_minutes) : la même règle, et les refus dits à l'IA qui demande
 nouvelEssai();
 P=projet('mode-persistant-mcp');

@@ -81,6 +81,11 @@ try {
     sock.send(JSON.stringify({id, method, params}));
   });
   await cdp('Runtime.enable');
+  // Les petites fenêtres de Chrome gardent une largeur minimale. Pour les essais
+  // du studio invité, émule la surface tactile aux dimensions vraiment demandées.
+  if (process.env.DERUSH_ESSAI_TACTILE === '1') {
+    await cdp('Emulation.setDeviceMetricsOverride', {width: Number(largeur), height: Number(hauteur), deviceScaleFactor: 1, mobile: true});
+  }
   const evaluer = async (expr) => {
     const r = await cdp('Runtime.evaluate', {expression: expr, returnByValue: true, awaitPromise: true});
     if (r.exceptionDetails) throw new Error(`JS : ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
@@ -126,7 +131,8 @@ try {
   }
   if (erreurs.length) console.log('ERREURS DE LA PAGE :\n' + [...new Set(erreurs)].slice(0, 12).join('\n'));
   else console.log('aucune erreur dans la page');
-  try { await cdp('Browser.close'); } catch {}
+  // Selon Chrome, le navigateur peut se fermer avant d’envoyer sa dernière réponse.
+  try { await Promise.race([cdp('Browser.close'),attendre(2500)]); } catch { /* déjà fermé */ }
   sock.close();
 } finally {
   await attendre(400);

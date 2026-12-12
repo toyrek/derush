@@ -4,7 +4,7 @@ import {
   motsEntre, texteDesMots, dureeLisible, nouvelId, borner, arrondi, fpsSource, fenetreCadrage, pointCadrage, debordements,
   TYPES_VIDEO, MODES, formatProche,
   REGLAGES_COULEUR, couleurPropre, couleurVersApercu, couleurAuto,
-  parleDuDrive, cleProjetFenetre,
+  parleDuDrive, cleProjetFenetre, rushDuProjet,
   vitesseDe, sourceDe, montageDe, nomVitesse as nomVitessePlan, VITESSES, VITESSE_MIN, VITESSE_MAX, fonduPropre, COURBES_FONDU, QUOI_FONDU,
   COULEURS_MARQUEUR, transitionsDuMontage, transitionPropre, GENRES_TRANSITION, AMBIANCES,
 } from '/commun.js';
@@ -14,6 +14,7 @@ import {
 } from '/moteur.js';
 import {creerPublication, couleurNote, motScore} from '/publication.js';
 import {creerAtelierMiniatures, souhaitMiniature} from '/miniatures.js';
+import {panneauRegie, suivreRegie} from '/regie.js';
 import {creerTutoriel} from '/tuto.js';
 import {creerCreateur} from '/createur.js';
 import {creerEnregistreur, creerVoixOff, questionsALaFin, reponsePreparee} from '/enregistrer.js';
@@ -28,8 +29,9 @@ import {creerAsso} from '/asso.js';
 import {creerTelephone} from '/telephone.js';
 import {creerPorte} from '/porte.js';
 import {verifierProtections, verifierChapitre} from '/commun.js';
-import {motsDePiste} from './pistes-texte.js';
+import {motsDePiste,sousTitrerPlan,motsPourSousTitres,uneVoixALaFois} from './pistes-texte.js';
 import {dire} from '/clavier.js';
+import {modeleDuCompte, monteurActif, preparerDirection} from './direction.js';
 
 const JETON = document.querySelector('meta[name="derush-jeton"]').content;
 // Chaque fenêtre a son identifiant : le serveur sait laquelle est la principale, et quand la dernière se ferme.
@@ -203,6 +205,7 @@ function note(texte, erreur = false, fete = false) {
   texte = dire(texte);
   const n = document.createElement('div');
   n.className = `note${erreur ? ' erreur' : ''}${fete ? ' fete' : ''}`;
+  n.setAttribute('role', erreur ? 'alert' : 'status');
   n.innerHTML = `${ic(erreur ? 'attention' : fete ? 'etincelle' : 'ok', fete ? 'plein' : '')}<span>${esc(texte)}</span>`;
   const pile = $('#notes');
   // dans le montage, la colonne de droite va jusqu'en bas (la zone d'écriture de l'IA est dans ce coin) : les notes se
@@ -291,24 +294,35 @@ function feuille(html, large = false) {
   const ancien = $('#feuille');
   const origine = ancien.rendreFocus?.isConnected ? ancien.rendreFocus : document.activeElement;
   const f = ancien.cloneNode(false);
+  for (const nom of ['role', 'aria-modal', 'aria-labelledby']) f.removeAttribute(nom);
   ancien.replaceWith(f);
   f.className = `feuille${large ? ' large' : ''}`;
   f.innerHTML = html;
   $('#voile').classList.remove('cache');
-  const dialogue = f.querySelector('[aria-modal="true"][role="dialog"]');
-  if (dialogue) {
-    f.rendreFocus = origine;
-    const titre = dialogue.querySelector('h3');
-    if (titre) { titre.tabIndex=-1; titre.focus({preventScroll:true}); }
-    dialogue.addEventListener('keydown', e => {
-      if (e.key !== 'Tab') return;
-      const choix = [...dialogue.querySelectorAll('button:not(:disabled),summary,a[href],input:not(:disabled),textarea:not(:disabled),select:not(:disabled),[tabindex="0"]')].filter(el=>el.getClientRects().length);
-      if (!choix.length) return;
-      const debut = choix[0], fin = choix.at(-1);
-      if (e.shiftKey && (document.activeElement===debut || document.activeElement===titre)) { e.preventDefault(); fin.focus(); }
-      else if (!e.shiftKey && document.activeElement===fin) { e.preventDefault(); debut.focus(); }
-    });
+  const dialogue = f.querySelector('[aria-modal="true"][role="dialog"]') ?? f;
+  f.rendreFocus = origine;
+  const titre = dialogue.querySelector('h3, h2, h1');
+  if (dialogue === f) {
+    f.setAttribute('role', 'dialog');
+    f.setAttribute('aria-modal', 'true');
+    if (titre) {
+      titre.id ||= 'titre-feuille';
+      f.setAttribute('aria-labelledby', titre.id);
+    }
   }
+  const entree = titre ?? dialogue;
+  entree.tabIndex = -1;
+  entree.focus({preventScroll: true});
+  dialogue.addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    const choix = [...dialogue.querySelectorAll('button,summary,a[href],input,textarea,select,[tabindex="0"]')]
+      .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') &&
+        el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
+    const debut = choix[0], fin = choix.at(-1);
+    if (!choix.length) return e.preventDefault();
+    if (e.shiftKey && (document.activeElement === debut || document.activeElement === entree)) { e.preventDefault(); fin.focus(); }
+    else if (!e.shiftKey && document.activeElement === fin) { e.preventDefault(); debut.focus(); }
+  });
   return f;
 }
 function fermerFeuille() {
@@ -350,26 +364,47 @@ async function afficherBibliotheque(auDemarrage = false) {
   const don = await api('GET', '/api/asso/banniere').catch(() => null);
   ui.biblio = {d, espaces: esp?.espaces ?? d.espaces ?? []};
   B.innerHTML = `<div class="biblio-interieur">
-    <header class="biblio-tete"><img src="/icone.svg" alt=""><div><h1 class="marque">Dérush <small>par</small> <img class="iabai" src="/marque/iabai.png" alt="IABAI"></h1><p>Tu donnes la matière. Ton IA fait le montage. <span class="beta">Bêta test</span></p></div>
+    <header class="biblio-tete"><img src="/icone.svg" alt=""><div><h1 class="marque">Dérush <small>par</small> <img class="iabai" src="/marque/iabai.png" alt="IABAI"></h1></div>
       <nav class="biblio-navigation" aria-label="Bibliothèque">
+        <button class="btn" data-b="vlogs" title="Retrouver les journées de tournage, les idées et les vlogs">${ic('film')}Carnets de vlogs</button>
+        <button class="btn" data-b="tableau">${ic('tableau')}Tableau de bord</button>
         <button class="btn" data-b="telephone" title="Piloter le montage en Wi-Fi ou en 5G">${ic('tel-direct')}Téléphone</button>
         <button class="btn" data-b="connexions" title="Connecter une IA ou un service">${ic('prise')}Connexions</button>
         <details class="outils-editeur" id="biblio-menu"><summary class="btn">${ic('reglages')}Menu</summary>
           <div class="outils-liste">
-            <button data-b="tableau">${ic('tableau')}Tableau de bord</button><button data-b="profil">${ic('profil')}Mon profil</button>
+            <button data-b="profil">${ic('profil')}Mon profil</button>
             <button data-b="accueil">${ic('drapeau')}Mise en route</button><button data-b="tutoriel">${ic('aide')}Tutoriel</button>
             <button data-b="demonstration">${ic('film')}Essayer une interview · 28 Mo</button>
             <button data-don="ouvrir">${ic('coeur')}Soutenir l’association</button>
             <button data-b="reglages">${ic('reglages')}Réglages et moteurs</button><button data-b="quitter">${ic('quitter')}Quitter Dérush</button>
           </div></details>
       </nav></header>
-    <div id="biblio-projets"></div>
+    <main>
+      <div class="biblio-section"><h2>Mes projets</h2><div class="biblio-actions">
+        <button class="btn" data-b="autre">${ic('dossier')}Ouvrir un dossier</button>
+        <button class="btn biblio-creer" data-b="nouveau">${ic('plus')}Nouveau projet</button></div></div>
+      ${d.projets.length ? `<div class="tri-projets">
+        <label>${ic('loupe')}<input type="search" id="recherche-projets" aria-label="Rechercher un projet, une vidéo, un client ou une série" placeholder="Projet, vidéo, client ou série…" autocomplete="off"></label>
+        <select id="etat-projets" aria-label="Filtrer les projets"><option value="tous">Tous les projets</option>
+          <option value="rushes">Avec rushes vidéo</option><option value="montes">Avec montage</option><option value="prises">Avec voix reçues</option><option value="livres">Avec vidéos terminées</option></select>
+        <select id="ordre-projets" aria-label="Trier les projets"><option value="recent">Plus récents</option><option value="titre">Nom de A à Z</option><option value="ancien">Plus anciens</option></select>
+        <span id="nombre-projets" role="status"></span>
+        <div class="bi-disposition" role="group" aria-label="Présentation des projets">
+          <button data-b="disposition" data-mode="grille" aria-label="Afficher en grille" title="Grille">${ic('grille')}</button>
+          <button data-b="disposition" data-mode="liste" aria-label="Afficher en liste" title="Liste">${ic('texte')}</button>
+        </div>
+      </div>` : ''}
+      <div id="biblio-projets"></div>
+    </main>
     ${d.projets.length < 3 ? `<details class="biblio-guide"><summary>Les premiers gestes du montage</summary>${guideGestes()}</details>` : ''}
     ${ASSO.htmlBanniere(don)}
-    <div class="biblio-pied">${ic('dossier')}<span class="biblio-chemin" title="${esc(d.racine)}">Projets rangés dans <b>${esc(cheminCourt(d.racine))}</b></span><span class="espace"></span><button class="btn petit" data-b="autre">Ouvrir un autre dossier…</button></div>
+    <div class="biblio-pied">${ic('dossier')}<span class="biblio-chemin" title="${esc(d.racine)}">Projets dans <b>${esc(cheminCourt(d.racine))}</b></span><span class="espace"></span><span>Dérush · Bêta</span></div>
     ${ASSO.htmlPied()}
   </div>`;
   if (!B.dataset.asso) { B.dataset.asso = '1'; ASSO.ecouter(B); }
+  $('#recherche-projets')?.addEventListener('input', rendreProjetsBiblio);
+  $('#ordre-projets')?.addEventListener('change', rendreProjetsBiblio);
+  $('#etat-projets')?.addEventListener('change', rendreProjetsBiblio);
   rendreProjetsBiblio();
   // première ouverture : le tutoriel animé, puis la mise en route (ton IA, tes réseaux, ton profil), une fois
   if (!SRV.reglages?.tuto_vu && !ui.tutoMontre) return tutoriel(true);
@@ -436,24 +471,55 @@ function rendreProjetsBiblio() {
   const types = ['moi', 'client', 'neutre'];
   const ordre = [...espaces].filter((e) => ids.has(e.id)).sort((x, y) => types.indexOf(x.type) - types.indexOf(y.type));
   const filtre = filtreBiblio();
-  const projets = filtre === 'tous' ? d.projets : d.projets.filter((p) => de(p).id === filtre);
+  const normaliser = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const mots = normaliser($('#recherche-projets')?.value ?? '').trim().split(/\s+/).filter(Boolean);
+  const etat = $('#etat-projets')?.value ?? 'tous';
+  const liste = prefs.lire('biblio.disposition') === 'liste';
+  for (const bouton of document.querySelectorAll('.bi-disposition [data-mode]')) {
+    bouton.setAttribute('aria-pressed',String((bouton.dataset.mode==='liste')===liste));
+  }
+  const projets = d.projets.filter((p) => {
+    if (filtre !== 'tous' && de(p).id !== filtre) return false;
+    if (etat!=='tous' && !({rushes:p.videos_sources, montes:p.plans||p.duree, prises:p.prises_recues, livres:p.livraisons})[etat]) return false;
+    if (!mots.length) return true;
+    const texte = normaliser([p.titre, p.sequence_ouverte, de(p).nom, p.serie?.nom ?? p.serie].join(' '));
+    return mots.every((mot) => texte.includes(mot));
+  });
+  const tri = $('#ordre-projets')?.value;
+  if (tri === 'titre') projets.sort((a, b) => String(a.titre).localeCompare(String(b.titre), 'fr', {numeric: true}));
+  if (tri === 'ancien') projets.reverse();
+  const nombre = $('#nombre-projets');
+  if (nombre) nombre.textContent = `${projets.length} projet${projets.length > 1 ? 's' : ''}${projets.length < d.projets.length ? ` sur ${d.projets.length}` : ''}`;
   const filtres = ordre.length > 1 ? `<div class="biblio-filtres" role="group" aria-label="Filtrer par espace">
       <button class="biblio-filtre${filtre === 'tous' ? ' actif' : ''}" data-b="filtre" data-filtre="tous" aria-pressed="${filtre === 'tous'}">${ic('grille')}<span>Tous</span><small>${d.projets.length}</small></button>
       ${ordre.map((e) => `<button class="biblio-filtre${filtre === e.id ? ' actif' : ''}" data-b="filtre" data-filtre="${esc(e.id)}" aria-pressed="${filtre === e.id}" style="--c:${esc(couleurEspace(e))}"><i></i><span>${esc(e.nom)}</span><small>${d.projets.filter((p) => de(p).id === e.id).length}</small></button>`).join('')}
     </div>` : '';
-  zone.innerHTML = `<div class="biblio-section"><h2>Mes projets</h2><div class="biblio-actions">
-      <button class="btn" data-b="vlogs" title="Retrouver les journées de tournage, les idées et les vlogs">${ic('film')}Carnets de vlogs</button>
-      <button class="btn biblio-creer" data-b="nouveau">${ic('plus')}Nouveau projet</button></div></div>
-    ${filtres}${projets.length ? '' : '<div class="biblio-vide"><b>Ton premier montage commence ici.</b><p>Crée un projet pour importer tes rushs, ou ouvre un carnet pour transformer plusieurs journées en vlogs.</p></div>'}
-    <div class="grille-projets">
-      ${projets.map((p) => {
+  zone.innerHTML = `${filtres}${projets.length ? '' : d.projets.length
+    ? `<div class="biblio-vide"><b>Aucun projet trouvé</b><p>Essaie un autre nom ou change de filtre.</p><button class="btn" data-b="effacer-recherche">Effacer la recherche</button></div>`
+    : `<div class="biblio-vide premier-projet">${ill('rushes')}<div><b>Ton premier montage</b><p>Crée un projet pour importer tes fichiers et choisir ton style. Tu peux aussi essayer Dérush avec une interview déjà montée.</p><button class="btn" data-b="demonstration">${ic('lire', 'plein')}Essayer l’interview · 28 Mo</button></div></div>`}
+    <div class="grille-projets${liste?' bi-liste':''}">
+      ${projets.map((p,i) => {
         const e = de(p);
         const serie = typeof p.serie === 'string' ? p.serie : p.serie?.nom;
-        return `<div class="projet" data-dossier="${esc(p.dossier)}">
-        <button type="button" class="affiche" aria-label="Ouvrir ${esc(p.titre)}"${p.affiche ? ` style="background-image:url('/affiche?dossier=${encodeURIComponent(p.dossier)}&j=${JETON}')"` : ''}>${p.affiche ? '' : ic('film')}</button>
-        <div class="infos"><b>${esc(p.titre)}</b><span>${Number(p.videos) > 1 ? `${Number(p.videos)} séquences · ` : ''}${p.plans ? `${p.plans} plan${p.plans > 1 ? 's' : ''} · ${dureeLisible(p.duree)} · ` : p.rushes ? `${p.rushes} rush${p.rushes > 1 ? 's' : ''} · ` : ''}${format(p.format)} · ${ilYa(p.modifie_le)}</span>
+        const recent = i===0 && !liste && !mots.length && tri==='recent' && etat==='tous';
+        const detail = [p.videos_sources ? `${p.videos_sources} rush${p.videos_sources>1?'es':''} vidéo` : null,
+          p.avec_paroles ? `${p.avec_paroles} avec paroles` : null, p.voix_posees ? `${p.voix_posees} voix en place` : p.prises_recues ? `${p.prises_recues} voix reçue${p.prises_recues>1?'s':''}` : null].filter(Boolean).join(' · ');
+        return `<div class="projet${recent?' bi-recent':''}" data-dossier="${esc(p.dossier)}">
+        <button type="button" class="affiche" aria-label="Ouvrir ${esc(p.titre)}"${p.affiche ? ` style="background-image:url('/affiche?dossier=${encodeURIComponent(p.dossier).replaceAll("'", '%27')}&j=${JETON}')"` : ''}>
+          ${p.affiche ? '' : `<span class="monogramme" aria-hidden="true">${esc(Array.from(String(p.titre)).slice(0, 2).join('').toUpperCase())}</span>`}
+          <span class="projet-format">${format(p.format)}${p.duree ? ` · ${dureeLisible(p.duree)}` : ''}</span>
+        </button>
+        <div class="infos">${recent?`<span class="bi-dernier">Dernier projet modifié · ${ilYa(p.modifie_le)}</span>`:''}
+          <b title="${esc(p.titre)}">${esc(p.titre)}</b>
+          <span class="bi-detail">${Number(p.videos) > 1 ? `${Number(p.videos)} séquences${p.sequence_ouverte?' · '+esc(p.sequence_ouverte):''}` : p.plans ? `${p.plans} plan${p.plans > 1 ? 's' : ''}` : p.rushes ? `${p.rushes} média${p.rushes>1?'s':''}` : 'Projet vide'}${recent?'':' · '+ilYa(p.modifie_le)}</span>
+          ${detail && recent ? `<span class="bi-detail">${esc(detail)}</span>`:''}
           <div class="projet-pour"><button class="pastille-espace${e.type === 'neutre' ? ' neutre' : ''}" data-b="pour-qui" style="--c:${esc(couleurEspace(e))}" title="Pour qui est ce projet ? Un clic pour changer"><i></i><span>${esc(e.nom)}</span></button>${serie ? `<small class="projet-serie" title="Épisode de la série « ${esc(serie)} »">${ic('calques')}<span>${esc(serie)}</span></small>` : ''}</div></div>
-        ${p.livraisons ? `<button class="biblio-livraisons" data-b="livraisons">${ic('lire')}${p.livraisons===1?'Voir la vidéo terminée':`Voir les ${p.livraisons} vidéos terminées`}</button>` : ''}
+        <div class="bi-gestes">
+          ${recent ? `<button class="btn principal" data-b="reprendre">${ic('lire','plein')}${p.duree?'Reprendre le montage':'Ouvrir le projet'}</button>
+            <div class="bi-raccourcis">${p.videos_sources ? `<button data-b="derusher">${ic('ciseaux')}Dérusher</button>` : ''}
+            <button data-b="voix">${ic('micro')}Studio voix</button></div>`:''}
+          ${p.livraisons ? `<button class="biblio-livraisons" data-b="livraisons">${ic('lire')}${p.livraisons===1?'Voir la vidéo terminée':`Voir les ${p.livraisons} vidéos terminées`}</button>` : ''}
+        </div>
         <div class="menu-projet"><button data-b="pour-qui" title="Changer pour qui est ce projet (Moi, un client, Personne)">Pour qui ?</button><button data-b="finder" title="Afficher le dossier du projet">Dossier</button><button data-b="corbeille" title="Mettre à la corbeille">Corbeille</button></div>
       </div>`;
       }).join('')}
@@ -503,12 +569,30 @@ $('#ecran-biblio').addEventListener('click', async (e) => {
     catch(err){note(err.message,true);}finally{bouton.disabled=false;}return;
   }
   const carte = e.target.closest('.projet');
+  if (b === 'disposition') {
+    prefs.ecrire('biblio.disposition', e.target.closest('[data-mode]').dataset.mode);
+    rendreProjetsBiblio(); return;
+  }
+  if (carte && (b==='derusher'||b==='voix')) {
+    if(await ouvrirProjet(carte.dataset.dossier)) {
+      if(b==='derusher') await preparerCoupe();
+      else VO.clic('vo-studio');
+    }
+    return;
+  }
   if (b === 'livraisons' && carte) {
     if (await ouvrirProjet(carte.dataset.dossier)) await PUB.ouvrir(null, 'analyse');
     return;
   }
   if (b === 'nouveau') { const f = filtreBiblio(); return feuilleNouveauProjet(f === 'tous' ? {} : {espace: f}); }
   if (b === 'tableau') { const f = filtreBiblio(); return TB.ouvrir({espace: f === 'tous' ? null : f}); }
+  if (b === 'effacer-recherche') {
+    const champ = $('#recherche-projets');
+    champ.value = '';
+    $('#etat-projets').value = 'tous';
+    rendreProjetsBiblio();
+    return champ.focus();
+  }
   if (b === 'filtre') {
     prefs.ecrire('biblio.espace', e.target.closest('[data-filtre]').dataset.filtre);
     rendreProjetsBiblio();
@@ -556,11 +640,17 @@ async function ouvrirProjet(dossier) {
   } catch (e) { note(e.message, true); return false; }
 }
 function tuilesFormat(actif, avecAuto = false) {
-  return `<div class="formats">${avecAuto ? `<div class="format${actif === 'auto' ? ' actif' : ''}" data-format="auto"><div class="forme auto"></div><b>Auto</b><span>Comme ta vidéo</span></div>` : ''}${Object.entries(FORMATS).map(([k, f]) => {
+  return `<div class="formats" role="group" aria-label="Format de la vidéo">${avecAuto ? `<button type="button" class="format${actif === 'auto' ? ' actif' : ''}" data-format="auto" aria-pressed="${actif === 'auto'}"><i class="forme auto"></i><b>Auto</b><span>Comme ta vidéo</span></button>` : ''}${Object.entries(FORMATS).map(([k, f]) => {
     const h = 54;
     const w = Math.round((h * f.largeur) / f.hauteur);
-    return `<div class="format${k === actif ? ' actif' : ''}" data-format="${k}"><div class="forme" style="width:${Math.min(w, 96)}px;height:${w > 96 ? Math.round(96 * f.hauteur / f.largeur) : h}px"></div><b>${f.ratio}</b><span>${esc(f.nom.replace(/^.*?\(|\)$/g, '').replace(/^(Vertical|Horizontal|Carré|Portrait) /, ''))}</span></div>`;
+    return `<button type="button" class="format${k === actif ? ' actif' : ''}" data-format="${k}" aria-pressed="${k === actif}"><i class="forme" style="width:${Math.min(w, 96)}px;height:${w > 96 ? Math.round(96 * f.hauteur / f.largeur) : h}px"></i><b>${f.ratio}</b><span>${esc(f.nom.replace(/^.*?\(|\)$/g, '').replace(/^(Vertical|Horizontal|Carré|Portrait) /, ''))}</span></button>`;
   }).join('')}</div>`;
+}
+function indiquerChoix(boutons, actif) {
+  for (const b of boutons) {
+    b.classList.toggle('actif', b === actif);
+    b.setAttribute('aria-pressed', String(b === actif));
+  }
 }
 /** Le dessin de chaque mode de création (voir MODES dans commun.mjs). */
 const DESSINS_MODE = {montage: 'claude', motion: 'motion', extraits: 'extraits', voix: 'voix', son: 'son'};
@@ -585,16 +675,27 @@ async function feuilleNouveauProjet({espace: voulu = null, serie: serieVoulue = 
   let series = [];
   // le nom proposé suit le mode (ou la série) tant qu'on ne l'a pas écrit soi-même
   const proposes = new Set(Object.values(TITRES_MODE));
-  const f = feuille(`<h3>Nouveau projet</h3><p class="sous-titre">Pour qui tu montes, puis comment tu veux créer. Tu pourras tout changer ensuite.</p>
+  const descriptions = {
+    montage: 'Assemble tes rushes toi-même ou demande un premier montage à ton IA.',
+    motion: 'Décris ton animation et joins ton logo si tu veux. Tu peux commencer sans vidéo.',
+    extraits: 'Transforme une vidéo longue ou un podcast en plusieurs clips courts.',
+    voix: 'Enregistre ou importe ta voix, puis cale les images sur ton récit.',
+    son: 'Crée des images au rythme d’une musique ou d’une piste audio.',
+  };
+  const f = feuille(`<h3>Nouveau projet</h3>
+    <label class="champ"><span>Nom du projet</span><input id="np-titre" value="${esc(titreVoulu ?? TITRES_MODE[mode])}"></label>
     <div class="champ np-pour-qui"><span>Pour qui ?</span><div class="np-espace" id="np-espace"></div></div>
     <div class="np-series" id="np-series"></div>
-    <div class="np-reglable" id="np-modes"><div class="modes">${Object.entries(MODES).map(([k, v]) => `<button class="mode-carte${k === mode ? ' actif' : ''}" data-mode="${k}">${ill(DESSINS_MODE[k])}<b>${esc(v.nom)}</b><small>${esc(v.description)}</small></button>`).join('')}</div></div>
-    <label class="champ"><span>Nom</span><input id="np-titre" value="${esc(titreVoulu ?? TITRES_MODE[mode])}"></label>
+    <div class="np-reglable champ" id="np-modes"><span>Que veux-tu créer ?</span>
+      <div class="modes">${Object.entries(MODES).map(([k, v]) => `<button class="mode-carte${k === mode ? ' actif' : ''}" data-mode="${k}" aria-pressed="${k === mode}" title="${esc(descriptions[k])}">${ill(DESSINS_MODE[k])}<b>${esc(v.nom)}</b></button>`).join('')}</div>
+      <small id="np-description" aria-live="polite">${esc(descriptions[mode])}</small></div>
     <div class="np-reglable" id="np-suite">
-      <div class="champ" id="np-genre"><span>Genre de vidéo</span><div class="types-video">${Object.entries(TYPES_VIDEO).map(([k, v]) => `<button class="type-video${k === genre ? ' actif' : ''}" data-genre="${k}"><b>${esc(v.nom)}</b><small>${esc(v.description)}</small></button>`).join('')}</div></div>
-      <div class="champ"><span>Format</span>${tuilesFormat(format, true)}</div>
+      <label class="champ" id="np-genre"><span>Genre de vidéo</span><select>${Object.entries(TYPES_VIDEO).map(([k, v]) => `<option value="${k}"${k === genre ? ' selected' : ''}>${esc(v.nom)} · ${esc(v.description)}</option>`).join('')}</select></label>
+      <div class="champ"><span>Format de sortie</span>${tuilesFormat(format, true)}</div>
     </div>
-    <div class="pied"><button class="btn" data-f="annuler">Annuler</button><button class="btn principal" data-f="creer">Créer</button></div>`, true);
+    <div class="pied"><button class="btn" data-f="annuler">Annuler</button><button class="btn principal" data-f="creer">Créer le projet</button></div>`, true);
+  f.classList.add('creation');
+  $('#np-genre select', f).addEventListener('change', (e) => { genre = e.target.value; });
   const champ = $('#np-titre', f);
   const suitLeNom = () => proposes.has(champ.value.trim());
   // les séries de l'espace choisi, en puces ; en choisir une grise les réglages (le serveur prend ceux de la série)
@@ -603,7 +704,10 @@ async function feuilleNouveauProjet({espace: voulu = null, serie: serieVoulue = 
     if (!z) return;
     z.innerHTML = series.length ? `<div class="champ"><span>Comme d’habitude</span><div class="ia-idees np-idees">${series.map((s) => `<button class="${serie?.id === s.id ? 'actif' : ''}" data-serie="${esc(s.id)}" title="${esc(`Reprend le montage modèle${s.depuis?.projet ? ` de « ${s.depuis.projet} »` : ''} : accroche, habillage, musique, rythme.${s.episodes ? ` ${s.episodes} épisode${s.episodes > 1 ? 's' : ''} déjà fait${s.episodes > 1 ? 's' : ''}.` : ''}`)}">${ic(serie?.id === s.id ? 'coche' : 'calques')}Épisode de ${esc(s.nom)}</button>`).join('')}</div>
       ${serie ? `<p class="np-repris">${ic('calques')}<span><b>Réglages repris de la série « ${esc(serie.nom)} »</b> : mode, format, genre et style. Seul le contenu change. Touche la puce encore une fois pour régler toi-même.</span></p>` : ''}</div>` : '';
-    for (const id of ['#np-modes', '#np-suite']) $(id, f)?.classList.toggle('np-grise', !!serie);
+    for (const z of $$('#np-modes, #np-suite', f)) {
+      z.inert = !!serie;
+      z.classList.toggle('cache', !!serie);
+    }
   };
   const choisirSerie = (s) => {
     serie = s ? {id: s.id, nom: s.nom} : null;
@@ -640,15 +744,15 @@ async function feuilleNouveauProjet({espace: voulu = null, serie: serieVoulue = 
     // une série choisie : ses réglages font foi
     if (serie && e.target.closest('#np-modes, #np-suite')) return;
     const t = e.target.closest('[data-format]');
-    if (t) { format = t.dataset.format; $$('.format', f).forEach((x) => x.classList.toggle('actif', x === t)); }
-    const g = e.target.closest('[data-genre]');
-    if (g) { genre = g.dataset.genre; $$('.type-video', f).forEach((x) => x.classList.toggle('actif', x === g)); }
+    if (t) { format = t.dataset.format; indiquerChoix($$('.format', f), t); }
     const m = e.target.closest('[data-mode]');
     if (m) {
       // le nom proposé suit le mode, tant qu'on ne l'a pas écrit soi-même
       if (suitLeNom()) champ.value = TITRES_MODE[m.dataset.mode];
       mode = m.dataset.mode;
-      $$('.mode-carte', f).forEach((x) => x.classList.toggle('actif', x === m));
+      indiquerChoix($$('.mode-carte', f), m);
+      $('#np-description', f).textContent = descriptions[mode];
+      $('[data-format="auto"] span', f).textContent = mode === 'motion' ? 'Vertical 9:16' : 'Comme ta vidéo';
       // le genre de vidéo ne sert qu'avec de la vidéo à monter
       $('#np-genre', f).classList.toggle('cache', mode === 'motion' || mode === 'son');
     }
@@ -724,6 +828,8 @@ async function demarrerEditeur() {
   setTimeout(() => suivreAnalyse(), 800);
   const e = await api('GET', '/api/etat');
   SRV = e;
+  $('#b-recherche kbd').textContent=e.systeme==='mac'?'⌘ K':'Ctrl K';
+  ui.brouillonsVideos=new Map();
   // la disposition de l'éditeur réglée la dernière fois (colonnes, timeline)
   ui.dispo = e.reglages?.disposition ?? {};
   poserPoignees();
@@ -760,6 +866,7 @@ async function demarrerEditeur() {
   $('#direct-attente').innerHTML = `${ill('bobine')}<b>L’IA prépare</b>Son rendu apparaîtra ici, image par image, dès qu’elle le lancera.`;
   // on change de projet : le lecteur oublie les vidéos, les images et les détourages du précédent
   ui.cleProjet = cleProjetFenetre(e.racine);
+  ui.persistant = null;
   for (const v of [...lecteursMontage(), vRush]) { v.pause(); v.removeAttribute('src'); delete v.dataset.media; v.load(); }
   sonsDessus.clear();
   for (const s of ['#i-fixe', '#i-fixe-m', '#i-dessus']) { $(s).removeAttribute('src'); delete $(s).dataset.src; }
@@ -768,6 +875,7 @@ async function demarrerEditeur() {
   $('#ecran-biblio').classList.add('cache');
   const ed = $('#ecran-montage');
   ed.classList.remove('cache', 'arrive', 'claude-travaille', 'avec-claude');
+  if (ed.classList.contains('grand-lecteur')) agrandirLecteur(false);
   void ed.offsetWidth; // l'éditeur arrive en quatre morceaux, à chaque ouverture
   ed.classList.add('arrive');
   clearTimeout(ui.finArrivee);
@@ -811,12 +919,23 @@ async function demarrerEditeur() {
   etatSauvegarde('');
   appliquerFormatAuto();
 }
+function estUnRush(m) {
+  return rushDuProjet(P,m);
+}
+function etatDesRushes() {
+  const videos = P.medias.filter(estUnRush);
+  if (!videos.length) return P.medias.length === 1 ? '1 média importé' : `${P.medias.length} médias importés`;
+  const duree = videos.reduce((s, m) => s + (Number(m.duree) || 0), 0);
+  const avec = videos.filter(m => m.transcription?.mots > 0).length;
+  return [`${videos.length} vidéo${videos.length > 1 ? 's' : ''}`, tc(duree, F()).slice(duree >= 3600 ? 0 : 3, 8),
+    avec ? `${avec} avec paroles` : 'Aucune parole repérée'].map(t => `<span>${esc(t)}</span>`).join('');
+}
 function afficherVide() {
   const v = $('#vide');
   if (ui.mode === 'montage' && !seq.segs.length && ui.vue === 'montage') {
     const mode = modeProjet();
     const apercus = P.medias.slice(0, 3);
-    const cle = JSON.stringify([mode, P.medias.length, apercus.map((m) => [m.id, m.nom, m.type, m.duree, m.vignettes && cleVignettes(m.vignettes)])]);
+    const cle = JSON.stringify([mode, P.medias.length, ui.indexRushes, apercus.map((m) => [m.id, m.nom, m.type, m.duree, m.vignettes && cleVignettes(m.vignettes)])]);
     if (v.dataset.cle !== cle) {
       v.dataset.cle = cle;
       const sansMatiere = {
@@ -834,13 +953,16 @@ function afficherVide() {
           <div class="guide-actions"><button class="btn principal" data-a="importer">${ic('plus')}Importer</button></div></div>`,
       }[mode];
       v.innerHTML = !P.medias.length && sansMatiere ? sansMatiere : P.medias.length
-        ? `<div class="rushes-apercu"><h2>${P.medias.length === 1 ? 'Ton premier média' : 'Tes rushes'}</h2>
+        ? `<div class="rushes-apercu de-accueil">
+          <h2>Prépare ton montage</h2>
+          <div class="de-matiere">${etatDesRushes()}</div>
           <div class="rushes-bande">${apercus.map((m) => {
             const image = m.type === 'image' ? `<img src="${urlMedia(encodeURIComponent(m.id), 'lecture')}" alt="">`
               : m.vignettes ? `<i style="${styleVignette(m, m.duree / 2, 80)}"></i>` : ic(m.type === 'audio' ? 'onde' : 'film');
             return `<button class="rush-apercu" data-voir-rush="${esc(m.id)}" title="${esc('Ouvrir ' + m.nom)}"><span class="rush-image">${image}<span class="rush-lecture" aria-hidden="true">${ic('lire', 'plein')}</span></span><span class="rush-nom">${esc(m.nom)}</span></button>`;
           }).join('')}</div>
-          <p>${P.medias.length > apercus.length ? `${P.medias.length} médias dans le projet. ` : ''}Clique sur un rush pour le revoir.<br>Pour commencer le montage, décris ton idée à ton IA.</p></div>`
+          <p>${P.medias.some(estUnRush) ? 'Choisis tes passages ou confie une première version à l’IA.' : 'Décris ton idée ou glisse un média sur la timeline.'}</p>
+          <div class="guide-actions">${P.medias.some(estUnRush) ? `<button class="btn principal" data-a="derusher">${ic('ciseaux')}Dérusher mes vidéos</button>` : ''}<button class="btn" data-a="claude">${ic('ia')}Décrire mon montage</button></div></div>`
         : `<div><p class="guide-titre">Trois gestes, <em>une vidéo</em></p><p class="guide-sous">Tu donnes la matière. Ton IA fait le montage.</p>${guideGestes()}
           <div class="guide-actions"><button class="btn principal" data-a="importer">${ic('plus')}Importer</button></div></div>`;
     }
@@ -938,6 +1060,19 @@ function poserVideo(projet) {
   if (!projet) return;
   arreterLecture();
   if (P?.sequence) ui.tetes.set(P.sequence, prog.t);
+  // Comme la tête de lecture, le message non envoyé reste sur sa vidéo pendant cette session.
+  if (P?.sequence && P.sequence!==projet.sequence) {
+    if (ui.brouillon) ui.brouillonsVideos.set(P.sequence,ui.brouillon);
+    else ui.brouillonsVideos.delete(P.sequence);
+    ui.brouillon=ui.brouillonsVideos.get(projet.sequence) ?? '';
+    for (const id of ui.brouillonsVideos.keys()) {
+      if (!projet.sequences.some(s=>s.id===id)) ui.brouillonsVideos.delete(id);
+    }
+    ui.depart=null;
+    ui.apresTravail=false;
+    const champ=$('#cl-texte');
+    if(champ) champ.value=ui.brouillon;
+  }
   P = projet;
   P.superpositions ??= [];
   P.marqueurs ??= [];
@@ -1216,16 +1351,57 @@ const motErreurMedia = (m) => (illisible(m)
 ui.introuvables = new Set();
 async function verifierIntrouvables(force = false) {
   if (!P) return;
+  const projet = ui.cleProjet;
   const cle = P.medias.map((m) => m.id).join(',');
   if (!force && ui.introuvablesCle === cle) return;
   ui.introuvablesCle = cle;
   let r;
   try { r = await api('GET', '/api/medias/introuvables'); } catch { return; }
+  if (!P || projet !== ui.cleProjet) return;
   ui.introuvables = new Set((r.medias ?? []).map((m) => m.id));
   dessinerManquants(r.medias ?? []);
   const L = $('#grille-medias');
   if (L) L.dataset.cle = '';
   rendreRushes();
+}
+async function relierMedias(chemin, projet, confirmations) {
+  if (!P || ui.cleProjet !== projet) return;
+  const x = await api('POST', '/api/medias/retrouver', {chemin, confirmations});
+  if (!P || ui.cleProjet !== projet) return;
+  if (x.retrouves) suivreFile();
+  await verifierIntrouvables(true);
+  if (!P || ui.cleProjet !== projet) return;
+  const bilan = x.retrouves === 1 ? '1 média relié.' : x.retrouves + ' médias reliés.';
+  if (!x.propositions?.length || confirmations) {
+    if (!x.retrouves) return note(confirmations ? 'Les fichiers ont changé. Relance la recherche.' : 'Aucune correspondance sûre. Choisis un dossier plus précis.', true);
+    return note(bilan + (x.restants.length ? ` Il en manque encore ${x.restants.length}.` : ''));
+  }
+  const f = feuille(`<h3>Vérifier les noms raccourcis</h3>
+    <p class="sous-titre">${x.retrouves ? bilan + ' ' : ''}Ces fichiers ont la même taille et le même début de nom. Coche les prises que tu reconnais.</p>
+    <label class="liens-tous"><input type="checkbox" data-tous>Tout sélectionner (${x.propositions.length})</label>
+    <div class="liens-medias">${x.propositions.map((m, i) => `<label title="${esc(m.chemin)}">
+      <input type="checkbox" value="${i}"><span><small>${esc(m.id)} · ${esc(m.nom)}</small>${esc(m.fichier)}</span>
+    </label>`).join('')}</div>
+    <div class="pied"><button class="btn" data-annuler>Annuler</button><button class="btn principal" data-relier disabled>Relier</button></div>`, true);
+  const tous = f.querySelector('[data-tous]'), relier = f.querySelector('[data-relier]');
+  const cases = [...f.querySelectorAll('.liens-medias input')];
+  const selection = () => cases.filter(c => c.checked).map(c => x.propositions[Number(c.value)]);
+  const cocher = e => {
+    if (e.target === tous) for (const c of cases) c.checked = tous.checked;
+    const n = selection().length;
+    tous.checked = n === cases.length;
+    tous.indeterminate = n > 0 && n < cases.length;
+    relier.disabled = !n;
+    relier.textContent = n ? `Relier (${n})` : 'Relier';
+  };
+  tous.onchange = cocher;
+  for (const c of cases) c.onchange = cocher;
+  f.querySelector('[data-annuler]').onclick = fermerFeuille;
+  relier.onclick = () => {
+    const choix = selection().map(({id, chemin}) => ({id, chemin}));
+    fermerFeuille();
+    relierMedias(chemin, projet, choix).catch(err => note(err.message, true));
+  };
 }
 function dessinerManquants(liste) {
   let bande = $('#medias-manquants');
@@ -1236,17 +1412,15 @@ function dessinerManquants(liste) {
     bande.className = 'medias-manquants';
     $('#p-medias').insertBefore(bande, $('#grille-medias'));
     bande.addEventListener('click', async (e) => {
-      if (!e.target.closest('[data-retrouver]')) return;
-      let r;
-      try { r = await choisirSurOrdinateur('retrouver'); } catch (err) { return note(err.message, true); }
-      const chemin = r?.chemins?.[0];
-      if (!chemin) return;
+      const bouton = e.target.closest('[data-retrouver]');
+      if (!bouton || bouton.disabled) return;
+      const projet = ui.cleProjet;
+      bouton.disabled = true;
       try {
-        const x = await api('POST', '/api/medias/retrouver', {chemin});
-        note(x.retrouves ? `${x.retrouves} média${x.retrouves > 1 ? 's' : ''} retrouvé${x.retrouves > 1 ? 's' : ''}.${x.restants.length ? ` Il en manque encore ${x.restants.length} : montre un autre dossier.` : ''}` : 'Aucun des fichiers manquants dans ce dossier : montre le dossier où tu les as mis.', !x.retrouves);
-        suivreFile();
+        const r = await choisirSurOrdinateur('retrouver');
+        if (r?.chemins?.[0]) await relierMedias(r.chemins[0], projet);
       } catch (err) { note(err.message, true); }
-      verifierIntrouvables(true);
+      finally { bouton.disabled = false; }
     });
   }
   bande.innerHTML = `${ic('attention')}<span><b>${liste.length} média${liste.length > 1 ? 's' : ''} introuvable${liste.length > 1 ? 's' : ''}</b><small title="${esc(liste.slice(0, 12).map((m) => m.nom).join('\n'))}">Déplacé${liste.length > 1 ? 's' : ''} ou renommé${liste.length > 1 ? 's' : ''} depuis l’import : ${esc(liste.slice(0, 3).map((m) => m.nom).join(', '))}${liste.length > 3 ? '…' : ''}</small></span><button class="btn petit bleu" data-retrouver title="Montre un des fichiers déplacés : Dérush retrouve les autres dans le même dossier">Retrouver…</button>`;
@@ -1293,6 +1467,7 @@ function rendreRushes() {
   if (ui.glisseMedia) return; // pas de réaffichage pendant qu'on glisse une vignette
   // un projet qui a déjà des médias : « Importer », « Enregistrer » et « Drive » passent sur une ligne (style.css, 11.5)
   $('#p-medias').classList.toggle('a-medias', !!P?.medias?.length);
+  $('#b-derusher').disabled = !P?.medias?.some(estUnRush);
   if (P) setTimeout(() => chargerDeLIA(), 0);
   if (P && ui.introuvablesCle !== P.medias.map((m) => m.id).join(',')) setTimeout(() => verifierIntrouvables(), 0);
   const enCours = SRV.file?.en_cours;
@@ -1303,6 +1478,8 @@ function rendreRushes() {
     P.medias.map((m) => [m.id, m.etat, m.transcription?.mots, m.voix?.cree_le, m.vignettes && cleVignettes(m.vignettes), usage(m.id), m.mesures, m.couleur?.profil, m.clair?.cree_le, m.ia?.cree_le, reponses.get(m.id)?.n]), ui.analyseIA?.etat]);
   if (L.dataset.cle === cle) return;
   L.dataset.cle = cle;
+  ui.indexRushes = P.medias.filter(m => m.transcription?.mots || m.ia).length;
+  if (!seq.segs.length) afficherVide();
   // l'étoile des « Meilleurs moments » : dès qu'un rush a été regardé (analyse ou dérushage)
   $('#b-meilleurs')?.classList.toggle('cache', !P.medias.some((m) => m.type === 'video' && m.ia));
   if (!P.medias.length) {
@@ -1325,7 +1502,7 @@ function rendreRushes() {
     return `<div class="carte-media${video ? '' : ' son'}${ui.mode === 'rush' && ui.src.id === m.id ? ' actif' : ''}${prepare ? ' prepare' : ''}" data-id="${esc(m.id)}" draggable="true" title="${esc(`${m.nom}\nClique pour le regarder, glisse-le dans la timeline.`)}">
       <div class="vignette"${m.type === 'video' && m.vignettes ? ` data-skim="${esc(m.id)}"` : ''}>${image}<span class="duree-mini">${m.type === 'image' ? 'photo' : dureeCourte(m)}</span>${n ? `<span class="utilise" title="Utilisé ${n} fois dans le montage">${ic('coche')}${n === 1 ? 'Au montage' : `${n} fois`}</span>` : ''}<div class="etat">${etat.join('')}</div>
         <button class="plus-menu" data-act="menu" title="Analyse, couleurs, voix claire, texte…">${ic('points', 'plein')}</button><button class="ajouter" data-act="ajouter" title="Ajouter au montage">${ic('plus')}</button>${pastilles}</div>
-      <div class="nom">${esc(m.nom)}</div>${m.ia?.resume ? `<div class="resume-ia" title="${esc(m.ia.resume)}">${ic('etincelle')}${esc(m.ia.resume)}</div>` : ''}</div>`;
+      <button class="nom" aria-label="Lire ${esc(m.nom)}">${esc(m.nom)}</button>${m.ia?.resume ? `<div class="resume-ia" title="${esc(m.ia.resume)}">${ic('etincelle')}${esc(m.ia.resume)}</div>` : ''}</div>`;
   }).join('');
   majSelMedias();
 }
@@ -1581,7 +1758,7 @@ function choisirPanneau(p) {
   if (p === 'effets' || p === 'style') { ui.habiller = p; p = 'habiller'; }
   ui.panneau = p;
   if (p !== 'texte' && ui.motsChoisis) effacerMotsChoisis(); // un choix de mots qu'on ne voit plus ne se coupe plus
-  $$('#onglets-gauche button').forEach((b) => b.classList.toggle('actif', b.dataset.panneau === p));
+  indiquerChoix($$('#onglets-gauche button'), $(`#onglets-gauche [data-panneau="${p}"]`));
   for (const k of ['medias', 'texte', 'habiller', 'creer', 'ia']) $(`#p-${k}`).classList.toggle('cache', k !== p);
   if (p === 'creer') { rendreStudio(); chargerStudio(); chargerCredits(); }
   if (p === 'habiller') choisirHabiller(ui.habiller);
@@ -4806,7 +4983,7 @@ function feuilleBrief() {
     if (tuile) {
       const k = tuile.dataset.format;
       Object.assign(P.sortie, {preset: k, largeur: FORMATS[k].largeur, hauteur: FORMATS[k].hauteur, auto: false});
-      $$('.format', f).forEach((x) => x.classList.toggle('actif', x === tuile));
+      indiquerChoix($$('.format', f), tuile);
       apresFormat();
       sauver();
     }
@@ -4828,13 +5005,13 @@ function apresFormat() {
   majCadre();
 }
 
-async function feuilleParcourir({dossier, dossiers = false, surDossier} = {}) {
+async function feuilleParcourir({dossier, dossiers = false, surDossier, pourRegie = false} = {}) {
   let d;
   try { d = await api('GET', `/api/parcourir${dossier ? `?dossier=${encodeURIComponent(dossier)}` : ''}`); } catch (e) { return note(e.message, true); }
   const deja = (c) => P?.medias.some((m) => m.chemin === c);
   const medias = dossiers ? [] : d.entrees.filter((x) => x.type === 'media' && !deja(x.chemin));
-  const f = feuille(`<h3>${surDossier ? 'Choisir le dossier à dérusher' : dossiers ? 'Ouvrir un projet' : 'Importer des rushes'}</h3>
-    <p class="sous-titre">${surDossier ? 'Le catalogue sera conservé sur cet ordinateur.' : dossiers ? 'Choisis le dossier d’un projet Dérush (ou un dossier vide pour en créer un).' : 'Les fichiers restent à leur place : Dérush les lit sans les copier.'}</p>
+  const f = feuille(`<h3>${pourRegie ? 'Autoriser un dossier de rushes' : surDossier ? 'Choisir le dossier à dérusher' : dossiers ? 'Ouvrir un projet' : 'Importer des rushes'}</h3>
+    <p class="sous-titre">${pourRegie ? 'Les IA connectées pourront utiliser les médias de ce dossier et de ses sous-dossiers.' : surDossier ? 'Le catalogue sera conservé sur cet ordinateur.' : dossiers ? 'Choisis le dossier d’un projet Dérush (ou un dossier vide pour en créer un).' : 'Les fichiers restent à leur place : Dérush les lit sans les copier.'}</p>
     <div class="raccourcis-dossiers">${d.raccourcis.map((r) => `<button class="btn petit" data-aller="${esc(r.chemin)}">${esc(r.nom)}</button>`).join('')}</div>
     <div class="chemin-actuel">${esc(d.dossier)}</div>
     <div class="fichiers">${d.parent ? `<div class="fichier" data-aller="${esc(d.parent)}">${ic('retour')}Dossier parent</div>` : ''}
@@ -4844,7 +5021,7 @@ async function feuilleParcourir({dossier, dossiers = false, surDossier} = {}) {
     <div class="pied">${medias.length ? '<button class="btn" data-tout>Tout cocher</button>' : ''}<span class="espace"></span><button class="btn" data-fermer>Annuler</button><button class="btn principal" data-ok>${surDossier ? 'Choisir ce dossier' : !dossiers ? 'Importer' : d.projet ? 'Ouvrir ce projet' : d.vide ? 'Créer le projet ici' : 'Ouvrir ce dossier'}</button></div>`);
   f.addEventListener('click', async (e) => {
     const aller = e.target.closest('[data-aller]')?.dataset.aller;
-    if (aller) return feuilleParcourir({dossier: aller, dossiers, surDossier});
+    if (aller) return feuilleParcourir({dossier: aller, dossiers, surDossier, pourRegie});
     if (e.target.closest('[data-fermer]')) { fermerFeuille(); return surDossier?.(); }
     if (e.target.closest('[data-tout]')) return $$('input[type=checkbox]:not(:disabled)', f).forEach((c) => { c.checked = true; });
     if (!e.target.closest('[data-ok]')) return;
@@ -5247,11 +5424,13 @@ async function feuilleRetours() {
 
 function feuilleAide() {
   const l = [
+    [SRV.systeme==='mac'?'⌘ K':'Ctrl K','Retrouver une parole, un fichier, une vidéo ou un outil dans le projet'],
     ['Glisser des fichiers sur la fenêtre', 'Importer (les fichiers restent à leur place, même très lourds) ; sur la timeline, ils se posent là'],
     ['Bouton « Enregistrer »', 'Ta voix sur ton montage (une voix off), ou toi devant ta webcam (un podcast) : tout reste sur ton ordinateur'],
     ['Glisser une vignette', 'La poser dans la timeline (en bas : le montage ; plus haut : par-dessus)'],
     ['+ sur une vignette', 'L’ajouter au montage, à la tête de lecture'],
     ['Espace', 'Lecture / pause'],
+    ['F', 'Agrandir ou réduire le lecteur'],
     ['S · ⌘B', 'Couper le plan à la tête de lecture (ou la voix off, si c’est elle qui est sélectionnée)'],
     ['C · V', 'Mode ciseaux (un clic coupe le plan à cet endroit) · retour à la sélection'],
     ['Q · W', 'Enlever le début · la fin du plan jusqu’à la tête de lecture'],
@@ -5306,6 +5485,8 @@ function lire() {
   } else if (prog.lecture) progPause(); else progLire();
 }
 const ACTIONS = {
+  derusher: preparerCoupe,
+  'studio-voix': () => VO.clic('vo-studio'),
   lire,
   debut: () => (ui.mode === 'rush' ? (vRush.pause(), seekRush(0)) : (progPause(), progPositionner(0))),
   prec: () => sautElement(-1),
@@ -5394,8 +5575,106 @@ async function atelierDeMontage(premier='Storyboard'){
   await ouvrirAtelier({api,feuille,fermerFeuille,esc,premier,avis,projet:()=>P,porte:PORTE,temps:()=>prog.t,selection:()=>ui.sel?.id,urlVideo,urlMedia,aller:progPositionner,note,styleVignette,
     viser:(v)=>{if(!v)return;progPause();progPositionner(v.temps);selectionner({type:v.type,id:v.id});rendreTimeline();rendreInspecteur();}});
 }
+// La fenêtre et la porte MCP passent par les mêmes contrôles et la même sauvegarde.
+async function changerSequencePreparee(route, args) {
+  if (envoiDemande) throw new Error('Une demande part vers le monteur. Réessaie dans un instant.');
+  if (ENR.actif() || SQ.occupe()) throw new Error('Termine la prise ou le changement de vidéo en cours.');
+  const cle = ui.cleProjet, video = P?.sequence;
+  if (!await sauver(true)) throw new Error(`La séquence ouverte doit être enregistrée. ${nonEnregistre?.message ?? ''}`.trim());
+  if (!P || cle !== ui.cleProjet || video !== P.sequence) throw new Error('Le projet ou la vidéo a changé.');
+  const avant = avantGesteServeur();
+  const r = await api('POST',route,args);
+  if (!P || cle !== ui.cleProjet) throw new Error('Le projet ouvert a changé. Vérifie la liste de tes vidéos.');
+  poserVideo(r.projet);
+  if (r.projet) rendreHistorique(avant);
+  return {donnees:{sequence:r.sequence,sequences:r.sequences,...(r.resultat?{resultat:r.resultat}:{})}};
+}
+async function preparerCoupe() {
+  if (!P || feuilleOuverte()) return;
+  const cle = ui.cleProjet, video = P.sequence;
+  const actif = () => P && ui.cleProjet === cle && P.sequence === video;
+  try {
+    if (ENR.actif() || SQ.occupe()) return note('Termine la prise ou le changement de vidéo en cours.',true);
+    if (!await sauver(true)) return note('Enregistre tes changements avant de dérusher.',true);
+    if (!actif()) return;
+    arreterLecture();
+    const {ouvrirDerushage} = await import('./derushage.js');
+    if (actif() && !feuilleOuverte()) await ouvrirDerushage({
+      api,feuille,fermerFeuille,esc,ic,note,actif,cle,video,fps:F(),media,styleVignette,urlMedia,reglerSon,
+      sousTitres:styleDuProjet().sous_titres.style!=='aucun',
+      libererSon:el=>{AUDIO_PAGE.gains.get(el)?.disconnect(); AUDIO_PAGE.gains.delete(el);},
+      selection:P.medias.filter(m => ui.selMedias.has(m.id) && estUnRush(m)).map(m => m.id),
+      creer:choix => changerSequencePreparee('/api/sequences/premiere-coupe', choix),
+      analyser:id => analyserMedias([id]),
+      brouillon:texte => {
+        montrerClaude(true);
+        if (!$('#cl-texte') || $('#cl-texte').disabled) return false;
+        completerBrouillon(texte);
+        return true;
+      },
+    });
+  } catch(e) {note(e.message,true);}
+}
+$('#b-impact').addEventListener('click',async()=>{
+  if(!P)return;
+  const cle=ui.cleProjet, video=P.sequence;
+  const actif=()=>P && ui.cleProjet===cle && P.sequence===video;
+  try {
+    if(!await sauver(true)) return note('Enregistre tes changements avant de relire ce montage.',true);
+    if(!actif())return;
+    progPause();
+    const {ouvrirImpact}=await import('./impact.js');
+    if(actif() && !feuilleOuverte()) await ouvrirImpact({
+      api,feuille,feuilleOuverte,fermerFeuille,esc,ic,note,actif,nomMonteur,iaPrete,
+      aller:t=>{if(ui.vue!=='montage')montrerVue('montage');definirMode('montage');progPositionner(t);montrerDansTimeline(t);},
+      retention:()=>atelierDeMontage('Rétention'),urlVideo,
+      prise:(id,a,b)=>chargerRush(id,a,b),
+      brouillon:texte=>{
+        montrerClaude(true);
+        if($('#cl-texte')?.disabled) return note('La conversation est indisponible. Réessaie quand elle sera prête.',true);
+        completerBrouillon(texte);
+      },
+    });
+  } catch(e) {note(e.message,true);}
+});
 $('#b-atelier-montage').addEventListener('click',()=>atelierDeMontage());
 $('#b-claude').addEventListener('click', () => montrerClaude(true));
+async function ouvrirRecherche() {
+  if (!P || ui.ecran!=='montage' || ecranOuvert() || ENR.actif() || SQ.occupe()) return;
+  const cle=ui.cleProjet, video=P.sequence;
+  const actif=()=>P && ui.ecran==='montage' && cle===ui.cleProjet && video===P.sequence;
+  try {
+    const {rechercheProjet}=await import('./recherche-projet.js');
+    if (!actif() || ecranOuvert())return;
+    if ($('.grand-lecteur')) agrandirLecteur(false);
+    fermerOutilsEditeur();
+    arreterLecture();
+    rechercheProjet({
+      feuille,fermerFeuille,api,esc,ic,actif,note,medias:P.medias,videos:SQ.videos(),
+      outil(id) {
+        if (!actif())return;
+        if (id==='derusher')return preparerCoupe();
+        if (id==='ia')return montrerClaude(true);
+        if (['texte','habiller','creer','brief'].includes(id))return choisirPanneau(id==='brief'?'ia':id);
+        const bouton=({atelier:'atelier-montage',voix:'studio-voix'})[id]||id;
+        const cible=document.getElementById('b-'+bouton);
+        if (!cible || cible.disabled) return note('Cet outil est indisponible pour le moment.',true);
+        cible.click();
+      },
+      video:v=>{if(actif() && !v.ouverte)return SQ.activer(v.id);},
+      extrait(id,t,fin) {
+        const m=media(id);
+        if(!actif() || !m)return;
+        choisirPanneau('medias');
+        if(t===null || m.type==='image') return chargerRush(m.id);
+        const a=Math.max(0,(fin!=null?t:t-1)-.3);
+        const z=Math.min(m.duree??t+3,(fin??t+2)+.4);
+        chargerRush(m.id,a,z);
+      },
+    });
+  } catch(e) {note(e.message,true);}
+}
+$('#b-recherche').addEventListener('click',ouvrirRecherche);
 $('#b-zones').addEventListener('click', () => { ui.zones = !ui.zones; majZones(); });
 $('#b-reglages').addEventListener('click', feuilleReglages);
 $('#b-connexions').addEventListener('click', () => feuilleConnexions());
@@ -5424,9 +5703,30 @@ $('#ecran-biblio').addEventListener('focusout', (e) => {
 });
 for (const ev of ['play', 'pause', 'seeked', 'loadedmetadata']) vRush.addEventListener(ev, () => { if (ui.mode === 'rush') majSourceUI(); });
 
+// Le lecteur reste en place pour garder le temps, le son et les réglages des panneaux.
+function agrandirLecteur(oui) {
+  const b = $('#b-grand-lecteur');
+  $('#ecran-montage').classList.toggle('grand-lecteur', oui);
+  b.setAttribute('aria-pressed', String(oui));
+  const texte = oui ? 'Réduire le lecteur' : 'Agrandir le lecteur';
+  b.title = texte + ' (F)';
+  b.setAttribute('aria-label', texte);
+  if (oui) $('#ecran').focus({preventScroll: true});
+  else if (document.activeElement === $('#ecran')) b.focus({preventScroll: true});
+  dessinerBande();
+  dessinerOndeGrande();
+  majCadre();
+  majScene();
+}
+$('#b-grand-lecteur').addEventListener('click', () => agrandirLecteur(!$('.grand-lecteur')));
 document.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]')) return;
   if (ui.ecran !== 'montage') {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !ecranOuvert() && $('#recherche-projets')) {
+      e.preventDefault();
+      $('#recherche-projets').focus();
+      return $('#recherche-projets').select();
+    }
     if (e.key === 'Escape' && feuilleOuverte()) fermerFeuille();
     else if (e.key === 'Escape' && $('#biblio-menu[open]')) {
       const menu = $('#biblio-menu');
@@ -5438,6 +5738,7 @@ document.addEventListener('keydown', (e) => {
   const champ = e.target.closest?.('input, textarea, select, [contenteditable]');
   if (e.key === 'Escape') {
     if (feuilleOuverte()) return fermerFeuille();
+    if ($('.grand-lecteur')) return agrandirLecteur(false);
     if (outilsEditeur.open) { e.preventDefault(); return fermerOutilsEditeur(true); }
     if (champ) return e.target.blur();
     if (ui.outil === 'lame') return definirOutil('selection');
@@ -5447,6 +5748,11 @@ document.addEventListener('keydown', (e) => {
     return selectionner(null);
   }
   const cmd = e.metaKey || e.ctrlKey;
+  if (cmd && !e.shiftKey && !e.altKey && e.key.toLowerCase()==='k' && !ecranOuvert()) {
+    e.preventDefault();
+    if (!e.repeat) ouvrirRecherche();
+    return;
+  }
   if (cmd && e.key.toLowerCase() === 's') {
     e.preventDefault();
     // « Enregistré. » seulement si c'est vrai : un enregistrement refusé (passage protégé, disque) dit pourquoi
@@ -5456,6 +5762,12 @@ document.addEventListener('keydown', (e) => {
   if (champ || ecranOuvert() || outilsEditeur.open) return;
   // La barre d’espace active le bouton atteint au clavier, même quand le lecteur est ouvert.
   if (e.key === ' ' && e.target.closest?.('button:focus-visible, summary')) return;
+  if (!cmd && !e.altKey && e.key.toLowerCase() === 'f') {
+    if (!e.repeat) agrandirLecteur(!$('.grand-lecteur'));
+    return;
+  }
+  // En grand, seuls les raccourcis de lecture restent actifs.
+  if ($('.grand-lecteur') && (cmd || ![' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key))) return;
   // les raccourcis habituels (CapCut, OpenReel)
   if (cmd) {
     const k = e.key.toLowerCase();
@@ -5686,31 +5998,25 @@ function motsDuMontage() {
   const piste=P?.textes_par_sequence?.[P.sequence];
   if(piste?.active) return motsDePiste(piste,[]);
   const res = [];
-  for (const s of seq.segs) {
-    const it = s.it;
-    if (it.type !== 'plan') continue;
-    const m = media(it.media);
-    if (!m?.transcription) continue;
-    const mots = C.mots.get(m.id);
-    if (mots === undefined) { chargerPuis('mots', m, apresMots); continue; }
-    if (!mots) continue;
-    for (const w of motsEntre(mots, it.entree, it.sortie)) res.push({t: w.t, debut: Math.max(s.debut, s.debut + w.d - it.entree), fin: Math.min(s.fin, s.debut + w.f - it.entree), plan: it.id, ...(w.ev ? {evenement: true} : {})});
+  function ajouter(it,debut,fin) {
+    const m=media(it.media);
+    if (!m?.transcription || !sousTitrerPlan(it,m)) return;
+    const mots=C.mots.get(m.id);
+    if (mots===undefined) {chargerPuis('mots',m,apresMots);return;}
+    if (!mots) return;
+    const vers=t=>arrondi(debut+(t-it.entree)/vitesseDe(it),3);
+    const phrases=motsEntre(mots,it.entree,it.sortie).map(w=>({t:w.t,plan:it.id,
+      debut:arrondi(Math.max(debut,vers(w.d)),3),fin:arrondi(Math.min(fin,vers(w.f)),3),...(w.ev?{evenement:true}:{})}));
+    for (const w of motsPourSousTitres(phrases)) res.push(w);
   }
-  // une voix off (ou tout son gardé, posé par-dessus) se sous-titre aussi, comme dans la vidéo finale
-  let dessus = false;
+  for (const s of seq.segs) if (s.it.type==='plan') ajouter(s.it,s.debut,s.fin);
   for (const sp of P.superpositions) {
     if (!sp.son?.actif) continue;
-    const m = media(sp.media);
-    if (!m?.transcription) continue;
-    const mots = C.mots.get(m.id);
-    if (mots === undefined) { chargerPuis('mots', m, apresMots); continue; }
-    if (!mots) continue;
-    const fin = sp.debut + sp.sortie - sp.entree;
-    for (const w of motsEntre(mots, sp.entree, sp.sortie)) res.push({t: w.t, debut: Math.max(sp.debut, sp.debut + w.d - sp.entree), fin: Math.min(fin, sp.debut + w.f - sp.entree), plan: sp.id, ...(w.ev ? {evenement: true} : {})});
-    dessus = true;
+    const debut=surGrille(sp.debut,F());
+    ajouter(sp,debut,debut+Math.max(1,versImage(sp.sortie-sp.entree,F()))/F());
   }
-  if (dessus) res.sort((a, b) => a.debut - b.debut);
-  return res;
+  res.sort((a,b)=>a.debut-b.debut);
+  return uneVoixALaFois(res,new Set(P.superpositions.filter(sp=>sp.voix_off).map(sp=>sp.id)));
 }
 function etatHabillage() {
   ETAT ??= preparerEtat({
@@ -6192,13 +6498,14 @@ async function feuilleExporter() {
   };
   if (!C.source) return note('Rien à exporter pour l’instant : monte ta vidéo dans la timeline, ou demande-la à ton IA.', true);
   const choisie = () => (C.source === 'ia' ? o.ia.find((x) => x.nom === C.video) : {...o.timeline, plus_grand: true});
-  const f = feuille(`<h3>Exporter</h3><p class="sous-titre">Ta vidéo en un seul fichier, prête à publier, rangée dans le dossier « vidéos » du projet. Jamais moins bien que ce que tu vois.</p>
+  const f = feuille(`<h3>Exporter la vidéo</h3><p class="sous-titre">Le fichier sera enregistré dans le dossier « vidéos » du projet. Rien ne sera publié.</p>
     <div class="ex-sources" id="ex-sources"></div>
     <div class="champ"><span>Qualité</span><div class="segmente ex-qualites" id="ex-qualites"></div><small class="ex-pourquoi" id="ex-pourquoi"></small></div>
-    <div class="champ"><span>Une copie par réseau <small>en plus, dans « vidéos / par réseau » ; Instagram en 1080p (il n’en garde pas plus)</small></span><div class="ex-reseaux" id="ex-reseaux"></div></div>
-    <div id="ex-timeline-plus"></div>
+    <div class="champ"><span>Copies pour les réseaux <small>En option, dans « vidéos / par réseau »</small></span><div class="ex-reseaux" id="ex-reseaux"></div></div>
+    <details class="ex-options"><summary>Son, formats supplémentaires et extrait <small id="ex-resume"></small></summary><div id="ex-timeline-plus"></div></details>
     ${seq.segs.length ? '<details><summary>Remettre la timeline à un monteur</summary><p>Coupes et médias reliés, avec la feuille de crédits et les éléments à reprendre.</p><select aria-label="Format de timeline" data-transfert><option value="xml">Premiere / Resolve · XML</option><option value="otio">OpenTimelineIO</option><option value="edl">CMX 3600 EDL</option></select> <button class="btn" data-remise>Créer la timeline</button><p data-fichier-remise role="status"></p></details>' : ''}
     <div class="pied"><button class="btn" data-fermer>Annuler</button><button class="btn principal" data-go>${ic('rendu')}Exporter</button></div>`);
+  f.classList.add('export-video');
   const remise = f.querySelector('[data-remise]');
   if (remise) remise.onclick = async () => {
     remise.disabled = true;
@@ -6217,15 +6524,21 @@ async function feuilleExporter() {
     const bloque = qs.filter((x) => !(x.possible && (x.echelle <= 1.01 || v.plus_grand)));
     $('#ex-pourquoi', f).textContent = [q?.pourquoi, bloque.length ? (bloque.some((x) => x.possible) ? v.pourquoi : bloque[0].pourquoi) : null].filter(Boolean).join(' ');
     $('#ex-reseaux', f).innerHTML = Object.entries(NOMS_COPIES).map(([k, n]) => `<button class="pp-puce${C.reseaux.has(k) ? ' actif' : ''}" data-ex-reseau="${k}">${logo(k, 16)}${n}</button>`).join('');
+    $('.ex-options', f).hidden = C.source !== 'timeline';
+    $('#ex-resume', f).textContent = [C.lufs === 'tel' ? 'Son original' : C.lufs + ' LUFS', ...[...C.formes].map(k => FORMATS[k].ratio), C.passage ? 'Extrait' : '', C.wav ? 'WAV' : ''].filter(Boolean).join(' · ');
     // 12.0 — pour la timeline : le niveau du son, la même vidéo dans d'autres formats, un passage seulement, le son en WAV
     $('#ex-timeline-plus', f).innerHTML = C.source !== 'timeline' ? '' : `
       <div class="champ"><span>Le son <small>le niveau visé par la vidéo finale</small></span><div class="segmente ex-niveaux">${[['-14', 'Réseaux, YouTube'], ['-16', 'Podcast'], ['-23', 'Télévision'], ['tel', 'Tel quel']].map(([k, n]) => `<button data-ex-lufs="${k}"${C.lufs === k ? ' class="actif"' : ''} title="${k === 'tel' ? 'Les niveaux de ton montage, sans réglage' : `${k} LUFS`}">${n}</button>`).join('')}</div></div>
       <div class="champ"><span>Aussi dans d’autres formats <small>la même timeline ; le cadrage suit le sujet</small></span><div class="ex-reseaux">${Object.entries(FORMATS).filter(([k]) => k !== P.sortie.preset).map(([k, x]) => `<button class="pp-puce${C.formes.has(k) ? ' actif' : ''}" data-ex-forme="${k}">${esc(x.ratio)} ${esc(x.nom.split(' (')[0].replace(/ \d+:\d+$/, ''))}</button>`).join('')}</div></div>
       <div class="champ ex-passage"><label class="rangee" style="gap:7px"><input type="checkbox" data-ex-passage${C.passage ? ' checked' : ''}> Seulement un passage</label>
-        ${C.passage ? `<span class="rangee" style="gap:6px">de <input class="tc-champ" data-ex-de value="${tc(C.de, F())}"> à <input class="tc-champ" data-ex-a value="${tc(C.a, F())}"></span>` : ''}</div>
+        ${C.passage ? `<span class="rangee" style="gap:6px">de <input class="tc-champ" aria-label="Début de l’extrait" data-ex-de value="${esc(C.deSaisi ?? tc(C.de, F()))}"> à <input class="tc-champ" aria-label="Fin de l’extrait" data-ex-a value="${esc(C.finSaisie ?? tc(C.a, F()))}"></span>` : ''}</div>
       <label class="rangee ex-wav" style="gap:7px"><input type="checkbox" data-ex-wav${C.wav ? ' checked' : ''}> Aussi le son seul (WAV), à côté de la vidéo</label>`;
   };
   dessiner();
+  f.addEventListener('input', ({target}) => {
+    if (target.matches('[data-ex-de]')) C.deSaisi = target.value;
+    if (target.matches('[data-ex-a]')) C.finSaisie = target.value;
+  });
   f.addEventListener('click', async (e) => {
     if (e.target.closest('[data-fermer]')) return fermerFeuille();
     const s = e.target.closest('[data-ex-source]');
@@ -6240,12 +6553,12 @@ async function feuilleExporter() {
     const fo = e.target.closest('[data-ex-forme]')?.dataset.exForme;
     if (fo) { if (C.formes.has(fo)) C.formes.delete(fo); else C.formes.add(fo); return dessiner(); }
     if (e.target.matches('[data-ex-passage]')) { C.passage = e.target.checked; return dessiner(); }
-    if (e.target.matches('[data-ex-wav]')) { C.wav = e.target.checked; return; }
+    if (e.target.matches('[data-ex-wav]')) { C.wav = e.target.checked; return dessiner(); }
     if (!e.target.closest('[data-go]')) return;
     arreterLecture();
     try {
       // le passage : les deux temps tapés (sinon tout le montage)
-      if (C.passage) {
+      if (C.source === 'timeline' && C.passage) {
         const de = lireTemps($('[data-ex-de]', f)?.value ?? '', F());
         const a = lireTemps($('[data-ex-a]', f)?.value ?? '', F());
         if (de == null || a == null || !(a > de)) return note('Le passage à exporter : un début avant la fin (ex. 00:00:05:00 à 00:00:12:00).', true);
@@ -6358,10 +6671,13 @@ const COMPTES_IA = {claude: {compte: 'Avec ton compte Claude (Pro ou Max).', rel
 const nomIA = (m = moteurIA()) => NOMS_IA[m] ?? 'Claude';
 const iaPrete = (m = moteurIA()) => !!ui.claude?.[m]?.ok;
 const qualiteIA = () => ui.claude?.ia?.qualite ?? 'max';
-/** Le modèle de Claude choisi à la main (null : « Auto », selon le niveau). */
 /** Le modèle choisi à la main pour l'IA (null : selon le niveau). */
 const modeleIA = (m = moteurIA()) => ui.claude?.ia?.modeles?.[m] ?? (m === 'claude' && ui.claude?.modeles?.[ui.claude?.ia?.modele] ? ui.claude.ia.modele : null);
-const nomModeleIA = (m = moteurIA()) => (ui.claude?.modeles_ia?.[m] ?? []).find((x) => x.id === modeleIA(m))?.nom ?? null;
+const compteChatgpt = c => c?.comptes?.codex?.find(k => k.actif)?.id;
+const ficheCodex = () => modeleDuCompte(ui.claude?.modeles_ia?.codex, modeleIA('codex'));
+const nomModeleIA = (m = moteurIA()) => (m === 'codex' ? ficheCodex() : (ui.claude?.modeles_ia?.[m] ?? []).find(x => x.id === modeleIA(m)))?.nom ?? null;
+const entendMontage = () => moteurIA() === 'codex' && iaPrete() && !!ficheCodex()?.entrees?.includes('audio');
+const nomMonteur = () => [moteurIA() === 'codex' ? 'ChatGPT' : nomIA(), nomModeleIA()].filter(Boolean).join(' · ');
 /**
  * La rangée « Modèle » de l'IA choisie, tenue à jour en direct (lib/modeles-ia.mjs) : Claude (sa liste), Codex (le
  * catalogue de ton compte ChatGPT), Gemini (les familles de ton compte Google). Auto suit le niveau ; « Nouveau » marque
@@ -6383,8 +6699,7 @@ const aideVitesse = (x) => {
 /** La vitesse de Codex choisie (null : normale), si le modèle qui monte la propose. */
 const vitesseIA = (m = moteurIA()) => {
   if (m !== 'codex') return null;
-  const liste = ui.claude?.modeles_ia?.codex ?? [];
-  const mo = liste.find((x) => x.id === modeleIA('codex')) ?? (modeleIA('codex') ? null : liste[0]);
+  const mo = ficheCodex();
   return mo?.vitesses?.find((v) => v.id === ui.claude?.ia?.vitesse_codex) ?? null;
 };
 /**
@@ -6405,8 +6720,7 @@ const rangeeVitesse = (liste, choisi, vitesse, cx = false) => {
  * prochaine), et la fenêtre l'oublie dès qu'elle est partie. Rien n'est gardé dans les réglages.
  */
 const modelePersistant = () => {
-  const liste = ui.claude?.modeles_ia?.codex ?? [];
-  const mo = liste.find((x) => x.id === modeleIA('codex')) ?? (modeleIA('codex') ? null : liste[0]);
+  const mo = ficheCodex();
   return mo?.persistant ? mo : null;
 };
 const persistantIA = (m = moteurIA()) => (m === 'codex' && ui.persistant && ui.claude?.codex?.ok && modelePersistant() ? ui.persistant : null);
@@ -6415,10 +6729,10 @@ const heureCourte = (iso) => { const d = new Date(iso); return Number.isNaN(+d) 
 const rangeePersistant = () => {
   if (!modelePersistant()) return '';
   const choisi = persistantIA('codex') ?? 0;
-  return `<div class="cx-qualite cx-modele cx-persistant"><span>Persistant</span><div class="segmente">${[0, 30, 60, 120]
+  return `<div class="cx-qualite cx-modele cx-persistant"><span>Corrections en continu</span><div class="segmente">${[0, 15, 30, 60, 120]
     .map((n) => `<button data-persistant="${n}"${choisi === n ? ' class="actif"' : ''} title="${n ? `Pour ta prochaine demande : ${dureePersistant(n)} au plus` : 'Il livre sa vidéo dès qu’il la juge bonne'}">${n ? dureePersistant(n) : 'Non'}</button>`).join('')}</div><small>${esc(choisi
-    ? `Pour ta prochaine demande seulement : ChatGPT ne s’arrête pas à sa première vidéo. Il la regarde, l’écoute, la corrige et recommence, ${dureePersistant(choisi)} au plus. Il use bien plus de forfait.`
-    : 'Non : il livre sa vidéo dès qu’il la juge bonne. Avec une durée, il la regarde, l’écoute, la corrige et recommence.')}</small></div>`;
+    ? `Mode persistant pour cette demande uniquement. ChatGPT vérifie et corrige son rendu pendant ${dureePersistant(choisi)} au maximum. Il consomme davantage de forfait.`
+    : 'Le mode persistant permet plusieurs passes de correction. Il consomme davantage de forfait et concerne uniquement la prochaine demande.')}</small></div>`;
 };
 /** L'heure où un quota se recharge, dite simplement : « à 14 h 10 », « demain à 9 h », « mar. 25 nov. à 13 h ». */
 function quandRecharge(iso) {
@@ -6586,6 +6900,11 @@ function versionsSures(c) {
 function apresClaude(avant) {
   const c = ui.claude;
   if (!c) return;
+  if (avant && compteChatgpt(avant) !== compteChatgpt(c)) {
+    ui.persistant = null;
+    ui.modelesIaVus = 0;
+    if (c.codex?.ok && moteurIA() === 'codex') rafraichirModelesIA();
+  }
   // la note des vidéos livrées se relit dès que leur liste change (une nouvelle version, un autre projet)
   const livrees = `${ui.cleProjet}\n${c.versions.flatMap((v) => v.videos.map((x) => x.nom)).join('\n')}`;
   if (livrees !== NOTES.livrees) { NOTES.livrees = livrees; relireNotes(); }
@@ -6845,7 +7164,7 @@ const choixMode = (c, avecMessages) => {
   const titre = h.ok ? `Hollywood : ${nomG}, le réalisateur, regarde et écoute tes rushes, propose le découpage et contrôle la vidéo ; ton IA monte ; ChatGPT dessine ce qui manque.` : 'Hollywood : branche Gemini dans Connexions, et un réalisateur regardera et écoutera tes rushes avec ton IA.';
   const rang = `<button class="cl-hollywood${hw ? ' actif' : ''}" data-cl="hollywood" role="switch" aria-checked="${hw}" title="${esc(titre)}">${logo('gemini', 12)}<span>Hollywood</span><i></i></button>`;
   const phrase = hw && e ? `<button class="cl-equipe" data-cl="equipe" title="Ton équipe. Clique pour choisir le modèle de chaque IA.">${pileEquipe(e.membres)}<span class="cl-equipe-txt">${esc(e.phrase)}</span></button>`
-    : avecMessages ? '' : '<p>Ton IA monte dans ta timeline. Tu peux reprendre les plans, les animations, les sous-titres et la musique.</p>';
+    : avecMessages ? '' : '<p>Ton IA monte dans ta timeline. Tu peux tout retoucher.</p>';
   return {rang, aide: phrase ? `<div class="cl-mode-aide">${phrase}</div>` : ''};
 };
 /** Les logos de l'équipe, en pile (le réalisateur, le monteur, le graphiste). */
@@ -7066,7 +7385,7 @@ function carteVideo(v, k) {
     <button data-cl="aux-medias" data-nom="${esc(x.nom)}" role="menuitem">${ic('importer')}<span>Mettre dans mes médias</span></button>
     ${ui.claude?.drive?.synchronise ? `<button data-cl="vers-drive" data-nom="${esc(x.nom)}" role="menuitem">${ic('nuage')}<span>Envoyer sur mon Google Drive</span></button>` : ''}
     <button data-cl="finder" data-nom="${esc(x.nom)}" role="menuitem">${ic('dossier')}<span>Afficher dans le dossier</span></button></div>` : '';
-  return `<div class="cl-video-bloc"><div class="cl-video${active ? ' active' : ''}${seule ? ' seule' : ''}" data-version="${v.n}" data-video="${k}" title="${esc(detail)}">${vignetteVideo(x, seule ? 64 : 76)}<div class="txt"><b>${esc(titre)}</b><small>${esc(infos)}</small><small class="${soucis ? 'attention' : 'ok'}">${soucis ? `${soucis} point${soucis > 1 ? 's' : ''} à voir` : 'Contrôles OK'}</small></div>
+  return `<div class="cl-video-bloc"><div class="cl-video${active ? ' active' : ''}${seule ? ' seule' : ''}" data-version="${v.n}" data-video="${k}" title="${esc(detail)}">${vignetteVideo(x, seule ? 64 : 50)}<div class="txt"><b>${esc(titre)}</b><small>${esc(infos)}</small><small class="${soucis ? 'attention' : 'ok'}">${soucis ? `${soucis} point${soucis > 1 ? 's' : ''} à voir` : 'Contrôles OK'}</small></div>
     <div class="act"><button class="icone-btn" data-cl="menu-video" data-nom="${esc(x.nom)}" title="Plus">${ic('points')}</button>${menu}</div></div>
     ${boutonNote(x.nom, {court: !seule})}
     <div class="cl-avant-pub"><button class="btn petit" data-cl="miniature" data-nom="${esc(x.nom)}" title="Composer la miniature de cette vidéo">${ic('image')}<span>Miniature</span></button><button class="btn petit publier" data-cl="partager" data-nom="${esc(x.nom)}" title="Légendes, hashtags, bon moment et publication sur TikTok, Instagram, YouTube, LinkedIn">${ic('publier')}<span>Partager</span></button></div>
@@ -7272,7 +7591,12 @@ function bulleClaude(x, c) {
   const cout = x.credit_api ? `<small class="cl-cout">${ic('etincelle', 'plein')}Payé avec ton crédit API${x.credit_api.usd != null ? ` : ${prixUsd(x.credit_api.usd)}` : ''}</small>` : '';
   // le Mode Hollywood : qui a réalisé, monté et dessiné cette vidéo
   const equipeFaite = x.equipe && (x.version || x.equipe.dessins || x.equipe.relais) ? ligneEquipe(x.equipe) : '';
-  return `<div class="cl-b claude${x.erreur ? ' erreur' : ''}${x.arret ? ' arret' : ''}"><div class="qui">${logo(m, 16)}<span>${nomIA(m)}</span>${x.duree_s ? `<small>${esc(dureeLisible(x.duree_s))}</small>` : ''}${x.texte ? boutonCopier(x) : ''}</div><div class="cl-texte-b${long ? ' coupe' : ''}">${mdLeger(x.texte)}</div>${long ? '<button class="cl-lien" data-cl="deplier">Tout lire</button>' : ''}${x.erreur && !qa && !x.arret ? `<button class="cl-lien cl-signaler" data-cl="signaler-bug" data-texte="${esc(String(x.texte ?? '').slice(0, 300))}" title="Dérush joint son diagnostic : tu vois tout avant d’envoyer">Signaler ce bug à l’équipe</button>` : ''}${repondre}${relaisQuota}${suiteQuota}${cout}${equipeFaite}${v ? cartesVideos(v) + annexesHtml(v) : ''}${x.publications?.length && !v ? publicationsHtml(x.publications) : ''}${x.credits_sons?.texte ? creditsHtml(x.credits_sons) : ''}</div>`;
+  const verif = x.relecture;
+  const controle = verif?.lecture_complete && x.version
+    ? `<small class="cl-relais">${ic(verif.sons ? 'oreille':'oeil')}${verif.reprise?'Seconde vérification':'Vérification'} · ${esc(String(verif.planches))} planche${verif.planches>1?'s':''} et ${verif.sons?'son complet':'vidéo muette'} reçus par ChatGPT</small>` : '';
+  const fait = monteurActif({modeles_ia: c.modeles_ia, en_cours: x});
+  const signature = m === 'codex' && fait?.modele ? [fait.modele, fait.niveau].filter(Boolean).join(' · ') : nomIA(m);
+  return `<div class="cl-b claude${x.erreur ? ' erreur' : ''}${x.arret ? ' arret' : ''}"><div class="qui">${logo(m, 16)}<span>${esc(signature)}</span>${x.duree_s ? `<small>${esc(dureeLisible(x.duree_s))}</small>` : ''}${x.texte ? boutonCopier(x) : ''}</div><div class="cl-texte-b${long ? ' coupe' : ''}">${mdLeger(x.texte)}</div>${controle}${long ? '<button class="cl-lien" data-cl="deplier">Tout lire</button>' : ''}${x.erreur && !qa && !x.arret ? `<button class="cl-lien cl-signaler" data-cl="signaler-bug" data-texte="${esc(String(x.texte ?? '').slice(0, 300))}" title="Dérush joint son diagnostic : tu vois tout avant d’envoyer">Signaler ce bug à l’équipe</button>` : ''}${repondre}${relaisQuota}${suiteQuota}${cout}${equipeFaite}${v ? cartesVideos(v) + annexesHtml(v) : ''}${x.publications?.length && !v ? publicationsHtml(x.publications) : ''}${x.credits_sons?.texte ? creditsHtml(x.credits_sons) : ''}</div>`;
 }
 /** La bulle de l'IA au travail : la bobine tourne, une ligne dit ce qu'elle fait, son rendu passe en petit ; le détail se déplie. */
 // Ce qu'une demande dure d'ordinaire à chaque niveau (avant que cet ordinateur en ait mesuré une lui-même)
@@ -7280,7 +7604,10 @@ const DUREES_NIVEAU = {rapide: 'souvent 5 à 10 min', soigne: 'souvent 15 à 30 
 const ETAPES_TRAVAIL = [['preparation', 'Préparation'], ['ia', 'Montage'], ['rendu', 'Rendu'], ['livraison', 'Contrôle']];
 function bulleTravail(c) {
   const e = c.en_cours;
-  return `<div class="cl-b claude travail" id="cl-travail"><div class="cl-travail-tete">${ill('bobine')}<div><b id="cl-etape"></b><small><span id="cl-temps"></span> · ${esc(nomIA(e.moteur))}${e.persistant ? ' · persistant' : c.qualites?.[e.qualite]?.nom ? ` · ${esc(c.qualites[e.qualite].nom)}` : ''}${e.publier ? ' · publication' : ''}</small></div></div>
+  const actif = monteurActif(c);
+  const niveau = actif?.niveau && (e.moteur === 'codex' && !e.persistant ? 'Réflexion ' + actif.niveau.toLowerCase() : actif.niveau);
+  const details = [actif?.modele || nomIA(e.moteur), niveau, e.publier && 'Publication'].filter(Boolean).join(' · ');
+  return `<div class="cl-b claude travail" id="cl-travail"><div class="cl-travail-tete">${ill('bobine')}<div><b id="cl-etape"></b><small><span id="cl-temps"></span> · ${esc(details)}</small></div></div>
     <ol class="cl-etapes" id="cl-etapes">${ETAPES_TRAVAIL.map(([k, n]) => `<li data-etape="${k}"><i></i><span>${n}</span></li>`).join('')}</ol>
     <div class="cl-barre" role="progressbar" aria-label="Progression de l’étape" aria-valuemin="0" aria-valuemax="100"><i id="cl-jauge"></i></div>
     <p class="cl-geste cache" id="cl-geste" role="status"></p>
@@ -7342,7 +7669,7 @@ function majTravail(c) {
   const pct = r?.total ? Math.min(100, Math.round((100 * (r.rendues ?? 0)) / r.total)) : 0;
   const qui = nomIA(e.moteur);
   $('#cl-etape').textContent = e.arret ? 'Arrêt en cours…'
-    : e.etape === 'preparation' ? (P.montage.length ? 'Dérush prépare tes plans' : 'Dérush prépare tes rushes')
+    : e.etape === 'preparation' ? (P.montage.length ? 'Dérush prépare tes plans' : 'Dérush prépare tes rushes') + (e.progression > 0 ? ` · ${Math.min(99, Math.floor(100 * e.progression))} %` : '')
       : e.etape === 'livraison' ? (e.reponse ? `${qui} a fini : Dérush vérifie la vidéo` : 'Dérush récupère tes vidéos')
         : enRendu ? (r.etape === 'assemblage' ? `${qui} prépare le rendu de « ${r.titre} »` : r.etape === 'son' ? `${qui} mixe le son de « ${r.titre} »` : `${qui} rend « ${r.titre} » · ${pct} %`)
           : etapeClaude(e.activite.at(-1), qui);
@@ -7451,6 +7778,9 @@ function rendreClaude() {
   }
   const m = moteurIA();
   const pret = iaPrete(m);
+  const actif = monteurActif(c);
+  const affiche = actif?.moteur ?? m;
+  const detail = actif ? [actif.modele, actif.niveau] : [nomModeleIA(m), c.qualites?.[qualiteIA()]?.nom, vitesseIA(m) ? nomVitesse(vitesseIA(m)) : null];
   const suite = c.echanges.length > 0;
   const peutSuivre = suite && !!c.session;
   // « Pour qui ? » a changé : le serveur repart d'un dossier et d'une conversation neufs, quoi qu'on choisisse
@@ -7461,12 +7791,12 @@ function rendreClaude() {
     // pour qui l'IA monte (ligne « Pour : »), et les notes des vidéos livrées (pouces, mot, publications suivies)
     ui.espace ? [ui.espace.id, ui.espace.nom, ui.espace.couleur] : null, signatureNotes(), ui.driveCarte,
     // la note sur 100 de chaque vidéo livrée (le bouton « Faire noter ma vidéo »)
-    NOTES.par,
+    NOTES.par, nomModeleIA(), entendMontage(), persistantIA(), vitesseIA(m)?.id, !!seq.segs.length,
     // Hollywood allumé ou non, et l'équipe (ses IA, sa phrase) : sans eux, un clic sur « Hollywood » ne redessinait pas le
     // bouton, qui restait sur l'ancien choix jusqu'au changement suivant (11.6.1) ; de même pour « Vidéo finie » ou « Dans
     // ma timeline » (12.0.1 : en 12.0, le bouton « Timeline » ne s'allumait qu'au changement suivant)
     c.hollywood?.ok ?? false, c.hollywood?.actif ?? false, c.equipe?.membres ?? null, c.equipe?.phrase ?? '',
-    !!c.en_cours?.ecoute, !!ui.apresTravail,
+    actif, !!c.en_cours?.ecoute, !!ui.apresTravail,
     // la carte « Une voix off ? » (et le bouton « Au micro » sous les questions de l'IA)
     VO.signature(),
     // les vidéos de la timeline : laquelle est ouverte, leurs noms, une vidéo de l'IA qui y entre (public/sequences.js)
@@ -7490,8 +7820,8 @@ function rendreClaude() {
   ui.clTotal = 0;
 
   // en haut : l'IA choisie (un clic pour changer), ce qu'elle a reçu, et le menu
-  const tete = `<div class="ia-tete"><h2>Conversation</h2>
-    <button class="ia-choix" data-cl="choisir-ia" title="Choisir l’IA et la qualité">${logo(m, 26)}<span><b>${nomIA(m)}</b><small>${pret ? esc([nomModeleIA(m), c.qualites?.[qualiteIA()]?.nom ?? '', vitesseIA(m) ? nomVitesse(vitesseIA(m)) : null, persistantIA(m) ? `persistant ${dureePersistant(persistantIA(m))}` : null].filter(Boolean).join(' · ')) : 'à brancher'}</small></span>${ic('img-plus', 'chevron')}</button>
+  const tete = `<div class="ia-tete"><h2>Montage IA</h2>
+    <button class="ia-choix" data-cl="choisir-ia" title="${actif ? 'Montage en cours. Choisir l’IA de la prochaine demande' : 'Choisir l’IA, le modèle et la qualité'}">${logo(affiche, 26)}<span><b>${affiche === 'codex' ? 'ChatGPT' : nomIA(affiche)}${(actif?.ecoute ?? entendMontage()) ? `<span class="ia-audio" title="Le modèle peut regarder et écouter le rendu">${ic('oreille')}Son</span>` : ''}</b><small>${actif || pret ? esc(detail.filter(Boolean).join(' · ')) : 'à connecter'}</small></span>${ic('img-plus', 'chevron')}</button>
     <span class="espace"></span>
     ${envoyees.length ? `<button class="ia-recus${ui.clRecus ? ' actif' : ''}" data-cl="recus" title="Les fichiers que l’IA a reçus">${ic('trombone')}<span>${envoyees.length}</span></button>` : ''}
     <button class="icone-btn${ui.clMenu ? ' actif' : ''}" data-cl="menu" title="Plus : connexions, brief, créer sans IA…">${ic('points')}</button>
@@ -7505,7 +7835,7 @@ function rendreClaude() {
     ? `<div class="ia-accueil">${ill('motion')}<h2>Décris ton animation</h2><p>Pas besoin de vidéo : le sujet, les mots à afficher, la durée, le style. Joins ton logo ou ta charte si tu en as.</p>${pret ? blocIdees(false) : ''}</div>`
     : !P.medias.length && !c.pieces.length
     ? `<div class="ia-accueil">${ill(DESSINS_MODE[modeP] === 'claude' ? 'rushes' : DESSINS_MODE[modeP])}<h2>D’abord, ta matière</h2><p>${matiere}</p><div class="ia-accueil-act"><button class="btn principal" data-a="importer">${ic('plus')}Importer</button><button class="btn" data-a="drive" title="Retrouver tes rushes dans ton Google Drive, par jour">${logo('drive', 16)}Depuis mon Drive</button></div></div>`
-    : `<div class="ia-accueil ia-brief"><h2>Qu’est-ce qu’on monte&nbsp;?</h2><p>Donne le sujet, la durée ou une vidéo de référence.</p>${pret ? blocIdees(false) : ''}</div>`;
+    : `<div class="ia-accueil ia-brief"><h2>${seq.segs.length ? 'Que veux-tu améliorer ?' : 'Qu’est-ce qu’on monte ?'}</h2><p>${seq.segs.length ? 'Décris la retouche ou choisis une idée.' : 'Indique le sujet et la durée, ou choisis une idée.'}</p>${pret ? blocIdees(false) : ''}</div>`;
   const fil = suite || c.en_cours ? `<div class="cl-fil">${c.echanges.map((x) => bulleClaude(x, c)).join('')}${c.en_cours ? bulleTravail(c) : ''}</div>` : '';
   const dansOuverte = SQ.dansOuverte();
   const reprendre = suite && c.decoupe_ia && !c.en_cours
@@ -7535,8 +7865,9 @@ function rendreClaude() {
   const texteVide = !pret ? 'Branche d’abord ton IA (Connexions)…' : c.en_cours ? (c.en_cours.ecoute ? `Écris à ${nomIA(c.en_cours.moteur)} pendant qu’il travaille : il le lira au prochain geste…` : `Écris la suite : elle partira dès que ${nomIA(c.en_cours.moteur)} aura fini…`)
     : attente.length ? `Dis à ${qui} quoi en faire, ou envoie tel quel…`
       : suite ? 'Une retouche ou une question…'
-        : modeP === 'motion' ? 'Exemple : une animation de 20 secondes qui présente notre atelier du samedi, avec nos couleurs…' : 'Exemple : fais 3 clips de 20 secondes pour TikTok, dans le style de ma référence…';
+        : modeP === 'motion' ? 'Décris ton animation, le texte et la durée…' : seq.segs.length ? 'Ex. Resserre le début et adoucis la musique…' : 'Ex. Monte un vlog de 30 s avec mes rushes…';
   const quand = c.en_cours?.ecoute ? `<div class="cl-delai"><span>Envoyer</span><div class="segmente cl-quand" role="group" aria-label="Quand envoyer le message"><button data-cl="quand-envoyer" data-apres="0" aria-pressed="${!ui.apresTravail}" title="Claude le lit au prochain geste">Maintenant</button><button data-cl="quand-envoyer" data-apres="1" aria-pressed="${!!ui.apresTravail}" title="Commencer une nouvelle demande à la fin de ce travail">Après ce travail</button></div></div>` : '';
+  const preparer = pret && !c.en_cours ? `<button class="cl-preparer" data-cl="preparer" title="Préparer ma demande de montage" aria-label="Préparer ma demande">${ic('baguette')}<span>Préparer</span></button>` : '';
   const compose = `<div class="cl-compose${attente.length ? ' avec-pj' : ''}" id="cl-compose">
     <div class="cl-complements">
       ${ui.reglagesIA.length ? `<div class="cl-reglages"><small>${ic('reglages')}${ui.reglagesIA.length} réglage${ui.reglagesIA.length > 1 ? 's' : ''} sur la table de montage, envoyé${ui.reglagesIA.length > 1 ? 's' : ''} avec ton message</small>${ui.reglagesIA.map((r, i) => `<span class="bloc-regle" title="${esc(r.texte)}"><b>${esc(r.nom)}</b> ${esc(r.texte)}<button data-reglage-i="${i}" title="Retirer ce réglage">${ic('fermer')}</button></span>`).join('')}</div>` : ''}
@@ -7544,7 +7875,12 @@ function rendreClaude() {
     </div>
     <textarea id="cl-texte" rows="2" aria-label="Message à l’IA de montage" spellcheck="true" placeholder="${esc(texteVide)}"${pret ? '' : ' disabled'}></textarea>
     ${quand}
-    <div class="cl-envoi"><button class="cl-joindre" data-cl="joindre" title="Joindre des fichiers : références, vidéos, charte graphique, logo, polices, zip… Tu peux aussi les glisser ou les coller ici.">${ic('trombone')}</button>${c.drive?.synchronise ? `<button class="cl-joindre" data-cl="joindre-drive" title="Joindre depuis ton Google Drive">${logo('drive', 16)}</button>` : ''}<button class="cl-joindre cl-style" data-cl="styles" title="Choisir un style de montage, un tableau en mouvement ou une animation illustrée.">${ic('palette')}</button><button class="cl-joindre" data-cl="dicter" title="Dicter une consigne à la voix : elle s’ajoute à ton message, avec le passage affiché dans la timeline" aria-label="Dicter une consigne">${ic('micro')}</button><button class="cl-lien" data-cl="contexte" title="Ce que l’IA recevra avec ton message : ta demande, le brief, les rushes, les pièces jointes">Voir le contexte</button>
+    <div class="cl-envoi">${preparer}
+      <button class="cl-joindre" data-cl="joindre" title="Joindre un fichier ou une référence">${ic('trombone')}</button>
+      ${c.drive?.synchronise ? `<button class="cl-joindre" data-cl="joindre-drive" title="Joindre depuis ton Google Drive">${logo('drive', 16)}</button>` : ''}
+      <button class="cl-joindre cl-style" data-cl="styles" title="Choisir un style de montage, un tableau en mouvement ou une animation illustrée">${ic('palette')}</button>
+      <button class="cl-joindre" data-cl="dicter" title="Dicter une consigne à la voix avec le passage affiché dans la timeline" aria-label="Dicter une consigne">${ic('micro')}</button>
+      <button class="cl-joindre" data-cl="contexte" title="Voir le contexte transmis à l’IA" aria-label="Voir le contexte">${ic('oeil')}</button>
     <span class="espace"></span>${c.en_cours ? `<button data-cl="arreter" class="stop" title="Arrêter ${qui}">${ic('stop', 'plein')}</button><button data-cl="envoyer" id="cl-envoyer" title="${c.en_cours.ecoute ? (ui.apresTravail ? 'Envoyer quand il aura fini ce travail (⌘↵)' : 'Lui écrire pendant son travail (⌘↵)') : 'Envoyer à la fin de son travail (⌘↵)'}">${ic('envoi')}</button>` : `<button data-cl="envoyer" id="cl-envoyer" title="Envoyer à ${qui} (⌘↵)">${ic('envoi')}</button>`}</div>
     <div class="cl-depot-ici">${ic('trombone')}<span>Lâche ici : ${qui} le recevra avec ton message</span></div></div>`;
   // pour qui l'IA monte ce projet : toujours visible près de la zone d'écriture (un clic pour changer)
@@ -7554,9 +7890,10 @@ function rendreClaude() {
   // colonne est courte, pour que la conversation garde sa place (style.css, .cl-cartes)
   const cartesPied = `${changement}${carteDrive()}${VO.carte()}${SQ.ligneIA()}`.trim();
   const mode = choixMode(c, suite || !!c.en_cours);
+  const limite = persistantIA() && !c.en_cours ? `<button class="cl-limite" data-cl="choisir-ia">${ic('horloge')}Mode persistant · ${dureePersistant(persistantIA())} max.${ic('img-plus')}</button>` : '';
   const retour = suite || c.en_cours ? `<button id="cl-revenir" class="cl-revenir cache">${ic('img-plus', 'deplier')}${c.en_cours ? 'Dernière activité' : 'Dernier message'}</button>` : '';
   box.innerHTML = `${tete}<div class="cl-lecture"><div class="cl-haut" id="cl-haut" tabindex="0" role="region" aria-label="Historique de la conversation">${recus}${brancher}${accueil}${fil}${reprendre}${bande}${apprendre}${relances}</div>${retour}</div>
-    <div class="cl-pied">${cartesPied ? `<div class="cl-cartes">${cartesPied}</div>` : ''}<div class="cl-pour-rang">${pour}${mode.rang}</div>${mode.aide}${compose}</div>`;
+    <div class="cl-pied">${cartesPied ? `<div class="cl-cartes">${cartesPied}</div>` : ''}<div class="cl-pour-rang">${pour}${mode.rang}</div>${mode.aide}${limite}${compose}</div>`;
   const haut = $('#cl-haut', box);
   if (focusHistorique) haut.focus({preventScroll: true});
   if (retour) {
@@ -7687,6 +8024,7 @@ async function envoyerDemande() {
     if (choix === 'autre') return feuilleChoixIA();
     if (choix?.startsWith('compte:')) {
       try { const r = await api('POST', `/api/comptes/${mi}/choisir`, {id: choix.slice(7)}); note(r.message); } catch (err) { return note(err.message, true); }
+      if (mi === 'codex') ui.persistant = null;
     } else if (choix === 'relais') note(`${nomIA()} n’a plus de quota : ${nomIA(relaisEquipe)} monte à sa place (Mode Hollywood).`);
     else if (choix !== 'api' && choix !== 'envoyer') return;
     creditApi = choix === 'api';
@@ -7861,6 +8199,7 @@ function carteDrive() {
 }
 /** Ouvre la colonne de Claude (en retirant la sélection), prête à écrire. */
 function montrerClaude(ecrire = false) {
+  if ($('.grand-lecteur')) agrandirLecteur(false);
   if (ui.sel || ui.multi.size) selectionner(null); else rendreInspecteur();
   if (ecrire) setTimeout(() => $('#cl-texte')?.focus(), 40);
 }
@@ -7929,6 +8268,32 @@ $('#claude').addEventListener('mousemove', (e) => {
   const k = Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * n)));
   v.style.backgroundPosition = `-${k * Number(v.dataset.w)}px 0`;
 });
+// Une idée ou une direction complète ce qui est déjà écrit. Seul « Envoyer » lance le montage.
+function completerBrouillon(texte) {
+  const ta = $('#cl-texte');
+  if (!ta || ta.disabled) return;
+  const avant = ta.value.trimEnd();
+  if (!avant.endsWith(texte)) ta.value = [avant, texte].filter(Boolean).join('\n\n');
+  ta.dispatchEvent(new Event('input', {bubbles: true}));
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+function preparerMontage() {
+  const cle = ui.cleProjet, video = P.sequence;
+  const monteur = nomMonteur(), compte = compteChatgpt(ui.claude);
+  const plan = ui.mode === 'montage' && ui.vue === 'montage' && seq.segs.length ? segmentA(seq, prog.t) : null;
+  const repere = plan ? `Plan ${plan.it.id} de ${plan.debut.toFixed(2)} à ${plan.fin.toFixed(2)} s dans la timeline, au curseur à ${prog.t.toFixed(2)} s.` : '';
+  preparerDirection({
+    feuille, fermer: fermerFeuille, ic, esc, repere, mode: modeProjet(), monte: !!seq.segs.length,
+    format: FORMATS[P.sortie.preset]?.ratio ?? '', modele: monteur, ecoute: entendMontage(),
+    brouillon: ui.brouillon.trim(),
+    ajouter(texte) {
+      if (ui.cleProjet !== cle || P?.sequence !== video || !iaPrete() || ui.claude?.en_cours || monteur !== nomMonteur() ||
+          (moteurIA() === 'codex' && compte !== compteChatgpt(ui.claude))) return note('Le montage ou l’assistant a changé. Prépare ta demande sur la vidéo ouverte.');
+      completerBrouillon(texte);
+    },
+  });
+}
 $('#claude').addEventListener('click', async (e) => {
   const c = ui.claude;
   if (!c) return;
@@ -7937,20 +8302,23 @@ $('#claude').addEventListener('click', async (e) => {
   if (idee) {
     const relances = idee.closest('.cl-relances');
     if (relances) relances.open = false;
-    const ta = $('#cl-texte');
-    ui.brouillon = idee.dataset.idee;
-    ta.value = ui.brouillon;
-    hauteurTexte(ta);
-    majEnvoi();
-    return ta.focus();
+    return completerBrouillon(idee.dataset.idee);
   }
   const depart = e.target.closest('[data-depart]')?.dataset.depart;
   if (depart) { ui.depart = depart; return rendreClaude(); }
   const act = e.target.closest('[data-cl]')?.dataset.cl;
+  if (act === 'preparer') return preparerMontage();
   if(act==='contexte'){
     const pj=piecesEnAttente(),equipe=ui.claude?.hollywood?.actif ? ui.claude?.equipe?.phrase : null;
     const f=feuille('<h3>Ce que reçoit le monteur</h3><div data-resume></div><div class="pied"><button class="btn" data-local>Travailler sur le texte seul</button><button class="btn" data-fermer>Fermer</button></div>',true);
-    const blocs=[['Destinataire',equipe||moteurIA()],['Ta demande',$('#cl-texte')?.value || ui.brouillon || ''],['Brief',Object.entries(P.brief??{}).filter(([,v])=>v).map(([k,v])=>k+' · '+v).join('\n')],['Rushes du projet',P.medias.map(m=>m.id+' · '+m.nom).join('\n')],['Pièces jointes',pj.map(x=>x.nom+' · '+(x.role??'référence')).join('\n')],['Préparation','Dérush prépare les transcriptions, planches et versions de montage disponibles dans le dossier du monteur.']];
+    const blocs = [
+      ['Monteur choisi', nomMonteur()], ['Équipe', equipe],
+      ['Ta demande', $('#cl-texte')?.value || ui.brouillon], ['Réglages du montage', texteReglages()],
+      ['Brief', Object.entries(P.brief ?? {}).filter(([, v]) => v).map(([k, v]) => k + ' · ' + v).join('\n')],
+      ['Rushes du projet', P.medias.map(m => m.id + ' · ' + m.nom).join('\n')],
+      ['Pièces jointes', pj.map(x => x.nom + ' · ' + (x.role ?? 'référence')).join('\n')],
+      ['Préparation', 'Dérush prépare les transcriptions, planches et versions de montage disponibles.' + (entendMontage() ? ' Le modèle choisi peut aussi regarder et écouter les rushes et le rendu.' : '')],
+    ];
     f.querySelector('[data-resume]').innerHTML=blocs.filter(([,v])=>v).map(([k,v])=>'<h4>'+esc(k)+'</h4><p class="at-texte">'+esc(v)+'</p>').join('');
     f.querySelector('[data-fermer]').onclick=fermerFeuille;f.querySelector('[data-local]').onclick=()=>atelierDeMontage('Texte seul');return;
   }
@@ -8300,10 +8668,13 @@ function sectionPorte(d) {
   const gestes = (p.journal ?? []).filter((j) => Date.now() - j.le < 10 * 60000);
   const vivant = recentes.length ? `<span class="porte-vivant"><i></i>${esc(recentes.map((x) => `${x.nom} (${ilYA(x.vu)})`).join(', '))}${gestes.length ? ` · ${gestes.length} geste${gestes.length > 1 ? 's' : ''}` : ''}</span>` : '<span class="dim">Aucune IA branchée en ce moment.</span>';
   return `<section class="cx-section"><h4>${ic('prise')}Ouvre Dérush à tes IA</h4>
-    <p class="cx-intro">Branche l’app Claude, ChatGPT ou Claude Code : elles montent directement dans Dérush, geste par geste, sous tes yeux. Chaque geste s’annule d’un ⌘Z. Rien ne sort de ton ordinateur.</p>
+    <p class="cx-intro">Branche tes IA pour qu’elles montent dans Dérush. Tu peux suivre leurs gestes sur la timeline et leur demander des retouches.</p>
     <div class="cx-grille trois">${carte('claude')}${carte('codex')}${carte('claude-code')}</div>
     <div class="porte-pied"><label class="interrupteur" title="Laisser les IA branchées monter dans Dérush"><input type="checkbox" data-porte-ouvrir${p.fermee ? '' : ' checked'}><i></i></label><span>${p.fermee ? 'Porte fermée : aucune IA ne peut toucher à tes montages.' : 'Porte ouverte'}</span>
       <span class="espace"></span>${p.fermee ? '' : vivant}<button class="btn petit" data-porte-copier>${ic('prise')}OpenBot, Hermes et autres apps…</button></div>
+    <div class="regie-entete"><h4>Montage à distance</h4></div>
+    <p class="cx-intro">Envoie un lien Drive à ton IA ou choisis des rushes sur le PC. Demande un lien temporaire pour regarder le montage sur ton téléphone.</p>
+    <div data-panneau-regie>${panneauRegie(p, esc)}</div>
   </section>`;
 }
 /** Les ateliers de dessin, le moteur photo facultatif et la scène Blender ouverte. */
@@ -8446,6 +8817,12 @@ async function feuilleConnexions() {
   // force : rien (l'état gardé par le serveur), ou les noms de ce qu'il faut revérifier (« claude », « blender,earshot ») ;
   // toujours : redessiner même si rien n'a changé (après un clic, pour rendre la main au bouton)
   // compte : « codex:c-1a2b3c », un compte dont on attend la connexion (lib/comptes.mjs), revérifié seul
+  suivreRegie({f, lire: () => d.porte ?? {}, api, esc, note, ouverte: feuilleOuverte, retour: feuilleConnexions,
+    choisir: async suite => {
+      if (!NATIF) return feuilleParcourir({dossiers:true, pourRegie:true, surDossier:suite});
+      const [dossier] = await demanderNatif('choisir', {dossiers:true, invite:'Autoriser les IA à utiliser les rushes de ce dossier'}).catch(() => []);
+      return suite(dossier);
+    }});
   const relire = async (force = false, toujours = true, compte = '') => {
     const avant = JSON.stringify(d);
     const iaAvant = etatIAs(d);
@@ -8743,12 +9120,22 @@ async function feuilleConnexions() {
 function rafraichirModelesIA() {
   if (Date.now() - (ui.modelesIaVus ?? 0) < 60000) return;
   ui.modelesIaVus = Date.now();
+  const lecture = ui.modelesIaVus, compte = compteChatgpt(ui.claude);
   const prendre = async () => {
+    if (lecture !== ui.modelesIaVus || !ui.claude || compteChatgpt(ui.claude) !== compte) return;
     const r = await api('GET', '/api/ia/modeles').catch(() => null);
-    if (!r?.modeles_ia || !ui.claude) return;
+    if (!r?.modeles_ia || !ui.claude || lecture !== ui.modelesIaVus || compteChatgpt(ui.claude) !== compte) return;
     const avant = JSON.stringify(ui.claude.modeles_ia ?? null);
     ui.claude.modeles_ia = r.modeles_ia;
-    if (JSON.stringify(r.modeles_ia) !== avant && $('.feuille .ia-cartes')) feuilleChoixIA();
+    const modeleChange = 'modele_codex' in r && r.modele_codex !== modeleIA('codex');
+    if (modeleChange && ui.claude.ia?.modeles) {
+      ui.claude.ia.modeles.codex = r.modele_codex;
+      ui.persistant = null;
+    }
+    if (modeleChange || JSON.stringify(r.modeles_ia) !== avant) {
+      rendreClaude();
+      if ($('.feuille .ia-cartes')) feuilleChoixIA();
+    }
   };
   prendre();
   setTimeout(prendre, 9000); // la vérification de fond (Codex, Gemini) a eu le temps de finir
@@ -8756,6 +9143,10 @@ function rafraichirModelesIA() {
 function feuilleChoixIA() {
   const c = ui.claude;
   if (!c) return feuilleConnexions();
+  const avant = feuilleOuverte() && $('#feuille.choix-monteur');
+  const position = avant?.scrollTop ?? 0;
+  const actif = avant && document.activeElement.closest('button');
+  const attribut = actif && [...actif.attributes].find(a => a.name.startsWith('data-'));
   rafraichirModelesIA();
   const carte = (m) => {
     const x = c[m] ?? {};
@@ -8763,15 +9154,23 @@ function feuilleChoixIA() {
     // en Mode Hollywood, l'IA choisie à bout de forfait : qui monte à sa place, et le crédit API qu'on peut choisir à l'envoi
     const eq = choisi && c.hollywood?.ok && c.hollywood?.actif && c.equipe?.monteur?.ia === m && c.equipe.monteur.a_bout ? c.equipe.monteur : null;
     const hollywood = eq ? `<small class="attention">${esc(eq.remplace_par ? `Mode Hollywood : ${nomIA(eq.remplace_par)} monte à sa place${eq.api_possible ? `, ou ${nomIA(m)} avec ton crédit API, au choix à l’envoi` : ''}.` : `Mode Hollywood : aucune autre IA ne peut monter à sa place${eq.api_possible ? ` ; ton crédit API, au choix à l’envoi` : ''}.`)}</small>` : '';
-    return `<button class="ia-carte${choisi ? ' choisie' : ''}${x.ok ? '' : ' pas-prete'}" data-moteur="${m}">${logo(m, 44)}<span><b>${nomIA(m)}</b><small>${esc(c.ia?.noms?.[m]?.compte ?? '')}</small><small class="${x.ok ? 'ok' : 'attention'}">${esc(x.ok ? 'Prête' : x.pourquoi ?? '')}</small>${x.ok ? blocQuota(c.quotas?.[m], m) : ''}${hollywood}</span>${choisi ? `<i class="coche">${ic('coche')}</i>` : ''}</button>`;
+    return `<button class="ia-carte${choisi ? ' choisie' : ''}${x.ok ? '' : ' pas-prete'}" data-moteur="${m}">${logo(m, 44)}<span><b>${m === 'codex' ? 'ChatGPT · Codex' : nomIA(m)}</b><small>${esc(c.ia?.noms?.[m]?.compte ?? '')}</small><small class="${x.ok ? 'ok' : 'attention'}">${esc(x.ok ? 'Prête' : x.pourquoi ?? '')}</small>${x.ok ? blocQuota(c.quotas?.[m], m) : ''}${hollywood}</span>${choisi ? `<i class="coche">${ic('coche')}</i>` : ''}</button>`;
   };
-  const f = feuille(`<h3>Qui monte ta vidéo ?</h3><p class="sous-titre">Choisis ton IA et le niveau de soin. Tu peux changer à tout moment : la conversation continue avec la nouvelle.</p>
+  const f = feuille(`<h3>Qui monte ta vidéo ?</h3><p class="sous-titre">Choisis ton assistant et son niveau de soin. Codex utilise ton compte ChatGPT.</p>
     <div class="ia-cartes trois">${carte('claude')}${carte('codex')}${carte('gemini')}</div>
     <div class="cx-qualite"><span>Qualité</span><div class="segmente">${Object.entries(c.qualites ?? {}).map(([k, q]) => `<button data-qualite="${k}"${k === qualiteIA() ? ' class="actif"' : ''}>${esc(q.nom)}</button>`).join('')}</div><small id="aide-qualite">${esc(c.qualites?.[qualiteIA()]?.aide ?? '')}</small></div>
     ${c[moteurIA()]?.ok ? rangeeModele(moteurIA(), c.modeles_ia?.[moteurIA()], modeleIA()) : ''}
+    ${entendMontage() ? `<p class="capacite-audio">${ic('oreille')}<span><b>${esc(nomModeleIA())} peut regarder et écouter.</b> Il peut vérifier les paroles, le mixage et les transitions sur le rendu.</span></p>` : ''}
     ${moteurIA() === 'codex' && c.codex?.ok ? rangeeVitesse(c.modeles_ia?.codex, modeleIA('codex'), c.ia?.vitesse_codex) : ''}
     ${moteurIA() === 'codex' && c.codex?.ok ? rangeePersistant() : ''}
     <div class="pied"><button class="btn" data-connexions>${ic('prise')}Connexions</button><span class="espace"></span><button class="btn principal" data-fermer>OK</button></div>`);
+  f.classList.add('choix-monteur');
+  for (const b of $$('.segmente button, .ia-carte', f)) b.setAttribute('aria-pressed', String(b.matches('.actif, .choisie')));
+  if (avant) {
+    f.classList.add('actualisee');
+    f.scrollTop = position;
+    if (attribut) $$('button', f).find(b => b.getAttribute(attribut.name) === attribut.value)?.focus({preventScroll: true});
+  }
   f.addEventListener('click', async (e) => {
     if (e.target.closest('[data-fermer]')) return fermerFeuille();
     if (e.target.closest('[data-connexions]')) return feuilleConnexions();
@@ -8786,7 +9185,8 @@ function feuilleChoixIA() {
       ui.persistant = Number(pe) || null;
       note(ui.persistant ? `Mode persistant pour ta prochaine demande : ${dureePersistant(ui.persistant)} au plus.` : 'Mode persistant retiré.');
       rendreClaude();
-      return feuilleChoixIA();
+      if (f.isConnected && feuilleOuverte()) feuilleChoixIA();
+      return;
     }
     if (m && !c[m]?.ok) return feuilleConnexions();
     if (!m && !q && mo === undefined && vi === undefined) return;
@@ -8795,13 +9195,15 @@ function feuilleChoixIA() {
         await api('POST', '/api/connexions/ia/choisir', {vitesse: vi || null});
         await chargerClaude();
         note(vi ? `Codex travaille en vitesse ${nomVitesse(vitesseIA('codex')).toLowerCase()} : ${aideVitesse(vitesseIA('codex'))}.` : 'Codex travaille à sa vitesse normale.');
-        return feuilleChoixIA();
+        if (f.isConnected && feuilleOuverte()) feuilleChoixIA();
+        return;
       }
       await api('POST', '/api/connexions/ia/choisir', m ? {moteur: m} : q ? {qualite: q} : {modele: mo || null, moteur_modele: pour});
+      if ((m && m !== moteurIA()) || (mo !== undefined && mo !== (modeleIA(pour) ?? ''))) ui.persistant = null;
       await chargerClaude();
       if (m) note(`${nomIA(m)} monte tes prochaines vidéos.`);
       if (mo !== undefined && !m && !q) note(mo ? `${(c.modeles_ia?.[pour] ?? []).find((x) => x.id === mo)?.nom ?? 'Ce modèle'} monte tes prochaines vidéos.` : `${nomIA(pour)} choisit son modèle selon le niveau.`);
-      feuilleChoixIA();
+      if (f.isConnected && feuilleOuverte()) feuilleChoixIA();
     } catch (err) { note(err.message, true); }
   });
 }
@@ -9900,7 +10302,15 @@ const ENR = creerEnregistreur({
  */
 const VO = creerVoixOff({
   api, note, esc, ic, ill, enr: ENR,
-  studio: () => ouvrirStudioVoix({api, feuille, fermerFeuille, esc, copierTexte, projet:()=>ui.cleProjet, video:()=>P?.sequence}),
+  studio: async () => {
+    const cle=ui.cleProjet, video=P?.sequence;
+    if (!P || ENR.actif() || SQ.occupe()) return note('Termine la prise ou le changement de vidéo en cours.',true);
+    if (!await sauver(true)) return note('Enregistre tes changements avant de contrôler la voix.',true);
+    if (!P || cle!==ui.cleProjet || video!==P.sequence) return;
+    arreterLecture();
+    return ouvrirStudioVoix({api,feuille,fermerFeuille,esc,copierTexte,note,urlMedia,projet:()=>ui.cleProjet,video:()=>P?.sequence,
+      caler:reference=>changerSequencePreparee('/api/sequences/caler-voix',{reference})});
+  },
   feuille: (html, large) => feuille(html, large), fermerFeuille: () => fermerFeuille(), feuilleOuverte: () => feuilleOuverte(),
   prefs: {lire: (k, d) => prefs.lire(k, d), ecrire: (k, v) => prefs.ecrire(k, v)},
   // la vignette du rush à l'instant que la question éclaire (une photo : elle-même)
@@ -10023,15 +10433,7 @@ const DR = creerDrive({
 // l'IA ait sa réponse : ce qu'elle lit ensuite (une image du montage, la vidéo finale) est à jour.
 const PORTE = creerPorte({
   rafraichirTexte:()=>{invaliderEtat();apresModif();},
-  changerSequence: async (route, args) => {
-    if (ENR.actif() || SQ.occupe()) throw new Error('Termine la prise ou le changement de vidéo en cours.');
-    if (!await sauver(true)) throw new Error(`La séquence ouverte doit être enregistrée. ${nonEnregistre?.message ?? ''}`.trim());
-    const avant = avantGesteServeur();
-    const r = await api('POST',route,args);
-    poserVideo(r.projet);
-    if (r.projet) rendreHistorique(avant);
-    return {donnees:{sequence:r.sequence,sequences:r.sequences,...(r.resultat?{resultat:r.resultat}:{})}};
-  },
+  changerSequence: changerSequencePreparee,
   cleProjet: () => ui.cleProjet, demande: () => ui.claude?.en_cours?.debut ?? null,
   garderJournal:(sequence,entree)=>api('POST','/api/atelier-editorial/enregistrer_journal_fenetre',{sequence,entree}),
   lireJournal:async()=>(await api('POST','/api/atelier-editorial/lire_journal_fenetre',{})).donnees,
@@ -10110,7 +10512,8 @@ const SQ = creerSequences({
   dureeOuverte: () => seq.duree, dureeDe: ({montage, sortie}) => sequence({montage, sortie}).duree, formats: () => FORMATS,
   sauver: () => sauver(true), poser: (projet) => poserVideo(projet), recharger: () => relireProjet(),
   // pendant une prise (micro, webcam), la vidéo ouverte ne change pas : la prise y sera posée
-  bloque: () => (ENR.actif() ? 'Un enregistrement est ouvert : arrête-le ou ferme-le d’abord.' : null),
+  bloque: () => (ENR.actif() ? 'Un enregistrement est ouvert : arrête-le ou ferme-le d’abord.' :
+    envoiDemande ? 'Une demande part vers le monteur. Réessaie dans un instant.' : null),
   avantRendu: () => arreterLecture(), rendreIA: () => rendreClaude(), nomIA: (m) => nomIA(m),
   reseaux: () => { const s = styleDuProjet(); return Object.entries(PLATEFORMES).map(([k, x]) => ({k, nom: x.nom, choisi: s.plateforme === k})); },
   resumeOuverte: () => resumeVideoOuverte(), moteurRendu: () => SRV.moteurs?.rendu ?? null, creerOuverte: (plateforme) => lancerRenduOuvert(plateforme),

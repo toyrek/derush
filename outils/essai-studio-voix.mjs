@@ -102,6 +102,7 @@ try{
   }
   await init();
   const catalogue=await rpc('tools/list',{});
+  for(const n of ['diagnostic_voix_off','preparer_reprise_voix','caler_voix_off'])assert(catalogue.tools.some(t=>t.name===n),n);
   for(const n of ['rediger_script_voix','reformuler_script_voix','lire_reformulation_voix','preparer_script_voix','apercu_script_voix','inviter_voix_off','lister_seances_voix','lire_seance_voix','lien_seance_voix','fermer_seance_voix'])assert(catalogue.tools.some(t=>t.name===n),n);
   // Les deux commandes de l'écran du studio ne sont pas offertes aux IA.
   for(const n of ['suivre_ouverture_voix','oublier_seance_voix'])assert(!catalogue.tools.some(t=>t.name===n),n);
@@ -128,7 +129,8 @@ try{
   assert.equal((await clientPublic(origine+'/sante',{})).status,200);
   assert.equal((await clientPublic(origine+'/api/etat',{})).status,404);
   assert.equal((await clientPublic(origine+'/seance/'+nom,{})).status,403);
-  const lecture=await (await api()).json();assert.deepEqual(lecture.phrases[0],{texte:texte.phrases[0].texte,ton:texte.phrases[0].ton,pause:texte.phrases[0].pause});
+  const lecture=await (await api()).json();assert.deepEqual(lecture.phrases[0],{texte:texte.phrases[0].texte,ton:texte.phrases[0].ton,pause:texte.phrases[0].pause,duree:2});
+  assert(!lecture.phrases.some(p=>'debut' in p || 'fin' in p || 'ordre_script' in p));
   const q=await outil('lien_seance_voix',{seance:nom,qr:true});assert.equal(r.lien,q.lien);assert(q.qr.d.length>100);
   // Redemander le lien d'une voix sans nom rend la même séance, au lieu d'en ouvrir une à chaque demande.
   const redemande=await outil('inviter_voix_off');assert.equal(redemande.seance,nom);assert.equal(redemande.lien,r.lien);
@@ -174,6 +176,18 @@ try{
   assert.equal(f.streams.length,1);assert.equal(f.streams[0].codec_name,'aac');assert.equal(f.streams[0].sample_rate,'48000');
   assert(Math.abs(recue.passages[0].sortie-.9)<.05);assert.equal(recue.passages[1].entree,recue.passages[0].sortie);assert.equal(recue.passages[1].debut_film,8);
   assert.equal(recue.passages[1].repere,undefined);assert.equal(recue.media_nom,m.nom);
+  const controle=await outil('diagnostic_voix_off',{seance:nom});
+  assert.equal(controle.sequence,sequence);assert.equal(controle.calage.prises.length,2);
+  assert(controle.calage.prises[0].duree_s>.75 && controle.calage.prises[0].duree_s<1);
+  assert(!controle.calage.reference);assert(controle.calage.prises[0].alertes.includes('Montage vide'));
+  const reprise=await outil('preparer_reprise_voix',{seance:nom,numeros:[2]});
+  assert.equal(reprise.phrases.length,1);assert.equal(reprise.phrases[0].texte,texte.phrases[1].texte);
+  assert.equal(reprise.phrases[0].ton,'Plus doucement');assert.equal(reprise.phrases[0].debut,8);
+  assert(!JSON.stringify(reprise).includes(invite));assert(!JSON.stringify(controle).includes(invite));
+  assert.equal((await outil('lister_seances_voix')).length,1);
+  await assert.rejects(outil('preparer_reprise_voix',{seance:nom,numeros:[1,1]}));
+  await assert.rejects(outil('preparer_reprise_voix',{seance:nom,numeros:[3]}));
+  console.log('✓ Diagnostic des prises et reprise ciblée par MCP sans nouveau partage.');
   assert.equal((await api('/prise/0')).status,404);assert.equal((await(await api()).json()).etat,'recu');
   if(heberge)console.log('✓ Relais permanent derrière HTTPS, prise enregistrée poste fermé et récupérée après réouverture.');
   assert.equal((await outil('lister_medias'))[0].voix_invitee.seance,nom);assert(!fs.readFileSync(projet.fichier,'utf8').includes(invite));

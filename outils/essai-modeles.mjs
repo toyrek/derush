@@ -131,6 +131,26 @@ await MI.rafraichirCatalogue();
 const cat3 = MI.catalogueIA({rafraichir: false});
 essai('ce que la mise à jour de Codex apporte est « Nouveau » dès la première fois, le reste non', cat3.codex[0]?.id === 'gpt-6-3-terra' && cat3.codex[0].nouveau && cat3.codex.slice(1).every((m) => !m.nouveau) && cat3.gemini.every((m) => !m.nouveau), JSON.stringify(cat3.codex.map((m) => [m.id, m.nouveau])));
 
+console.log('Deux comptes de test avec des listes différentes');
+const comptes = await imp('comptes.mjs');
+const autre = comptes.ajouterCompte('codex', 'Test');
+comptes.choisirCompte('codex', autre.id);
+essai('un autre compte ne récupère pas les modèles du principal', MI.catalogueIA({rafraichir: false}).codex.length === 0);
+const reglage = {ia_modeles: {codex: 'mon-choix'}, ia_vitesses: {codex: 'priority'}};
+const direct = [{id: 'premier'}, {id: 'mon-choix', vitesses: [{id:'priority'}]}];
+essai('un choix manuel disponible dans la liste du compte passe devant Auto dès la première demande',
+  MI.modeleChoisi('codex', reglage, direct) === 'mon-choix' && MI.vitesseChoisie('codex', reglage, 'mon-choix', direct) === 'priority'
+  && MI.modeleChoisi('codex', reglage, direct.slice(0, 1)) === null);
+delete process.env.FAUX_NPM_AJOUTE;
+ecrireCatalogue([{slug: 'autre-modele', visibility: 'list', input_modalities: ['text', 'image']}]);
+await MI.rafraichirCatalogue();
+const autres = MI.catalogueIA({rafraichir: false}).codex;
+essai('la vérification retrouve le nouveau catalogue sans inventer d’entrée audio', autres.length === 1 && autres[0].id === 'autre-modele' && !autres[0].entrees.includes('audio'), autres);
+const enVol = MI.rafraichirCatalogue();
+comptes.choisirCompte('codex', 'principal');
+await enVol;
+essai('un retour pendant la vérification écarte aussi le résultat tardif', !MI.catalogueIA({rafraichir: false}).codex.length);
+
 console.log(`\n${ok} essais réussis sur ${ok + ko}`);
 if (!ko) fs.rmSync(tmp, {recursive: true, force: true}); else console.log(`Dossier d’essai gardé : ${tmp}`);
 process.exit(ko ? 1 : 0);

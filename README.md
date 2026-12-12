@@ -6,7 +6,7 @@
 
 Dérush est un logiciel de montage vidéo qui travaille avec ton IA : **Claude**, **Codex** ou **Gemini**, avec ton propre compte. Tu déposes tes vidéos (ou tu enregistres ta voix, ta webcam), tu écris ce que tu veux, et ton IA monte : les plans, les titres, les effets, le son, les sous-titres. Ensuite, tu règles chaque détail d'un mot.
 
-> **Bêta test — version 11.0.** Dérush vient de sortir : tout n'est pas encore parfait. Dis-nous ce qui coince dans l'onglet [Issues](../../issues), c'est le but de la bêta. Il a été essayé sur Mac ; Windows et Linux sont prévus, mais pas encore essayés pour de vrai.
+> **Version 14.0.0.** [Prépare une première coupe](docs/MONTAGE-AUTOMATISE.md) avec les paroles du tournage. Vérifie les regards sur une planche, compare les débuts, garde plusieurs versions et fais enregistrer les voix à distance. Le résultat reste modifiable dans une nouvelle vidéo. [Nouveautés](docs/NOUVEAUTES.md) · [Signaler un problème](../../issues)
 
 <p align="center"><img src=".github/medias/trailer-derush-apercu.gif" alt="Le trailer de Dérush en aperçu : tu donnes la matière, ton IA fait le montage, tu vois tout se poser dans la timeline" width="100%"></p>
 
@@ -97,6 +97,19 @@ Options : `--leger` (sans Whisper, 2 Go de moins), `--blender` (ajoute Blender p
 
 <p align="center"><img src="docs/images/capture-montage.jpg" alt="Dérush : les médias, l'aperçu avec ses sous-titres, la timeline avec la voix off" width="100%"></p>
 
+## Impact · préparer, écouter et comparer
+
+Dans l’éditeur, ouvre **Impact**. Choisis le format, la diffusion et le rythme. **Retenir ces choix** guide
+le monteur pour cette vidéo. **Préparer la demande** ajoute une proposition à ton brouillon. Relis-la avant l’envoi.
+
+- **Montage** affiche les coupes, la parole estimée et les sous-titres rapides à lire. Clique sur une ligne ou une barre pour revenir au passage. Les mots transcrits peuvent manquer ou être inexacts. En voix continue, les pauses à partir de 0,85 seconde sont proposées à l’écoute. En mode Image et son, garde les silences voulus.
+- **Réactions** retrouve de courtes répliques hors du montage ou dont le son a été coupé. Ouvre la prise et vérifie le contexte. La recherche locale utilise les transcriptions déjà disponibles, dans la limite de 160 rushs et des 3 000 premiers mots de chacun.
+- **Tendances** lance une recherche web avec ton IA uniquement à ta demande. Indique un sujet public et une zone. Le conseiller reçoit ces deux champs, le format et la diffusion. Aucun rush n’est joint. Il précise ses sources, leur date et les limites de ses observations. Les pages de plus de 30 jours sont écartées.
+- **Versions** affiche deux fichiers exportés côte à côte. Mesure-les sur ton ordinateur si nécessaire. Clique sur une pause pour écouter le raccord et caler les deux lecteurs à la même seconde. Une voix couverte par la musique peut échapper à la transcription du fichier final.
+- **Comparer la rétention** ouvre l’atelier. Sur chaque export, importe un tableau de temps et de pourcentages, puis choisis une seconde vidéo. Les écarts portent sur les instants mesurés dans les deux exports. Teste un seul changement à la fois sur un public et une durée de diffusion comparables.
+
+Le graphique local décrit les voix et les coupes. Seules les données des réseaux renseignent sur la rétention du public.
+
 ## Ton IA monte dans ta timeline, sous tes yeux (12.1)
 
 Tu écris ce que tu veux. Claude, ChatGPT ou Gemini monte directement dans ta timeline. Un curseur à son nom glisse et
@@ -139,6 +152,20 @@ Sous *Importer*, le bouton **Enregistrer**. **Ma voix** : tu racontes pendant qu
 
 ## Demande, puis règle
 
+Dans la conversation, clique sur **Préparer**. Choisis l’objectif, la durée et le style. Coche les finitions que tu veux, puis **Ajouter au message**. Le texte rejoint ton brouillon. Tu peux le modifier avant de l’envoyer. Pour retoucher un seul plan, place le curseur dessus et choisis **Retoucher ce passage**. Dérush inscrit ses temps dans la demande.
+
+Pour monter avec **ChatGPT**, ouvre le choix du monteur et sélectionne **ChatGPT · Codex**. Si ton compte propose GPT‑6.3 Astra, tu peux le choisir ici. La mention **Image et son** indique qu’il peut aussi écouter le rendu. **Corrections en continu** lui donne du temps pour refaire et vérifier sa vidéo. Cette option consomme davantage de forfait et s’applique à une seule demande.
+
+**Maximum** demande la réflexion `max` de ChatGPT. Si le modèle ne la propose pas, Dérush prend le meilleur niveau inférieur annoncé. Ultra et les corrections en continu restent des choix explicites. La conversation indique le modèle et la réflexion utilisés.
+
+Pour un vlog, ChatGPT reçoit les réactions à réécouter, les prises humaines de la vidéo et les raccords de sous-titres à vérifier. Les choix enregistrés dans Impact restent prioritaires. Pour une prise du Studio voix, Dérush propose des points de coupe que le monteur vérifie à l’écoute. Les originaux restent disponibles.
+
+Au niveau `max`, sur un montage unique de cinq minutes au plus, Dérush compare les planches et le son du rendu à ceux reçus par ChatGPT. Une lecture manquante ou un silence à vérifier peut déclencher une seule reprise de la même conversation. Cette reprise utilise ton forfait si sa disponibilité est confirmée et garde une copie du premier fichier pendant la correction. Elle reste désactivée pour une publication, un relais, le mode persistant et les demandes sur crédits. Les vidéos longues et les lots conservent les contrôles habituels.
+
+Consulte aussi le [bilan des compétences](docs/COMPETENCES-2026-12-12.md).
+
+Si tu as déplacé tes rushes, ouvre **Médias** puis **Retrouver** et montre un des fichiers. Dérush cherche aussi dans les sous-dossiers. Quand le Drive a raccourci un nom, vérifie les deux noms et coche les fichiers à relier. En cas de doublon, sélectionne un dossier plus précis.
+
 Tu écris comme à un monteur. Ton IA monte, et tout ce qu'elle pose (plans, titres, effets, sons) apparaît en blocs dans la timeline, en direct. Clique un bloc : « Plus tôt », « Plus gros », « Moins fort », « Retirer », ou tes propres mots. Seul ce bloc est retouché.
 
 <p align="center"><img src="docs/images/capture-demander.jpg" alt="La demande à l'IA, écrite dans la colonne de droite" width="100%"></p>
@@ -163,15 +190,16 @@ Sur ton téléphone, tu vois ton IA travailler : les images qu'elle fabrique ou 
 - **Regarder d'abord.** Au départ, le téléphone regarde seulement. Si tu veux lui écrire ou l'arrêter de là-bas, allume **Écrire à l'IA depuis le téléphone** dans la même fenêtre.
 - **Un Wi-Fi que tu connais.** La liaison n'est pas chiffrée (comme toute adresse d'un réseau local) : garde-la pour chez toi ou pour l'association, pas pour un Wi-Fi public. **Couper** referme tout, et un téléphone se retire d'un clic.
 
-## Monte à distance, avec ton agent IA (12.2)
+## Monte à distance, avec ton agent IA (14.0)
 
 Tu es loin de ton ordinateur, et tes rushes sont sur ton Google Drive ? Écris à ton agent IA depuis ton téléphone (OpenBot, Claude Code, ChatGPT…) : « Monte les rushes du dossier Japon/Jour 3 en Reel de 45 secondes. » Il ouvre Dérush, crée le projet, importe les rushes depuis ton Drive, confie le montage à l'IA de Dérush, te dit où elle en est (avec une image), puis dépose la vidéo finie dans ton Drive. Tu la regardes dans l'app Google Drive de ton téléphone.
 
 - **Branche ton agent une fois.** Dans Connexions, la section de la porte des IA : l'app Claude, ChatGPT et Claude Code en un clic. Pour OpenBot ou une autre app, **Autre app** copie la configuration à coller dans ses réglages MCP.
 - **Ce qu'il sait faire de plus.** Lister, ouvrir et créer tes projets ; parcourir ton Drive et en importer des rushes (Dérush vérifie la place sur le disque et n'importe rien deux fois) ; confier le montage à l'IA de Dérush (Claude, ChatGPT ou Gemini, au niveau que tu veux, Mode Hollywood compris) ; suivre son travail ; l'arrêter ; envoyer la vidéo dans ton Drive (Mon Drive › Dérush › le titre du projet).
-- **Dérush fermé ?** Le premier outil que ton agent appelle l'ouvre, comme tu le ferais.
+- **Dérush fermé ?** Le connecteur local peut ouvrir l’application lors du premier appel.
 - **Aux couleurs de Dérush.** Dans les apps qui les affichent, Dérush a son icône, et chaque outil un pictogramme sur une pastille de la couleur de sa famille.
-- **Ce qu'il faut.** Ton ordinateur allumé, branché sur secteur, réglé pour ne pas se mettre en veille, connecté à Internet, avec Google Drive pour ordinateur. Ton agent doit tourner sur cet ordinateur : rien de Dérush n'est ouvert sur Internet.
+- **Ton ordinateur.** Allume-le et laisse-le connecté. Une IA sur le même ordinateur peut ouvrir Dérush par le connecteur local. Avec l’application ChatGPT privée, laisse Dérush ouvert. Un lien de suivi temporaire partage seulement les images du montage et le film choisi.
+- **Un lien de tournage.** Pour un dossier ou un média Google Drive, utilise Drive pour ordinateur. Tu peux aussi demander une vidéo à partir d’un dossier autorisé, ou d’un lien direct vers un fichier Dropbox, ImageKit, S3 ou Google Cloud Storage. [Voir le parcours et les limites](docs/MANUEL.md#suivre-un-montage-par-lien).
 
 ## Tes médias, analysés
 
@@ -226,6 +254,8 @@ Tes comptes restent les tiens : Dérush ne voit jamais tes mots de passe. Les cl
 ---
 
 ## Monter, en détail
+
+**F** agrandit le lecteur. **Espace** lit ou met en pause et **Échap** revient au montage. Dans **Mes projets**, **Ctrl+F** sur PC ou **⌘F** sur Mac retrouve un projet par son titre, son client ou sa série.
 
 Deux réglages au-dessus de la timeline :
 

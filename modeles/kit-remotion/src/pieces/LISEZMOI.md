@@ -7,7 +7,7 @@ leurs textes et leurs temps avec leurs propriétés ; écris du neuf seulement p
 
 ```tsx
 import {TitreGeant, PersonneDevant, SousTitres, Etiquette, CarteListe, Barreaux, VieuxPapier,
-  CasesQuiSeDessinent, BoutonAbonnement, CartonDeFin} from './pieces';
+  CasesQuiSeDessinent, BoutonAbonnement, CartonDeFin, TitreVoyage, TrajetVoyage} from './pieces';
 ```
 
 Pour les voir toutes, au format du projet : `node remotion/images.mjs Pieces --de 0 --a 17 --pas 15` (composition
@@ -54,6 +54,19 @@ la personne ; sinon, détoure-le ou garde le titre plus haut (`y`).
 Outils partagés (`commun.ts`) : `usePolices()` (attendre les polices avant de mesurer), `largeurTexte()`,
 `tailleQuiTient()` (la plus grande taille qui tient dans une largeur), `lignesDe()`, `arrive()` (ressort), `glisse`
 (courbe), `progres()`, `sortie()`, `ACCENT`, `ZONE_SURE` (ce que TikTok, Reels et Shorts couvrent).
+
+## Un carnet de voyage
+
+`TitreVoyage` fait apparaître la durée sur un disque coloré puis souligne la destination.
+`TrajetVoyage` relie deux lieux. Chaque paire contient un code court et un nom lisible.
+Place le billet sur une zone calme, à distance des sous-titres et des regards. Les deux pièces acceptent
+`accent`, une couleur, `hauteur`, le centre du dessin en fraction de la hauteur d’image, et `duree`, en secondes.
+Pour une animation autonome, la durée de la composition est prise par défaut.
+
+```tsx
+<TitreVoyage chiffre="24 h" destination="à Marseille" />
+<TrajetVoyage depart={['PAR', 'Paris']} arrivee={['MRS', 'Marseille']} train />
+```
 
 ## Les règles qu'elles suivent déjà
 

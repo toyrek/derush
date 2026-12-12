@@ -272,7 +272,7 @@ coupes.forEach((c, k) => {
 // off n'avait plus un seul sous-titre.
 const dessus = A.superpositions ?? [];
 for (const sp of dessus) {
-  if (sp.son?.garder === false) continue; // son coupé : rien n'est dit
+  if (sp.son?.garder === false || sp.accompagnement) continue;
   const duRush = sp.source?.type === 'image' ? null : motsDuRush(sp.source?.id);
   const e0 = sp.source?.entree?.s;
   const d0 = Number.isFinite(sp.debut?.image) ? sp.debut.image / fps : sp.debut?.s;

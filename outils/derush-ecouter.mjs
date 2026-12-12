@@ -20,15 +20,17 @@ dans l'ordre du temps. Tu entends alors le son toi-même : les paroles mot pour 
 les niveaux, une coupe au milieu d'un mot, un clic, un souffle, une voix couverte par la musique.
 
 Usage :
-  derush-ecouter <vidéo ou son> [--de s] [--a s] [--sans-images] [--sortie dossier]
+  derush-ecouter <vidéo ou son> [--de s] [--a s] [--mouvement | --sans-images] [--sortie dossier]
 
   --de, --a       le passage, en secondes dans le fichier (par défaut : tout le fichier ; 30 minutes au plus d'un coup)
   --sans-images   le son seul : pour juger un mixage, une voix off, une musique (bien plus léger)
+  --mouvement     10 images par seconde avec le son, pour un raccord ou un titre animé. 4 s au plus à partir de --de.
   --sortie        le dossier de la matière (par défaut : rendu/ecoute/<fichier>-<de>-<a>, dans le dossier de travail)
 
 Exemples :
   derush-ecouter rendu/final.mp4                    ta vidéo finie, avant de la livrer : ce qu'on voit ET ce qu'on entend
   derush-ecouter medias/M3.mp4 --de 10 --a 22       un passage d'un rush : ce qui se dit vraiment, et qui le dit
+  derush-ecouter rendu/final.mp4 --mouvement --de 7 --a 9   la transition à 8 s, au dixième de seconde
   derush-ecouter rendu/mix.wav --sans-images        un mixage seul
 
 Les temps écrits sur les images et annoncés par le script sont ceux du fichier donné (pas ceux du passage).
@@ -48,6 +50,8 @@ try {
   const de = opt('--de');
   const a = opt('--a');
   const sansImages = drapeau('--sans-images');
+  const mouvement = drapeau('--mouvement');
+  if (mouvement && sansImages) throw new Error('--mouvement a besoin des images. Retire --sans-images.');
   let sortie = opt('--sortie');
   const inconnue = args.find((x) => x.startsWith('--'));
   if (inconnue) throw new Error(`Option inconnue : ${inconnue} (derush-ecouter --help)`);
@@ -58,22 +62,27 @@ try {
   const t0 = nombre(de, '--de') ?? 0;
   const t1 = nombre(a, '--a');
   if (t1 != null && !(t1 > t0)) throw new Error(`Passage vide : --de ${t0} --a ${t1}.`);
-  const {preparerMatiere, scriptOeil, sonder, DUREE_MAX_S} = await import('../lib/oeil-chatgpt.mjs');
+  const {preparerMatiere, scriptOeil, sonder, DUREE_MAX_S, MOUVEMENT_MAX_S} = await import('../lib/oeil-chatgpt.mjs');
   const {slug} = await import('../lib/commun.mjs');
   const source = path.resolve(fichier);
   const info = await sonder(source);
   if (!info.image && !info.son) throw new Error('Ce fichier n’a ni image ni son.');
   if (sansImages && !info.son) throw new Error('Ce fichier n’a pas de son : sans les images, il ne reste rien à écouter.');
   if (t0 >= info.duree) throw new Error(`--de ${t0} : le fichier ne dure que ${info.duree.toFixed(1)} s.`);
-  const fin = Math.min(t1 ?? info.duree, info.duree);
-  const nom = `${slug(path.basename(fichier).replace(/\.[^.]+$/, ''), 40) || 'fichier'}-${+t0.toFixed(1)}-${+fin.toFixed(1)}${sansImages ? '-son' : ''}`;
+  if (mouvement && !info.image) throw new Error('--mouvement attend une vidéo avec des images.');
+  const fin = Math.min(t1 ?? (mouvement ? t0 + MOUVEMENT_MAX_S : info.duree), info.duree);
+  if (mouvement && fin - t0 > MOUVEMENT_MAX_S + 1e-6) throw new Error(`--mouvement couvre ${MOUVEMENT_MAX_S} secondes au plus. Rapproche --de et --a.`);
+  const nom = `${slug(path.basename(fichier).replace(/\.[^.]+$/, ''), 40) || 'fichier'}-${+t0.toFixed(1)}-${+fin.toFixed(1)}${sansImages ? '-son' : mouvement ? '-mouvement' : ''}`;
   // dans un dossier de travail, la matière va avec les rendus ; ailleurs, à côté
   sortie = path.resolve(sortie ?? (fs.existsSync('rendu') || fs.existsSync('montage.json') ? path.join('rendu', 'ecoute', nom) : path.join('ecoute', nom)));
-  if (sortie === path.dirname(source) || source.startsWith(sortie + path.sep)) throw new Error('--sortie ne peut pas être le dossier du fichier lui-même : il serait vidé.');
-  // la matière d'une écoute précédente du même passage est refaite (le fichier a pu changer)
-  fs.rmSync(sortie, {recursive: true, force: true});
-  fs.mkdirSync(sortie, {recursive: true});
-  const m = await preparerMatiere(source, sortie, {de: t0, a: t1, images: !sansImages});
+  if (sortie === path.dirname(source) || source.startsWith(sortie + path.sep)) throw new Error('--sortie ne peut pas contenir le fichier à écouter.');
+  // Deux passes sur le même passage peuvent comparer leurs planches. Aucun autre dossier n'est vidé.
+  fs.mkdirSync(path.dirname(sortie), {recursive: true});
+  try { fs.mkdirSync(sortie); } catch (e) {
+    if (e.code !== 'EEXIST' || !fs.lstatSync(sortie).isDirectory()) throw e;
+    if (fs.readdirSync(sortie).length) sortie = fs.mkdtempSync(path.join(sortie, 'prise-'));
+  }
+  const m = await preparerMatiere(source, sortie, {de: t0, a: fin, images: !sansImages, mouvement, info});
   const s = (t) => String(Math.round(t * 10) / 10).replace('.', ',');
   const L = [`Prêt : ${[m.planches.length ? `${m.planches.length} planche${m.planches.length > 1 ? 's' : ''} (une image toutes les ${s(m.pas)} s${m.marquees ? ', son temps écrit en bas à gauche de chaque image' : `, ${m.colonnes} par ligne, de gauche à droite puis ligne par ligne`})` : null,
     m.sons.length ? `le son en ${m.sons.length} morceau${m.sons.length > 1 ? 'x' : ''}` : null].filter(Boolean).join(' et ')}, de ${s(m.debut)} s à ${s(m.debut + m.duree)} s de « ${path.basename(fichier)} ».`];

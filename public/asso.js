@@ -1,6 +1,4 @@
-// Dérush — l'association derrière Dérush : la bannière de l'accueil, la fenêtre « Soutenir » (à gauche le récit : les
-// photos en paysage, comment chaque groupe a financé son voyage ; à droite le don : le projet en cours, illustré par
-// son affiche, ses photos, son logo et ses dates, puis l'association et Revolut), « Nous écrire » et « Signaler un bug ».
+// Dérush — l'association derrière Dérush. Le projet et son bouton précèdent le récit et les autres dons.
 // Le serveur dit quoi montrer (lib/asso.mjs) : les cagnottes viennent de HelloAsso, par le site de l'association. Le
 // paiement se fait sur la page de HelloAsso, dans le navigateur : aucune carte ne passe par Dérush.
 // Rien ne part sans un clic : le diagnostic d'un bug est montré en entier avant « Envoyer ».
@@ -31,13 +29,12 @@ export function creerAsso(o) {
   function htmlBanniere(b) {
     banniere = b;
     if (!b?.montrer) return '';
-    const projet = b.projet ? `<span class="don-b-projet">Leur prochain défi : <b>${esc(b.projet.titre.split(' : ')[0])}</b>${b.projet.jours != null && b.projet.jours >= 0 ? `, encore ${b.projet.jours} jour${b.projet.jours > 1 ? 's' : ''} pour les aider.` : '.'}</span>` : '';
-    return `<div class="don-banniere" data-don="ouvrir" role="button" tabindex="0" title="Découvrir l’association et faire un don">
+    const titre = b.projet?.titre.split(' : ')[0];
+    return `<div class="don-banniere" data-don="ouvrir">
       <span class="don-b-logo"><img src="/marque/yabai.webp" alt="${esc(b.nom)}" draggable="false"></span>
-      <span class="don-b-txt"><b>Dérush est gratuit et open source.</b> Il a été imaginé par les jeunes de l’association ${esc(b.nom)}, qui financent eux-mêmes leurs voyages au Japon. ${projet}</span>
-      ${b.projet?.logo ? `<img class="don-b-defi" src="${esc(b.projet.logo)}" alt="" draggable="false">` : ''}
-      <button class="btn claude petit" data-don="ouvrir">${COEUR}<span>Soutenir</span></button>
-      <button class="icone-btn don-fermer" data-don="masquer" title="Masquer cette bannière pendant 30 jours">${ic('fermer')}</button>
+      <span class="don-b-txt"><b>${esc(titre || ('Soutenir ' + b.nom))}</b>${titre ? 'Soutiens le projet des jeunes qui ont imaginé Dérush.' : 'Aide les jeunes qui ont imaginé Dérush à réaliser leurs projets.'}</span>
+      <button class="btn claude petit" data-don="ouvrir">${COEUR}<span>${titre ? 'Soutenir le projet' : 'Soutenir l’association'}</span></button>
+      <button class="icone-btn don-fermer" data-don="masquer" aria-label="Masquer cette bannière pendant 30 jours" title="Masquer pendant 30 jours">${ic('fermer')}</button>
     </div>`;
   }
   /** Les liens du bas de l'accueil : soutenir, écrire, signaler un bug, les réseaux. */
@@ -60,42 +57,29 @@ export function creerAsso(o) {
       else if (a === 'contact') contact();
       else if (a === 'bug') bug();
     });
-    racine.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList?.contains('don-banniere')) { e.preventDefault(); soutenir(); } });
   }
 
-  // ——— le carrousel de photos (en paysage) ———
-  const DUREE_PHOTO = 5200;
-  /** `scene` : l'élément du carrousel ; `duree` : le temps de chaque photo (deux carrousels ne tournent pas ensemble). */
-  function carrousel(scene, photos, {duree = DUREE_PHOTO} = {}) {
-    if (!scene) return {arreter() {}, aller() {}};
-    scene.style.setProperty('--duree', `${duree}ms`);
-    const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let vues = []; // les photos qui se sont chargées, dans l'ordre de asso.json
-    let i = 0;
-    let minuteur = null;
-    let ferme = false; // la fenêtre est fermée : une photo qui arrive encore ne relance rien
+  // Les photos ne changent que sur demande. Une image absente laisse les autres et le don accessibles.
+  function carrousel(scene, photos) {
+    const vues = [];
+    let i = 0, choix = false, ferme = false;
     const points = scene.querySelector('.don-points');
     const legende = scene.querySelector('.don-legende');
     const dire = (v) => { legende.innerHTML = `${esc(v.legende)}${v.credit ? ` <i>Photo : ${esc(v.credit)}</i>` : ''}`; };
     const montrer = (n) => {
       if (!vues.length) return;
-      const avant = vues[i]?.el;
       i = (n + vues.length) % vues.length;
-      // la photo qui s'en va garde son mouvement pendant le fondu (sinon elle sauterait)
-      vues.forEach((v, k) => { v.el.classList.toggle('sort', v.el === avant && k !== i); v.el.classList.toggle('vue', k === i); });
+      vues.forEach((v, k) => {
+        v.el.classList.toggle('vue', k === i);
+        v.el.setAttribute('aria-hidden', String(k !== i));
+      });
       scene.classList.toggle('nue', !!vues[i].affiche); // une affiche porte son propre texte : rien n'est posé dessus
       dire(vues[i]);
-      [...points.children].forEach((p, k) => p.classList.toggle('actif', k === i));
+      [...points.children].forEach((p, k) => {
+        p.classList.toggle('actif', k === i);
+        p.setAttribute('aria-pressed', String(k === i));
+      });
     };
-    // le point de la photo montrée se remplit pendant qu'elle reste à l'écran
-    const cadence = (oui) => { points.classList.remove('court'); if (oui) { void points.offsetWidth; points.classList.add('court'); } };
-    const relancer = () => {
-      clearInterval(minuteur);
-      const tourne = !ferme && !calme && vues.length > 1;
-      cadence(tourne);
-      if (tourne) minuteur = setInterval(() => { montrer(i + 1); cadence(true); }, duree);
-    };
-    const pause = () => { clearInterval(minuteur); cadence(false); };
     photos.forEach((p, rang) => {
       const img = new Image();
       img.decoding = 'async';
@@ -107,13 +91,13 @@ export function creerAsso(o) {
       img.addEventListener('load', () => {
         if (ferme) return;
         const el = document.createElement('div');
-        el.className = `don-photo ${p.affiche ? 'affiche' : rang % 2 ? 'b' : 'a'}`;
+        el.className = p.affiche ? 'don-photo affiche' : 'don-photo';
         el.append(img);
         scene.querySelector('.don-piste').append(el);
         const pt = document.createElement('button');
         pt.title = p.legende;
         pt.setAttribute('aria-label', p.legende);
-        pt.addEventListener('click', () => { montrer(vues.findIndex((v) => v.el === el)); relancer(); });
+        pt.addEventListener('click', () => { choix = true; montrer(vues.findIndex((v) => v.el === el)); });
         // les photos gardent l'ordre de asso.json, quel que soit l'ordre où elles arrivent
         const courante = vues[i]?.el ?? null;
         const place = vues.findIndex((v) => v.rang > rang);
@@ -122,45 +106,25 @@ export function creerAsso(o) {
         points.insertBefore(pt, points.children[k] ?? null);
         scene.classList.add('a-photos');
         scene.classList.toggle('une-seule', vues.length < 2);
-        // la première de la liste prend la main tant que personne n'a rien choisi ; sinon la photo montrée reste
-        montrer(courante && rang !== 0 ? vues.findIndex((v) => v.el === courante) : (rang === 0 ? 0 : i));
-        relancer();
+        montrer(choix && courante ? vues.findIndex((v) => v.el === courante) : 0);
       });
       // une photo qui ne vient pas (hors ligne, retirée du site) est simplement passée
       img.src = p.src;
     });
-    const aller = (pas) => { if (vues.length > 1) { montrer(i + pas); relancer(); } };
+    const aller = (pas) => { if (vues.length > 1) { choix = true; montrer(i + pas); } };
     scene.querySelector('[data-photo="avant"]')?.addEventListener('click', () => aller(-1));
     scene.querySelector('[data-photo="apres"]')?.addEventListener('click', () => aller(1));
-    scene.addEventListener('pointerenter', pause);
-    scene.addEventListener('pointerleave', relancer);
-    return {arreter() { ferme = true; clearInterval(minuteur); vues = []; }, aller};
+    scene.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.stopPropagation();
+      e.preventDefault();
+      aller(e.key === 'ArrowLeft' ? -1 : 1);
+    });
+    return () => { ferme = true; vues.length = 0; };
   }
 
-  // ——— le récit : les sommes réunies, qui se comptent quand elles arrivent à l'écran ———
   // l'espace des milliers : une espace insécable ordinaire, que toutes les polices ont (l'espace fine manque à certaines)
   const somme = (n) => `${n.toLocaleString('fr-FR').replace(/[\u202f\u2009 ]/g, '\u00a0')}\u00a0€`;
-  function compter(racine) {
-    const cibles = [...racine.querySelectorAll('[data-compte]')];
-    if (!cibles.length || matchMedia('(prefers-reduced-motion: reduce)').matches || typeof IntersectionObserver !== 'function') return () => {};
-    let ferme = false;
-    const jouer = (el) => {
-      const total = Number(el.dataset.compte);
-      const debut = performance.now();
-      const pas = (t) => {
-        if (ferme || !el.isConnected) return;
-        const p = Math.min(1, (t - debut) / 1100);
-        el.textContent = somme(Math.round(total * (1 - (1 - p) ** 3) / 100) * 100);
-        if (p < 1) requestAnimationFrame(pas); else el.textContent = somme(total);
-      };
-      requestAnimationFrame(pas);
-    };
-    const oeil = new IntersectionObserver((vus) => {
-      for (const v of vus) if (v.isIntersecting) { oeil.unobserve(v.target); jouer(v.target); }
-    }, {threshold: 0.6});
-    cibles.forEach((el) => oeil.observe(el));
-    return () => { ferme = true; oeil.disconnect(); };
-  }
 
   // ——— « Soutenir » ———
   const reseaux = (liste) => liste.map((r) => `<button class="don-reseau mini" data-lien="${esc(r.lien)}" title="${esc(`${r.nom} : ${r.compte}`)}" aria-label="${esc(`${r.nom} : ${r.compte}`)}">${logo(r.id, 26)}</button>`).join('');
@@ -184,8 +148,8 @@ export function creerAsso(o) {
     const l = d.libre ?? {montants: [5, 10, 20, 50, 100], min: 1, max: 20000, deduction: 0.66};
     const g = garde.lire();
     return `<button class="btn lien don-retour" data-retour>${ic('prec')}Retour</button>
-      <h3 class="don-titre">Un don libre<br><em>à l’association ${esc(d.asso.nom)}</em></h3>
-      <p class="don-histoire">Du montant que tu veux, sans cagnotte : il va à l’association, pour faire vivre les projets des jeunes.</p>
+      <h3 class="don-titre" id="don-titre-libre">Un don libre<br><em>à l’association ${esc(d.asso.nom)}</em></h3>
+      <p class="don-histoire">Ce don soutient l’ensemble des projets des jeunes.</p>
       <div class="don-montants" role="group" aria-label="Le montant de ton don">${l.montants.map((m) => `<button data-montant="${m}"${m === 20 ? ' class="actif"' : ''}>${m} €</button>`).join('')}
         <label class="don-autre" title="Un autre montant, à partir de ${l.min} €"><input id="don-autre" inputmode="decimal" autocomplete="off" maxlength="9" placeholder="Autre"><span>€</span></label></div>
       <p class="don-cout"></p>
@@ -209,7 +173,7 @@ export function creerAsso(o) {
       const m = lire();
       const bon = Number.isFinite(m) && m >= l.min && m <= l.max;
       page.querySelector('.don-cout').innerHTML = bon
-        ? `<b>${euros(m)} €</b> donnés, soit <b>${euros(Math.round(m * (1 - l.deduction) * 100) / 100)} €</b> après la réduction d’impôt (${Math.round(l.deduction * 100)} % déductibles).`
+        ? `<b>${euros(m)} €</b> donnés. Coût estimé si tu es éligible : <b>${euros(Math.round(m * (1 - l.deduction) * 100) / 100)} €</b> avec une réduction de ${Math.round(l.deduction * 100)} %.`
         : `Un don va de ${l.min} € à ${l.max.toLocaleString('fr-FR')} €.`;
       const b = page.querySelector('[data-donner]');
       b.disabled = !bon;
@@ -229,7 +193,7 @@ export function creerAsso(o) {
         const r = await api('POST', '/api/asso/don', corps);
         await lien(r.lien);
         page.innerHTML = `<div class="don-merci"><span class="don-b-logo grand"><img src="/marque/yabai.webp" alt="" draggable="false"></span>
-          <h3 class="don-titre">Merci !<br><em>Plus qu’un geste.</em></h3>
+          <h3 class="don-titre" id="don-titre-libre">Merci !<br><em>Plus qu’un geste.</em></h3>
           <p class="don-histoire">La page de paiement de HelloAsso est ouverte dans ton navigateur : il te reste à y valider ton don de <b>${euros(r.montant)} €</b>. Ton reçu fiscal arrive ensuite par e-mail.</p>
           <div class="pied"><button class="btn" data-lien="${esc(r.lien)}" title="La page reste ouverte un quart d’heure">Rouvrir la page de paiement</button><button class="btn principal" data-fermer>Fermer</button></div></div>`;
       } catch (err) {
@@ -243,40 +207,56 @@ export function creerAsso(o) {
     dire();
   }
 
-  /** Une étape du récit : la somme (comptée à l'écran), quand, et comment ils ont fait. */
-  const etape = (e, k) => `<li class="don-etape${e.suite ? ' suite' : ''}" style="--i:${k}">
-      <span class="don-etape-chiffre">${e.montant ? `<b data-compte="${e.montant}">${somme(e.montant)}</b>` : ''}${e.mention ? `<small>${esc(e.mention)}</small>` : ''}</span>
+  /** Une étape du récit : la somme, quand, et comment ils ont fait. */
+  const etape = (e) => `<li class="don-etape${e.suite ? ' suite' : ''}">
+      <span class="don-etape-chiffre">${e.montant ? `<b>${somme(e.montant)}</b>` : ''}${e.mention ? `<small>${esc(e.mention)}</small>` : ''}</span>
       <span class="don-etape-texte"><small>${esc(e.quand)}</small><span>${esc(e.texte)}</span>${e.suite ? `<button class="btn lien don-vers-projet" data-vers-projet>${COEUR}Les aider à partir</button>` : ''}</span>
     </li>`;
-  /**
-   * Le projet en cours, illustré : ses images (l'affiche de la cagnotte, ses photos) dans un petit carrousel, son logo,
-   * ce qu'il faut savoir en quelques mots, ses vidéos, et le bouton de la cagnotte. Sans images connues, la bande de
-   * la cagnotte (venue de HelloAsso en direct) sert d'illustration.
-   */
+
+  const galerie = (nom, image) => `<div class="don-photos" role="group" aria-roledescription="carrousel" aria-label="${esc(nom)}">
+    <div class="don-piste"></div>
+    <div class="don-vide"><img class="don-projet-attente" src="${esc(image || '/marque/yabai.webp')}" alt="" draggable="false"></div>
+    <button class="don-fleche g" data-photo="avant" aria-label="Image précédente">${ic('prec')}</button>
+    <button class="don-fleche d" data-photo="apres" aria-label="Image suivante">${ic('suiv')}</button>
+    <div class="don-bas-photo"><span class="don-legende" aria-live="polite"></span><span class="don-points"></span></div>
+  </div>`;
+
+  // Un seul appel au don. Sans collecte ouverte, c'est le don libre à l'association.
   const vitrine = (p, d) => {
-    const jours = p.jours != null && p.jours >= 0 ? (p.jours === 0 ? 'dernier jour' : `encore ${p.jours} jour${p.jours > 1 ? 's' : ''}`) : null;
-    const vues = p.images?.length ? p.images : (p.image ? [{src: p.image, legende: p.titre, affiche: true}] : []);
-    const bande = !p.images?.length && !!p.image;
-    return `<section class="don-projet">
-      ${vues.length ? `<div class="don-photos don-projet-vues${bande ? ' en-bandeau' : ''}" aria-label="Images du projet" aria-roledescription="carrousel">
-        <div class="don-piste"></div>
-        <div class="don-vide">${p.logo ? `<img class="don-projet-attente" src="${esc(p.logo)}" alt="" draggable="false">` : `<b>${esc(p.titre.split(' : ')[0])}</b>`}</div>
-        ${vues.length > 1 ? `<button class="don-fleche g" data-photo="avant" title="Image d’avant">${ic('prec')}</button><button class="don-fleche d" data-photo="apres" title="Image suivante">${ic('suiv')}</button>` : ''}
-        <div class="don-bas-photo"><span class="don-legende"></span><span class="don-points"></span></div>
-      </div>` : ''}
+    const asso = d.dons.asso;
+    const titre = p?.titre.split(' : ')[0] || `Soutenir ${d.asso.nom}`;
+    const jours = d.direct && p?.jours != null && p.jours >= 0
+      ? (p.jours === 0 ? 'Dernier jour' : `${p.jours} jour${p.jours === 1 ? ' restant' : 's restants'}`) : '';
+    const action = p ? (d.direct ? p.bouton : 'Voir la collecte sur HelloAsso') : asso?.bouton;
+    return `<section class="don-projet" aria-labelledby="don-titre-projet">
       <div class="don-projet-corps">
-        <small class="don-sur">${ic('etincelle', 'plein')}Un projet en cours${jours ? ` · ${jours}` : ''}<span class="don-direct${d.direct ? ' oui' : ''}" title="${d.direct ? 'Ce projet vient de HelloAsso, à l’instant.' : 'Le site de l’association ne répond pas : voici le projet connu de Dérush.'}"><i></i>${d.direct ? 'En direct' : 'Hors ligne'}</span></small>
-        <h4 class="don-projet-titre" data-titre="${esc(p.titre)}">${p.logo ? `<img src="${esc(p.logo)}" alt="${esc(p.titre.split(' : ')[0])}" draggable="false">${p.devise ? `<span>${esc(p.devise)}</span>` : ''}` : esc(p.titre)}</h4>
-        <p>${esc(p.texte)}</p>
-        ${p.faits?.length ? `<ul class="don-faits">${p.faits.map((x) => `<li>${x.icone === 'coeur' ? COEUR : x.icone === 'outil' ? ic('outil') : (FAITS[x.icone] ?? COEUR)}<span>${esc(x.texte)}</span></li>`).join('')}</ul>` : ''}
-        ${p.videos?.length ? `<div class="don-videos">${p.videos.map((v) => `<button class="btn lien don-video" data-lien="${esc(v.lien)}" title="S’ouvre dans ton navigateur">${ic('lire', 'plein')}${esc(v.titre)}</button>`).join('')}</div>` : ''}
-        <div class="don-choix-bas">
-          ${p.objectif ? `<span class="don-objectif">Objectif : ${p.objectif.toLocaleString('fr-FR')} €</span>` : '<span></span>'}
-          <button class="btn claude" data-lien="${esc(p.lien)}">${esc(p.bouton)}${FLECHE}</button>
-        </div>
+        <h3 id="don-titre-projet" class="don-titre">${esc(titre)}</h3>
+        <p>${esc(p?.texte || asso?.texte || d.asso.mission)}</p>
+        ${p?.objectif || jours ? `<div class="don-reperes">
+          ${p?.objectif ? `<span>Objectif <b>${somme(p.objectif)}</b></span>` : ''}
+          ${jours ? `<span>${esc(jours)}</span>` : ''}
+        </div>` : ''}
+        ${action ? `<button class="btn claude don-primaire" ${p ? `data-lien="${esc(p.lien)}"` : 'data-libre'}>${COEUR}<span>${esc(action)}</span>${p ? FLECHE : ''}</button>
+        <small class="don-confiance">${ic('cadenas')}${p && !d.direct ? 'Disponibilité à vérifier sur HelloAsso' : 'Paiement sur HelloAsso'}</small>` : ''}
       </div>
+      ${galerie(p ? 'Images du projet' : 'Photos de l’association', p?.logo)}
     </section>`;
   };
+
+  const histoire = (p, r, nom) => `<details class="don-plus don-recit">
+    <summary data-recit>${p ? 'Le projet et l’histoire de ' : 'L’histoire de '}${esc(nom)}${ic('suiv')}</summary>
+    <div class="don-detail">
+      ${p ? `<div class="don-suite-projet">
+        ${p.devise ? `<b>${esc(p.devise)}</b>` : ''}
+        ${p.faits?.length ? `<ul class="don-faits">${p.faits.map((x) => `<li>${x.icone === 'coeur' ? COEUR : x.icone === 'outil' ? ic('outil') : (FAITS[x.icone] ?? COEUR)}<span>${esc(x.texte)}</span></li>`).join('')}</ul>` : ''}
+        ${p.videos?.length ? `<div class="don-videos">${p.videos.map((v) => `<button class="btn lien don-video" data-lien="${esc(v.lien)}" title="S’ouvre dans ton navigateur">${ic('lire', 'plein')}${esc(v.titre)}</button>`).join('')}</div>` : ''}
+      </div>` : ''}
+      ${r.intro ? `<p class="don-intro">${esc(r.intro)}</p>` : ''}
+      ${r.etapes?.length ? `<ol class="don-etapes">${r.etapes.map(etape).join('')}</ol>` : ''}
+      ${p ? galerie('Photos de l’association') : ''}
+    </div>
+  </details>`;
+
   /** Revolut : une ligne discrète ; au clic, le code QR à scanner avec le téléphone (le don se fait dans l'app). */
   const ligneRevolut = (r) => (r ? `<div class="don-revolut">
       <button class="don-revolut-tete" data-revolut aria-expanded="false">${logo('revolut', 30)}<span><b>${esc(r.titre)}</b><small>${esc(r.accroche || 'Tu as l’app ? Donne depuis ton téléphone.')}</small></span>${ic('suiv')}</button>
@@ -287,77 +267,88 @@ export function creerAsso(o) {
     </div>` : '');
 
   async function soutenir() {
-    const f = feuille(`<div class="don-attente"><span class="don-b-logo grand"><img src="/marque/yabai.webp" alt="YABAÏ" draggable="false"></span><p class="sous-titre">On va chercher les projets en cours…</p></div>`, true);
+    const fermer = `<button class="icone-btn don-clore" data-fermer aria-label="Fermer" title="Fermer">${ic('fermer')}</button>`;
+    const f = feuille(`<div class="don-attente" role="status">${fermer}<span class="don-b-logo grand"><img src="/marque/yabai.webp" alt="YABAÏ" draggable="false"></span><p class="sous-titre">Ouverture du projet…</p></div>`, true);
     f.classList.add('soutien');
+    const attente = f.querySelector('.don-attente');
+    attente.querySelector('[data-fermer]').addEventListener('click', () => fermerFeuille());
     let d;
-    try { d = await api('GET', '/api/asso'); } catch (e) { fermerFeuille(); return note(e.message, true); }
-    if (!f.isConnected) return;
+    try { d = await api('GET', '/api/asso'); }
+    catch (e) {
+      if (attente.isConnected) { fermerFeuille(); note(e.message, true); }
+      return;
+    }
+    if (!attente.isConnected) return;
+    if (attente.contains(document.activeElement)) f.focus({preventScroll: true});
     const a = d.asso;
-    const r = a.recit ?? {};
-    const projets = d.dons.projets ?? [];
-    const [vedette, ...autres] = projets; // le premier projet ouvert est mis en avant, illustré
-    f.innerHTML = `
-      <button class="icone-btn don-clore" data-fermer title="Fermer">${ic('fermer')}</button>
-      <div class="don-deux">
-      <div class="don-recit">
-        <div class="don-photos" aria-label="Photos de l’association" aria-roledescription="carrousel">
-          <div class="don-piste"></div>
-          <div class="don-vide"><span class="don-b-logo grand"><img src="/marque/yabai.webp" alt="" draggable="false"></span><b>${esc(a.accroche || a.devise)}</b></div>
-          <button class="don-fleche g" data-photo="avant" title="Photo d’avant">${ic('prec')}</button><button class="don-fleche d" data-photo="apres" title="Photo suivante">${ic('suiv')}</button>
-          <div class="don-bas-photo"><span class="don-legende"></span><span class="don-points"></span></div>
-        </div>
-        <div class="don-texte">
-          <span class="don-b-logo don-signe" title="${esc(`Association ${a.nom} — ${[a.devise, a.lieu].filter(Boolean).join(' · ')}`)}"><img src="/marque/yabai.webp" alt="${esc(`Association ${a.nom}`)}" draggable="false"></span>
-          ${r.titre || r.titre_fort ? `<h3 class="don-titre">${esc(r.titre)}${r.titre && r.titre_fort ? '<br>' : ''}${r.titre_fort ? `<em>${esc(r.titre_fort)}</em>` : ''}</h3>` : ''}
-          ${r.intro ? `<p class="don-intro">${esc(r.intro)}</p>` : ''}
-          ${r.etapes?.length ? `<ol class="don-etapes">${r.etapes.map(etape).join('')}</ol>` : ''}
-        </div>
+    const [vedette, ...autres] = d.dons.projets ?? [];
+    f.innerHTML = `<div class="don-entete">
+        <span class="don-b-logo"><img src="/marque/yabai.webp" alt="${esc(a.nom)}" draggable="false"></span>
+        <span>L’association derrière Dérush</span>${fermer}
       </div>
       <div class="don-corps">
         <div class="don-page accueil">
-        ${vedette ? vitrine(vedette, d) : `<h4 class="don-question">Où va ton don ?<span class="don-direct${d.direct ? ' oui' : ''}"><i></i>${d.direct ? 'En direct de HelloAsso' : 'Hors ligne'}</span></h4>`}
-        <div class="don-liste">${autres.map((p) => carteDon(p, {projet: true})).join('')}${d.dons.asso ? carteDon(d.dons.asso) : ''}</div>
-        ${ligneRevolut(d.dons.revolut)}
-        <p class="don-note">${ic('cadenas')}<span>${esc(a.fiscal)} ${esc(a.paiement)}</span></p>
-        <div class="don-suite">
-          <div class="don-suite-haut"><span class="don-suite-t">Pas de budget ? Les suivre aide aussi.</span><div class="don-reseaux">${reseaux(d.reseaux)}</div></div>
-          <div class="don-liens"><button class="btn lien" data-lien="${esc(a.site)}">${ic('globe')}yabai.fr</button><button class="btn lien" data-asso="contact">${ENVELOPPE}Nous écrire</button>${d.depot ? `<button class="btn lien" data-lien="${esc(d.depot)}" title="Dérush est un logiciel libre (licence GPL-3.0) : son code est ouvert à tous">${logo('github', 14)}Code source</button>` : ''}</div>
-        </div>
+          ${vitrine(vedette, d)}
+          ${histoire(vedette, a.recit ?? {}, a.nom)}
+          <details class="don-plus">
+            <summary>Autres façons d’aider${ic('suiv')}</summary>
+            <div class="don-detail">
+              <div class="don-liste">${autres.map((p) => carteDon(d.direct ? p : {...p, jours: null, bouton: 'Voir sur HelloAsso'}, {projet: true})).join('')}${vedette && d.dons.asso ? carteDon(d.dons.asso) : ''}</div>
+              ${ligneRevolut(d.dons.revolut)}
+              <p class="don-note">${ic('cadenas')}<span>${esc(a.fiscal)} ${esc(a.paiement)}</span></p>
+              <div class="don-suite">
+                <div class="don-suite-haut"><span class="don-suite-t">Suivre les jeunes</span><div class="don-reseaux">${reseaux(d.reseaux)}</div></div>
+                <div class="don-liens"><button class="btn lien" data-lien="${esc(a.site)}">${ic('globe')}yabai.fr</button><button class="btn lien" data-asso="contact">${ENVELOPPE}Nous écrire</button>${d.depot ? `<button class="btn lien" data-lien="${esc(d.depot)}" title="Dérush est un logiciel libre (licence GPL-3.0) : son code est ouvert à tous">${logo('github', 14)}Code source</button>` : ''}</div>
+              </div>
+            </div>
+          </details>
         </div>
         <div class="don-page libre cache">${pageLibre(d)}</div>
-      </div>
       </div>`;
-    // un logo de projet qui ne vient pas (une image du site, hors ligne) : le titre en toutes lettres
-    f.querySelector('.don-projet-titre img')?.addEventListener('error', (e) => { const h = e.target.closest('.don-projet-titre'); if (h) h.textContent = h.dataset.titre; });
-    f.querySelector('.don-projet-attente')?.addEventListener('error', (e) => e.target.remove());
+    f.setAttribute('aria-labelledby', 'don-titre-projet');
     brancherLibre(f, d);
-    const photos = carrousel(f.querySelector('.don-recit .don-photos'), d.photos ?? []);
-    const scene = f.querySelector('.don-projet-vues');
-    const vuesProjet = carrousel(scene, vedette?.images?.length ? vedette.images : (vedette?.image ? [{src: vedette.image, legende: vedette.titre, affiche: true}] : []), {duree: 6400});
-    const finCompte = compter(f);
-    const fleches = (e) => {
-      if (!f.isConnected) return arreter(); // la fenêtre a été remplacée par une autre
-      if (e.target.closest?.('input, textarea, select') || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
-      if (!f.querySelector('.don-page.accueil')?.classList.contains('cache')) photos.aller(e.key === 'ArrowLeft' ? -1 : 1);
-    };
-    document.addEventListener('keydown', fleches);
-    const arreter = () => { photos.arreter(); vuesProjet.arreter(); finCompte(); document.removeEventListener('keydown', fleches); };
-    f.avantFermeture = () => { arreter(); };
-    const deux = f.querySelector('.don-deux');
     const corps = f.querySelector('.don-corps');
-    // quand la fenêtre est étroite, tout défile d'un bloc : on amène le don à l'écran
-    const versDon = () => { corps.scrollTop = 0; if (deux.scrollHeight > deux.clientHeight + 4) deux.scrollTo({top: corps.offsetTop, behavior: 'smooth'}); };
-    f.addEventListener('click', (e) => {
+    const accueil = f.querySelector('.don-page.accueil');
+    const libre = f.querySelector('.don-page.libre');
+    const appel = accueil.querySelector('.don-primaire');
+    const recit = accueil.querySelector('.don-recit');
+    const images = vedette?.images?.length ? vedette.images :
+      vedette?.image ? [{src: vedette.image, legende: vedette.titre, affiche: true}] : [];
+    // Le groupe est visible d'abord. L'affiche reste consultable en entier.
+    const vues = vedette ? [...images.filter((x) => !x.affiche), ...images.filter((x) => x.affiche)] : d.photos;
+    accueil.querySelectorAll('.don-projet-attente').forEach((img) => {
+      img.addEventListener('error', () => { img.src = '/marque/yabai.webp'; }, {once: true});
+    });
+    const arreterProjet = carrousel(accueil.querySelector('.don-projet .don-photos'), vues ?? []);
+    let arreterRecit;
+    recit.addEventListener('toggle', () => {
+      if (recit.open && vedette && !arreterRecit && recit.isConnected) {
+        arreterRecit = carrousel(recit.querySelector('.don-photos'), d.photos ?? []);
+      }
+    });
+    const arreter = () => { arreterProjet(); arreterRecit?.(); };
+    f.avantFermeture = arreter;
+    let retour, position;
+    // Le retour du don libre retrouve la section d'où l'on est parti.
+    const pages = (ouvrir) => {
+      f.setAttribute('aria-labelledby', ouvrir ? 'don-titre-libre' : 'don-titre-projet');
+      accueil.classList.toggle('cache', ouvrir);
+      libre.classList.toggle('cache', !ouvrir);
+      corps.scrollTop = ouvrir ? 0 : position;
+      (ouvrir ? libre.querySelector('#don-prenom') : retour)?.focus({preventScroll: true});
+    };
+    f.addEventListener('click', async (e) => {
       if (e.target.closest('[data-fermer]')) return fermerFeuille();
-      // le don libre : la seconde page de la colonne du don, et son retour
-      const pages = (libre) => { f.querySelector('.don-page.accueil').classList.toggle('cache', libre); f.querySelector('.don-page.libre').classList.toggle('cache', !libre); versDon(); };
-      if (e.target.closest('[data-libre]')) { pages(true); setTimeout(() => f.querySelector('#don-prenom')?.focus({preventScroll: true}), 60); return; }
+      const bouton = e.target.closest('[data-libre]');
+      if (bouton) {
+        retour = bouton;
+        position = corps.scrollTop;
+        return pages(true);
+      }
       if (e.target.closest('[data-retour]')) return pages(false);
-      // « Les aider à partir » : montre la carte du projet en cours
       if (e.target.closest('[data-vers-projet]')) {
-        if (f.querySelector('.don-page.accueil').classList.contains('cache')) pages(false); else versDon();
-        const carte = f.querySelector('.don-projet, .don-choix.projet');
-        if (carte) { carte.classList.remove('appel'); void carte.offsetWidth; carte.classList.add('appel'); }
+        corps.scrollTop = 0;
+        appel?.focus({preventScroll: true});
         return;
       }
       const rv = e.target.closest('[data-revolut]');
@@ -366,14 +357,15 @@ export function creerAsso(o) {
         const ouvert = detail.classList.toggle('cache') === false;
         rv.setAttribute('aria-expanded', String(ouvert));
         rv.parentElement.classList.toggle('ouvert', ouvert);
-        if (ouvert) detail.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+        if (ouvert) detail.scrollIntoView({block: 'nearest', behavior: 'auto'});
         return;
       }
       const l = e.target.closest('[data-lien]');
       if (l) {
-        lien(l.dataset.lien);
+        try { await api('POST', '/api/lien', {url: l.dataset.lien}); }
+        catch (err) { return note(err.message, true); }
         if (l.classList.contains('don-video')) note('La vidéo s’ouvre dans ton navigateur.');
-        else if (l.closest('.don-choix, .don-projet')) note('La page de HelloAsso s’ouvre dans ton navigateur. Merci pour eux !', false, true);
+        else if (l.closest('.don-choix, .don-projet')) note('La page de HelloAsso s’ouvre dans ton navigateur.', false, true);
         else if (l.closest('.don-revolut')) note('La page de Revolut s’ouvre dans ton navigateur. Merci pour eux !', false, true);
         return;
       }

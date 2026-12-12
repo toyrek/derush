@@ -9,7 +9,7 @@ import {montage, mots, type Bloc, type Effet, type Plan, type PointCadrage} from
 import {PLANS_SANS_SOUS_TITRES} from './reglages';
 // Le moteur d'habillage est le même fichier que dans l'app Dérush : l'aperçu et le rendu dessinent la même chose.
 // @ts-ignore (JavaScript pur)
-import {CATALOGUE, chargerPolices, creerHabillage, decoupeA, mouvementA, niveauFondu, preparerEtat, valeurCle} from './moteur.js';
+import {CATALOGUE, chargerPolices, creerHabillage, decoupeA, mouvementA, niveauFondu, preparerEtat, valeurCle, volumeDuRendu} from './moteur.js';
 
 // Le montage de Dérush, avec son habillage (transitions, titres, sous-titres, style).
 // Pour aller plus loin : remplace <ACreer> par de vraies scènes, ajoute tes propres calques dans <Montage>,
@@ -26,7 +26,6 @@ const ETAT = preparerEtat({
 });
 const BASE_PUBLIC = staticFile('polices').replace(/\/polices$/, '');
 
-const volume = (db: number) => Math.pow(10, (db || 0) / 20);
 /** Les images qu'une transition ajoute avant le début d'un plan (celui qui entre) et après sa fin (celui qui sort). */
 const avantImages = (it: Plan | Bloc) => (it.type === 'plan' ? Math.round(((it as Plan).transition?.avant_s ?? 0) * montage.sortie.fps) : 0);
 const apresImages = (it: Plan | Bloc) => (it.type === 'plan' ? Math.round(((it as Plan).transition_apres_s ?? 0) * montage.sortie.fps) : 0);
@@ -229,7 +228,7 @@ export const Montage: React.FC<{afficherConsignes: boolean}> = ({afficherConsign
         return (
           <Sequence key={`son-${p.id}`} name={`son ${p.id}`} from={debut} durationInFrames={duree} layout="none">
             <Audio src={staticFile(fichier)} startFrom={Math.max(0, Math.round(depart * fps))} playbackRate={k}
-              volume={p.fondu || p.cles?.gain ? (f: number) => volume(valeurCle(p.cles,'gain',(f + debut - p.debut.image) / fps,p.son.gain_db)) * niveauFondu(p.fondu, f / fps, duree / fps, 'son') : volume(p.son.gain_db)} />
+              volume={volumeDuRendu(p, debut, duree, fps)} />
           </Sequence>
         );
       })}

@@ -22,6 +22,10 @@
 <link rel="stylesheet" href="/sequences.css">
 <link rel="stylesheet" href="/asso.css">
 <link rel="stylesheet" href="/telephone.css">
+<link rel="stylesheet" href="/studio.css">
+<link rel="stylesheet" href="/derushage.css">
+<link rel="stylesheet" href="/controle-voix.css">
+<link rel="stylesheet" href="/impact.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -186,13 +190,16 @@
 
 <div id="ecran-montage" class="editeur cache">
   <header class="barre">
-    <button class="icone-btn" id="b-biblio" title="Bibliothèque de projets"><svg class="ic"><use href="#i-grille"/></svg></button>
+    <button class="icone-btn" id="b-biblio" title="Bibliothèque de projets" aria-label="Retour aux projets"><svg class="ic"><use href="#i-grille"/></svg></button>
     <input id="titre-projet" class="titre-projet" spellcheck="false" aria-label="Titre du projet" placeholder="Titre du projet">
     <button class="pilule pastille-espace" id="b-espace" title="Pour qui est ce projet ? Un clic pour changer"></button>
     <button class="pilule" id="b-format" title="Format et brief"></button>
     <span class="espace"></span>
     <span id="taches" class="taches"></span>
     <span id="sauvegarde" class="etat-sauvegarde"></span>
+    <button class="btn" id="b-recherche" aria-label="Rechercher dans le projet" aria-keyshortcuts="Control+k Meta+k" title="Rechercher des paroles, un fichier, une vidéo ou un outil">
+      <svg class="ic"><use href="#i-loupe"/></svg><span>Rechercher</span><kbd>Ctrl K</kbd>
+    </button>
     <details class="outils-editeur" id="outils-editeur">
       <summary class="btn"><svg class="ic"><use href="#i-reglages"/></svg>Outils<small id="rappel-retours" class="cache"></small><svg class="ic deplier" aria-hidden="true"><use href="#i-img-plus"/></svg></summary>
       <div class="outils-liste" role="group" aria-label="Outils du projet">
@@ -205,8 +212,9 @@
         <button id="b-aide"><svg class="ic"><use href="#i-aide"/></svg>Raccourcis clavier<kbd>?</kbd></button>
       </div>
     </details>
-    <button class="btn connexion-editeur" id="b-connexions" title="Connexions aux IA et aux services"><svg class="ic"><use href="#i-prise"/></svg>Connexions</button>
+    <button class="btn connexion-editeur" id="b-connexions" title="Connexions aux IA et aux services" aria-label="Connexions"><svg class="ic"><use href="#i-prise"/></svg><span>Connexions</span></button>
     <button class="icone-btn coeur" id="b-soutenir" title="Dérush est gratuit : découvre l’association qui le fait, et soutiens-la"><svg class="ic"><use href="#i-coeur"/></svg></button>
+    <button class="btn" id="b-impact" aria-label="Impact" title="Impact · rythme, réactions et tendances"><svg class="ic"><use href="#i-onde"/></svg><span>Impact</span></button>
     <button class="btn" id="b-atelier-montage" title="Comparer, organiser les prises et revoir les gestes"><svg class="ic"><use href="#i-tableau"/></svg><span>Atelier</span></button>
     <button class="btn exporter" id="b-exporter" title="Exporter ta vidéo : ta timeline ou celle de l’IA, en 1080p, 2K ou 4K"><svg class="ic"><use href="#i-rendu"/></svg><span>Exporter</span></button>
     <button class="btn claude" id="b-claude" title="Écris ce que tu veux : ton IA monte la vidéo à partir de tes rushes"><svg class="ic plein"><use href="#i-etincelle"/></svg><span>Demander à l’IA</span></button>
@@ -214,17 +222,21 @@
 
   <main class="atelier">
     <aside id="gauche" class="colonne">
-      <nav class="onglets-gauche" id="onglets-gauche">
+      <nav class="onglets-gauche" id="onglets-gauche" aria-label="Outils de montage">
         <button data-panneau="medias" class="actif"><svg class="ic"><use href="#i-grille"/></svg><span>Médias</span></button>
         <button data-panneau="texte"><svg class="ic"><use href="#i-texte"/></svg><span>Texte</span></button>
         <button data-panneau="habiller"><svg class="ic"><use href="#i-baguette"/></svg><span>Habiller</span></button>
         <button data-panneau="creer" title="Musiques, voix, bruitages, images et vidéos avec ElevenLabs"><svg class="ic"><use href="#i-onde"/></svg><span>Créer</span></button>
-        <button data-panneau="ia"><svg class="ic"><use href="#i-case"/></svg><span>Consignes</span></button>
+        <button data-panneau="ia" title="Brief, repères et consignes de montage"><svg class="ic"><use href="#i-case"/></svg><span>Brief</span></button>
       </nav>
       <div id="p-medias" class="panneau-g">
         <button class="importer-grand" data-a="importer" title="Choisir des vidéos, des sons ou des photos sur ton ordinateur"><svg class="ic"><use href="#i-importer"/></svg><span><b>Importer</b><small>ou glisse tes fichiers ici</small></span></button>
         <button class="importer-grand enregistrer-grand" data-a="enregistrer" title="Enregistrer ta voix (micro) ou te filmer (webcam), sans quitter Dérush"><svg class="ic"><use href="#i-micro"/></svg><span><b>Enregistrer</b><small>ta voix ou ta webcam</small></span></button>
         <button class="importer-grand drive-grand" data-a="drive" title="Retrouver tes rushes dans ton Google Drive : écris ce que tu cherches (« le vendredi au Japon »), ou choisis dossier par dossier"><span class="logo l-drive" style="--t:26px"><img src="/logos/googledrive.svg" alt="" draggable="false"></span><span><b><i class="long">Depuis mon </i>Drive</b><small>« le vendredi au Japon »</small></span></button>
+        <div class="de-depart">
+          <button data-a="derusher" id="b-derusher" title="Choisir les passages de tes vidéos et préparer une première coupe"><svg class="ic" aria-hidden="true"><use href="#i-ciseaux"/></svg>Dérusher</button>
+          <button data-a="studio-voix" id="b-inviter-voix" title="Préparer le texte, inviter une voix à distance et retrouver les prises"><svg class="ic" aria-hidden="true"><use href="#i-micro"/></svg>Studio voix</button>
+        </div>
         <details class="medias-dossiers">
           <summary><svg class="ic" aria-hidden="true"><use href="#i-dossier"/></svg>Dossiers de tournage</summary>
           <button type="button" class="btn" data-a="disque-local">Dérusher un disque<small>Retrouver un passage dans les rushs</small></button>
@@ -258,8 +270,9 @@
         <div class="segmente cache" id="vue-switch"><button data-vue="montage" class="actif">Mon montage</button><button data-vue="direct" class="cache" title="Le travail de l’IA, au moment où elle le fait"><i class="point-direct"></i>En direct</button><button data-vue="claude"><svg class="ic plein"><use href="#i-etincelle"/></svg>Vidéo de l’IA</button></div>
         <button class="icone-btn" id="b-zones" title="Montrer les zones que le réseau recouvre (boutons, légende)"><svg class="ic"><use href="#i-telephone"/></svg></button>
         <button class="icone-btn" id="b-cadre" title="Aperçu du recadrage automatique"><svg class="ic"><use href="#i-cadre"/></svg></button>
+        <button class="icone-btn" id="b-grand-lecteur" aria-pressed="false" title="Agrandir le lecteur (F)" aria-label="Agrandir le lecteur"><svg class="ic"><use href="#i-tout"/></svg></button>
       </div>
-      <div class="ecran" id="ecran">
+      <div class="ecran" id="ecran" tabindex="-1" role="region" aria-label="Aperçu de la vidéo">
         <video id="v-rush" playsinline preload="auto"></video>
         <img id="i-fixe" class="fixe cache" alt="">
         <!-- le montage, au format exact de la vidéo finale : ce qu'on voit ici est ce que « Créer la vidéo » fabrique -->

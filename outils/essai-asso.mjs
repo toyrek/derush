@@ -43,6 +43,7 @@ const serveur = http.createServer((req, res) => {
     const json = (code, j) => { res.writeHead(code, {'content-type': 'application/json'}); res.end(JSON.stringify(j)); };
     if (req.url.startsWith('/api/trpc/helloassoSync.getDonationCampaigns')) {
       site.appels++;
+      if (site.retenir) { site.reprendre = () => json(200, {result: {data: {json: site.campagnes}}}); return; }
       if (site.campagnes === null) return json(503, {error: 'indisponible'});
       return json(200, {result: {data: {json: site.campagnes}}});
     }
@@ -199,6 +200,19 @@ essai('le site en panne : dit clairement, avec la page HelloAsso de l’asso en 
 site.don = 200;
 
 console.log('La bannière');
+const avantAccueil = site.appels;
+essai('un projet fermé ne revient pas en bannière', A.etatBanniere().projet === null && site.appels === avantAccueil);
+fs.rmSync(path.join(process.env.DERUSH_SUPPORT, 'asso-campagnes.json'), {force: true});
+site.campagnes = [...brut].reverse();
+site.retenir = true;
+const rapide = await A.soutien({rapide: true});
+essai('si le site tarde, la fenêtre ouvre la fiche connue sans annoncer de confirmation',
+  rapide.direct === false && rapide.dons.projets[0]?.bouton === 'Faire un don pour Tottori' && site.appels === avantAccueil + 1);
+site.retenir = false;
+site.reprendre?.();
+const actualise = await A.soutien();
+essai('la lecture se poursuit une seule fois et le projet choisi reste en premier',
+  actualise.direct === true && actualise.dons.projets.length === 2 && actualise.dons.projets[0].slug === vedette.slug && site.appels === avantAccueil + 1);
 let b = A.etatBanniere();
 essai('montrée d’abord, avec le projet en cours', b.montrer === true && b.nom === 'YABAÏ' && /Tottori/.test(b.projet?.titre ?? ''), b);
 essai('elle montre le logo du projet rangé dans l’app (aucune image d’internet sur l’accueil)', b.projet.logo === '/marque/la-6t-a-tottori.webp', b.projet);

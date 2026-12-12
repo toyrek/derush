@@ -1,5 +1,11 @@
 # Dérush — le manuel
 
+## Préparer une coupe automatique
+
+Dans **Médias**, clique sur **Dérusher**. Essaie **Récit**, **Chronologie** ou **Images**. En mode Récit, **Tester le début** permet de comparer des accroches quand plusieurs répliques s’y prêtent. **Planche** montre trois instants de chaque extrait. Clique sur une image pour vérifier ce qui se passe à cet instant. **Voir autour** lit aussi les secondes voisines. **Finition** réunit le son, les sous-titres et les illustrations. **Lire la coupe** donne un aperçu avant de créer une vidéo à part. Pour comparer les montages entiers, coche **Garder A et B** ou **Garder A, B et C**. Un onglet s’ouvre pour chaque début. Tu peux aussi garder la proposition dans un message à l’IA.
+
+Le [parcours de montage automatisé](MONTAGE-AUTOMATISE.md) précise les conditions de sélection, les contrôles du Studio voix et les commandes disponibles par MCP.
+
 ## Transformer un dossier de tournage en vlogs
 
 Dans **Bibliothèque → Carnets de vlogs → Choisir un dossier de rushs**, sélectionne le dossier sur le PC, l’espace du créateur, le format et l’IA qui proposera les histoires. Dérush parcourt les sous-dossiers. Les modèles locaux activés dans Réglages décrivent les images et les paroles. Tu peux demander un deuxième regard local. Sans modèle de perception disponible, le conseiller connecté peut lire des planches d’images. La lecture peut être mise en pause et reprise. **Actualiser le dossier** intègre les nouveaux rushs.
@@ -22,7 +28,21 @@ Exemple de demande à OpenBot ou Hermes : « Monte les rushes de ce projet, re
 
 Un agent relié commence par l’outil `faire_le_point` : en une réponse, Dérush lui dit quel projet est ouvert, où en sont les médias, ce qui travaille, quelles vidéos sont livrées avec leur note, et quoi faire ensuite. `chercher_outils` lui retrouve une commande à partir de quelques mots (« sous-titres », « couper un silence »), classée par pertinence.
 
-Tu peux aussi dire « Confie ce montage à Claude dans Dérush. Si son forfait est épuisé, passe à GPT‑6.2 Astra au maximum et termine dans le même projet. » L’agent consulte les modèles de ton compte et confie le relais à Dérush dès le départ. Tu peux alors fermer le chat en laissant Dérush ouvert. Si le quota s’est épuisé avant le choix du relais, demande « Reprends ce montage dans Dérush avec Astra au maximum ». Les rushes, la timeline, les fichiers de travail et les consignes restent dans le projet.
+Tu peux aussi dire « Confie ce montage à Claude dans Dérush. Si son forfait est épuisé, passe à GPT‑6.3 Astra au maximum et termine dans le même projet. » L’agent consulte les modèles de ton compte et confie le relais à Dérush dès le départ. Tu peux alors fermer le chat en laissant Dérush ouvert. Si le quota s’est épuisé avant le choix du relais, demande « Reprends ce montage dans Dérush avec Astra au maximum ». Les rushes, la timeline, les fichiers de travail et les consignes restent dans le projet.
+
+## Suivre un montage par lien
+
+Dans **Connexions → Montage à distance**, ajoute uniquement les dossiers de tournage que tes IA pourront utiliser. Les sous-dossiers sont inclus dans l’autorisation. Tu peux la retirer à tout moment. Les médias déjà importés restent dans leurs projets. Les rushes rangés dans les dossiers `rushes` des projets de la bibliothèque sont également proposés.
+
+Tu peux écrire à ton agent « Vérifie ce lien Drive et monte une vidéo verticale de 45 secondes. Commence par une réaction, garde les préparatifs avant le départ et donne-moi un lien pour suivre et corriger le montage. » Si tu veux choisir les prises avant de lancer le monteur, demande une liste et une préparation sans consigne de montage.
+
+- **Google Drive** doit être visible sur la même machine dans Drive pour ordinateur. Un lien de dossier ou de fichier est vérifié par son identifiant. Dans un grand Drive, préciser le dossier parent aide à le retrouver. Un lien inaccessible ou une sélection incomplète bloque le lancement. Un lot contient au plus 500 médias.
+- **Autres liens** vers un seul fichier, accessible directement en HTTPS sans écran de connexion, chez Dropbox, ImageKit, S3 ou Google Cloud Storage. La limite est de 8 Go. Garde les liens privés dans la conversation.
+- **Sur le téléphone**, le lecteur montre des images actualisées pendant le travail, puis le MP4 livré. Le lien expire après 90 minutes par défaut. Choisis entre 5 minutes et 4 heures. Toute personne ayant le lien entier peut regarder ce montage. Envoie-le uniquement aux destinataires prévus.
+- **Pour corriger**, demande aussi le code à six chiffres. Mets la vidéo en pause, indique la modification à cet instant et vérifie l’accusé de réception. Selon l’IA, une consigne peut être lue en cours de travail ou attendra le prochain tour. Seule la nouvelle vidéo permet de vérifier le résultat.
+- **Pour couper l’accès**, ferme le lien dans Connexions. Une autre vidéo ouverte, un changement de projet ou la fermeture de Dérush interrompent le suivi. L’arrêt du montage est une commande distincte.
+
+L’application ChatGPT privée est facultative. Une fois reliée à ton compte, elle contacte Dérush tant qu’il reste ouvert sur l’ordinateur. Le module distant peut rechercher un tournage, gérer le projet, demander un montage, afficher le suivi et transmettre des retouches. Il ne propose aucune commande de publication. Les permissions locales d’OpenBot, de Claude et de Codex restent indépendantes.
 
 ## Suivre et piloter depuis ton téléphone
 

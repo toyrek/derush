@@ -113,7 +113,7 @@ if (classique) {
   const cv = await appel('creer_video', {attendre: true});
   const d = JSON.parse(cv.content[0].text.split('\\n').slice(1).join('\\n'));
   fs.mkdirSync('rendu/livraison', {recursive: true});
-  fs.copyFileSync(d.finies[0].fichier, 'rendu/livraison/faux-claude-v1.mp4');
+  fs.copyFileSync(d.fichier, 'rendu/livraison/faux-claude-v1.mp4');
   fs.writeFileSync('rendu/livraison/livraison.json', JSON.stringify([{fichier: 'faux-claude-v1.mp4', titre: 'Par le faux Claude'}]));
   out({type: 'assistant', message: {content: [{type: 'text', text: 'J’ai monté dans ta timeline et fabriqué la vidéo.'}]}});
   out({type: 'result', subtype: 'success', is_error: false, result: 'J’ai monté dans ta timeline : un plan, un marqueur et un titre animé. La vidéo est faite depuis la timeline.'});
@@ -216,6 +216,11 @@ async function demander(corps, {methode = 'POST', entetes = {}} = {}) {
 }
 const init = await demander({jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-03-26', capabilities: {}, clientInfo: {name: 'claude-code', version: '3.1'}}});
 const sid = init.entetes['mcp-session-id'];
+const ancienSon = await demander({jsonrpc:'2.0',id:101,method:'initialize',params:{protocolVersion:'2024-11-05',capabilities:{},clientInfo:{name:'ancien',version:'1.0'}}});
+const sansSon = await demander({jsonrpc:'2.0',id:102,method:'tools/call',params:{name:'examiner_coupe',arguments:{reference:'exemple',son:true}}},
+  {entetes:{'mcp-session-id':ancienSon.entetes['mcp-session-id']}});
+essai('un client MCP antérieur aux blocs audio reçoit le conseil de demander les images seules',
+  sansSon.corps.result.isError && sansSon.corps.result.content.every(x=>x.type==='text') && /version sans audio/.test(sansSon.corps.result.content[0]?.text));
 essai('initialize : la version demandée si Dérush la parle, les outils, le nom et la version de Dérush, les consignes, une session',
   init.code === 200 && init.corps.result.protocolVersion === '2025-03-26' && init.corps.result.capabilities.tools && init.corps.result.serverInfo.name === 'derush' && init.corps.result.serverInfo.title === 'Dérush'
   && /magnétique/.test(init.corps.result.instructions) && /^[0-9a-f-]{36}$/.test(sid ?? ''), init);
@@ -301,18 +306,33 @@ const filmDuPoint = new ProjetDuPoint(dossierDuPoint);
 filmDuPoint.d.titre = 'Le point';
 filmDuPoint.sauver();
 let videosDuPoint = []; // les vidéos finies que rendrait lib/publication.mjs
-const avecProjet = PI.outilsServeur({P: filmDuPoint}, {file: null, publication: {listerVideos: () => videosDuPoint}});
+let seancesDuPoint = [];
+const avecProjet = PI.outilsServeur({P: filmDuPoint, studioVoix:{liste:()=>seancesDuPoint}}, {file: null, publication: {listerVideos: () => videosDuPoint}});
 const lePoint = async (options = {}) => avecProjet.faire_le_point({}, {vivante: () => true, ...options});
 const ensuite = async (options) => (await lePoint(options)).donnees.ensuite.map((x) => x.outil).join();
 essai('un projet sans média : importer des fichiers, ou les prendre dans le Drive', await ensuite() === 'importer_medias,parcourir_drive', await ensuite());
 filmDuPoint.d.medias = [{id: 'M1', nom: 'Mire', chemin: path.join(dossierDuPoint, 'mire.mp4'), type: 'video', duree: 4}, {id: 'M2', nom: 'Photo', chemin: path.join(dossierDuPoint, 'photo.jpg'), type: 'image'}];
 let pt = await lePoint();
 essai('des médias mais pas de montage : regarder les rushes, chercher un moment, ou confier le montage',
-  await ensuite() === 'lister_medias,chercher_medias,demander_montage' && pt.donnees.projet.medias.total === 2 && pt.donnees.projet.medias.videos === 1 && pt.donnees.projet.medias.photos === 1
+  await ensuite() === 'analyser_rushes,lister_medias,chercher_medias,demander_montage' && pt.donnees.projet.medias.total === 2 && pt.donnees.projet.medias.videos === 1 && pt.donnees.projet.medias.photos === 1
   && pt.donnees.projet.medias.sans_transcription === 1 && /2 médias/.test(pt.texte), pt);
 essai('… l’IA de Dérush, elle, ne se voit pas proposer de se relancer elle-même', !(await ensuite({interne: true})).includes('demander_montage'), await ensuite({interne: true}));
 filmDuPoint.d.montage = [{type: 'plan', id: 'P1', media: 'M1', entree: 0, sortie: 2}];
 essai('un montage, pas encore de vidéo : relire le montage, puis fabriquer la vidéo', await ensuite() === 'lire_projet,creer_video' && (await lePoint()).donnees.projet.plans === 1, await ensuite());
+filmDuPoint.d.medias.push({id:'M3',type:'audio',voix_invitee:true},{id:'M4',type:'video',audio:false},{id:'M5',type:'video',origine:'export'});
+seancesDuPoint = [{seance:'premiere',etat:'recue',sequence:filmDuPoint.d.sequence, media:'M3',narrateur:'PRIVE'},
+  {seance:'autre',etat:'envoyee',sequence:'une-autre-video',titre:'PRIVE'}];
+pt = await lePoint();
+essai('le point sépare les rushes des exports, ignore le son absent et les voix invitées dans le compte des transcriptions',
+  pt.donnees.projet.derushage.videos===2 && pt.donnees.projet.medias.sans_transcription===1);
+essai('le point repère la séance de cette vidéo sans rendre la fiche ni les autres vidéos',
+  pt.donnees.ensuite[0]?.outil==='diagnostic_voix_off' && pt.donnees.ensuite[0].arguments.seance==='premiere'
+  && pt.donnees.projet.studio_voix.recues===1 && !pt.donnees.projet.studio_voix.a_recuperer.length && !json(pt).includes('PRIVE'));
+filmDuPoint.d.superpositions.push({id:'S1',media:'M3',type:'son',voix_off:true,debut:0,entree:0,sortie:1});
+essai('une voix déjà active ne fait pas proposer de la poser deux fois', !(await lePoint()).donnees.projet.studio_voix.a_placer.length);
+filmDuPoint.d.superpositions.pop();
+filmDuPoint.d.medias.splice(2);
+seancesDuPoint=[];
 videosDuPoint = [{nom: 'le-point-v2.mp4', revision: 'r2', titre: 'Le point', duree: 12.34, analyse: null}, {nom: 'le-point-v1.mp4', revision: 'r1', titre: 'Le point', duree: 10, analyse: {score: 71}}];
 pt = await lePoint();
 const aNoter = pt.donnees.ensuite.find((x) => x.outil === 'analyser_pour_reseaux');
@@ -326,6 +346,14 @@ essai('… fenêtre fermée : il prévient que les gestes de montage attendront'
 
 const trouve = (recherche, plus = {}, interne = false) => G.chercherOutils({recherche, ...plus}, interne);
 const nomsTrouves = (r) => trouve(r).map((x) => x.nom);
+for (const [phrase,nom] of [
+  ['dérushage','analyser_rushes'], ['dérusher le disque','lister_catalogues_derushage'], ['tester les débuts','analyser_rushes'],
+  ['écouter les raccords','examiner_coupe'],
+  ['monter automatiquement','demander_montage'], ['arrêter le montage automatique','arreter_montage'],
+  ['reprendre le montage automatique','reprendre_montage'], ['combler les blancs','lire_impact'], ['noir et blanc','regler_couleur'],
+  ['enregistrer une voix à distance','inviter_voix_off'], ['retrouver le lien de voix off','lien_seance_voix'],
+  ['récupérer la voix off à distance','lire_seance_voix'], ['mettre les voix dans la vidéo','caler_voix_off'],
+]) essai('la recherche comprend « '+phrase+' »',nomsTrouves(phrase)[0]===nom,nomsTrouves(phrase).slice(0,3));
 essai('chercher_outils : une phrase entière trouve les bons outils (« noter la vidéo finie »)', ['analyser_pour_reseaux', 'lire_analyse_reseaux'].every((n) => nomsTrouves('noter la vidéo finie').slice(0, 4).includes(n)), nomsTrouves('noter la vidéo finie').slice(0, 6));
 essai('… le mot trouvé dans le nom passe devant (« couper », « sous-titres »), sans se soucier des majuscules ni des accents',
   nomsTrouves('couper').slice(0, 2).join() === 'couper,couper_sur_le_temps' && nomsTrouves('sous-titres')[0] === 'editer_sous_titres' && nomsTrouves('SOUS TITRES')[0] === 'editer_sous_titres'
@@ -1204,7 +1232,7 @@ console.log('Encoded 1/1');
     const rendus = fs.existsSync(RENDUS) ? fs.readFileSync(RENDUS, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).slice(nRendusAvant) : [];
     essai('… l’animation de l’IA est dans la vidéo : le kit a trouvé ses images dans le pack', rendus.at(-1)?.animations?.length === 1 && rendus.at(-1).animations[0][1] === true, rendus.at(-1)?.animations);
     essai('creer_video (attendre) : la vidéo du montage tel qu’il est dans la page, rangée dans « vidéos »',
-      !cv.isError && cvd.finies?.length >= 1 && fs.existsSync(cvd.finies[0].fichier) && rendus.length === 1 && json(rendus[0].plans) === json((await page()).montage.map((x) => x.id)), {cv: cv.content[0].text.slice(0, 300), rendus});
+      !cv.isError && cvd.tache && cvd.finies?.some(v=>v.tache===cvd.tache && v.fichier===cvd.fichier) && fs.existsSync(cvd.fichier) && rendus.length === 1 && json(rendus[0].plans) === json((await page()).montage.map((x) => x.id)), {cv: cv.content[0].text.slice(0, 300), rendus});
     const vu = await jusqua('window.derush.ui().renduTache === null || document.querySelector(".feuille video")', 8000);
     essai('la fenêtre suit la vidéo lancée par l’IA, et la montre quand elle est prête', vu);
     await capture('02-video-de-l-ia');
@@ -1761,6 +1789,72 @@ asyncio.run(essai())
       essai('OpenBot valide sa configuration, découvre le catalogue complet, pose et coupe un plan puis exporte en EDL',
         preuve.outils===O.DEFINITIONS.length && fs.statSync(path.join(ctx.P.racine,preuve.fichier)).size>40,preuve);
     }
+    titre('Un client MCP externe prépare une coupe, vérifie les prises et crée une variante');
+    const regie = pont({DERUSH_SUPPORT: SUPPORT});
+    try {
+      await regie.demande('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'regie',version:'1.0'}});
+      regie.notifier('notifications/initialized');
+      const source=ctx.P.d.sequence;
+      const bilan=donneesDe(await regie.outil('analyser_rushes',{medias:['M1'],filtre:'parole',limite:1,duree:8}));
+      const {reference}=bilan;
+      essai('MCP retrouve deux répliques avec les anciens champs debut et fin, sans changer de vidéo',
+        bilan.total===2 && bilan.suivant===1 && ctx.P.d.sequence===source && !JSON.stringify(bilan).includes(ctx.P.racine),bilan);
+      const suite=donneesDe(await regie.outil('analyser_rushes',{reference,debut:1,filtre:'parole',limite:1}));
+      essai('la page de résultats suivante garde les mêmes références',suite.passages.length===1 && suite.passages[0].reference!==bilan.passages[0].reference && suite.reference===reference);
+      const faux=await regie.outil('creer_premiere_coupe',{reference,passages:['R0']});
+      essai('le serveur refuse un passage inventé sans ajouter une vidéo',faux.isError && ctx.P.d.sequence===source);
+      const ids=[bilan.passages[0].reference,suite.passages[0].reference];
+      const vue=await regie.outil('examiner_coupe',{reference,passages:ids,limite:1});
+      const premierLot=donneesDe(vue);
+      essai('MCP montre trois images du premier extrait avec leurs temps et sans transmettre le son par défaut',
+        vue.content.length===2 && vue.content[0]?.mimeType==='image/jpeg' && vue.content[0].data.startsWith('/9j/') &&
+        premierLot.lignes[0].temps_source.every(t=>t>bilan.passages[0].entree && t<bilan.passages[0].sortie) &&
+        premierLot.suivant===1 && !JSON.stringify(premierLot).includes(ctx.P.racine),premierLot);
+      const audible=await regie.outil('examiner_coupe',{reference,passages:ids,debut:1,son:true});
+      const ecoute=donneesDe(audible),pcm=Buffer.from(audible.content.find(x=>x.type==='audio')?.data||'','base64');
+      essai('MCP joint le WAV du second passage demandé, avec ses bornes et son identifiant',
+        pcm.length>44 && pcm.toString('ascii',0,4)==='RIFF' && pcm.toString('ascii',8,12)==='WAVE' && pcm.readUInt32LE(40)===pcm.length-44 &&
+        ecoute.lignes[0].reference===ids[1] && ecoute.lignes[0].ecoute.debut===0 && ecoute.suivant===null && ecoute.images_absentes===0 &&
+        ctx.P.d.sequence===source,ecoute);
+      const invente=await regie.outil('examiner_coupe',{reference,passages:['R0'],son:true});
+      essai('aucune image et aucun son pour une référence inventée',invente.isError && invente.content.every(x=>x.type==='text'));
+      const mesures=donneesDe(await regie.outil('preparer_finition_coupe',{reference,passages:ids}));
+      essai('les deux extraits sont mesurés dans leur ordre sans divulguer leur chemin',
+        mesures.niveaux?.length===2 && mesures.niveaux[0].plan===ids[0] && !JSON.stringify(mesures).includes(ctx.P.racine),mesures);
+      const finition={reference:mesures.reference,equilibrer:true,sous_titres:true,corrections:[{numero:1,texte:'Voici notre recette.'}]};
+      const horsLot=await regie.outil('creer_premiere_coupe',{reference,passages:ids,finition,variantes:true});
+      essai('MCP refuse le lot si le dérushage n’a pas proposé de débuts distincts',
+        horsLot.isError && JSON.stringify(horsLot).includes('débuts proposés') && ctx.P.d.sequence===source);
+      const inverse=await regie.outil('creer_premiere_coupe',{reference,passages:ids.slice().reverse(),finition});
+      essai('la finition est liée à l’ordre des extraits et une erreur conserve la vidéo',inverse.isError && ctx.P.d.sequence===source);
+      const sortie=donneesDe(await regie.outil('creer_premiere_coupe',{reference,passages:ids,nom:'Comment servir les ramens',finition}));
+      const edition=ctx.P.d.sequence;
+      const relue=disque().textes_par_sequence?.[edition];
+      essai('les corrections reçues par MCP conservent les temps de la coupe et forment une nouvelle piste',relue?.langues?.[relue.active]?.[0]?.texte==='Voici notre recette.' && relue.langues[relue.active][0].debut===mesures.repliques[0].debut);
+      essai('le réglage de chaque extrait est enregistré par MCP',mesures.niveaux.length===2 && disque().montage.every((m,i)=>m.son.gain_db===mesures.niveaux[i].gain_db));
+      essai('une première coupe de deux plans arrive dans la fenêtre et sur le disque par MCP',edition!==source && sortie.resultat.plans===2 && (await page()).montage.length===2 && disque().sequence===edition);
+      const voix=path.join(RUSHES,'studio-essai.mp4');
+      ff(['-f','lavfi','-i','sine=frequency=450:duration=1','-c:a','aac',voix]);
+      const seance='mcp-audio';
+      const m=await Mx.ajouterMedia(ctx.P,voix,ctx.file,{voix_invitee:{seance,sequence:edition}});
+      await ctx.file.vide();
+      const prises=[{numero:1,texte:'À table.',ton:'Léger',entree:0,sortie:1,debut_film:.1,fin_film:1.26}];
+      const listeAvant=ctx.studioVoix.liste;
+      ctx.studioVoix.liste=()=>[{seance,sequence:edition,etat:'recue',titre:'Les ramens',media:m.id,passages:prises}];
+      const conflit=donneesDe(await regie.outil('diagnostic_voix_off',{seance}));
+      essai('MCP détecte la parole concurrente et ne propose aucune pose',conflit.calage.a_revoir===1 && !conflit.calage.reference,conflit.calage);
+      const nouvelle=donneesDe(await regie.outil('preparer_reprise_voix',{seance,numeros:[1]}));
+      essai('la reprise de la voix arrive au client avec le ton et le temps de la phrase',nouvelle.phrases[0].ton==='Léger' && nouvelle.phrases[0].debut===.1);
+      const coupeSon=await regie.outil('regler_son',{ids:ctx.P.d.montage.map(x=>x.id),coupe:true});
+      const calme=donneesDe(await regie.outil('diagnostic_voix_off',{seance}));
+      essai('après la mise en sourdine, la prise peut être calée',!coupeSon.isError && calme.calage.possibles===1 && !!calme.calage.reference,calme.calage);
+      const finale=donneesDe(await regie.outil('caler_voix_off',{reference:calme.calage.reference}));
+      essai('une nouvelle vidéo contient le son calé, la précédente reste sans voix',finale.resultat.voix===1 && ctx.P.d.sequence!==edition &&
+        disque().superpositions[0].voix_off && disque().sequences.find(x=>x.id===edition).superpositions.length===0);
+      const perime=await regie.outil('caler_voix_off',{reference:calme.calage.reference});
+      essai('une référence de prise ne se rejoue pas dans une autre vidéo',perime.isError);
+      ctx.studioVoix.liste=listeAvant;
+    } finally {await regie.fermer();}
     titre('La page et le serveur');
     essai('aucune erreur dans la page', erreursPage.length === 0, erreursPage.slice(0, 5));
     essai('aucune erreur inattendue dans le serveur', tombes.length === 0 && !journalServeur.some((l) => /porte|mcp/i.test(l)), [...tombes.map((e) => e.message), ...journalServeur].slice(0, 5));

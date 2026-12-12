@@ -1,5 +1,7 @@
 # D'où vient cette compétence
 
+Le 12 décembre 2026, la rédaction française du guide a intégré des repères de la [révision 9daaea469](https://github.com/iart-ai/explainer-video-skills/tree/9daaea4699611882d85b250ac75a9ae28ffc399e). Les programmes, dépendances et licences de la version intégrée ci-dessous sont conservés.
+
 - Source : https://github.com/iart-ai/explainer-video-skills (dossier `skills/explainer-video`), commit 3c13a1bc360c08503f24f9c9a99fda6d3d35de56 (11 novembre 2026 ; le contenu de la compétence date du 22 juin 2026).
 - Auteur : iart.ai. Licence MIT (texte dans `LICENSE` et dans `../licences/iart-ai.txt`). Le SKILL.md d'origine ne déclare pas d'autre licence.
 - Intégrée à Dérush le 14 novembre 2026, après lecture : du texte et des extraits de code, aucun programme livré, aucune clé, aucun service payant ; une publicité (pied de page de la référence). Elle recoupe en partie `scripting-and-storyboarding` et `educational-content-and-how-to`, mais c'est la seule compétence qui mène de l'idée à la vidéo explicative montée : arc propre à l'explicatif avec ses parts de durée, budget de mots, storyboard avec la coupe posée sur un mot, voix, scènes et sous-titres tirés d'un seul tableau de temps. `diagram-animation` et `whiteboard-animation` s'appuient sur elle.

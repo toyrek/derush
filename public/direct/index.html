@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111214">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <title>Le montage en direct · Dérush</title>
+  <link rel="stylesheet" href="/direct.css">
+  <script defer src="/direct.js"></script>
+</head>
+<body>
+  <header>
+    <div class="marque"><svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#ff8068"/><path d="M7 11h18M7 21h18" stroke="#151011" stroke-width="2.4" stroke-linecap="round"/><path d="M13 8v6m6 4v6" stroke="#151011" stroke-width="3.6" stroke-linecap="round"/></svg> Dérush</div>
+    <span id="reseau">Connexion au PC…</span>
+  </header>
+  <main>
+    <div id="alerte" role="alert" hidden><h1>Projection indisponible</h1><p id="raison"></p><button id="reessayer">Réessayer</button></div>
+    <section id="studio" hidden>
+      <div class="ecran">
+        <div class="lecteur" id="lecteur">
+          <div id="attente"><svg viewBox="0 0 60 40" width="60" height="40" aria-hidden="true"><path d="M6 4h48a3 3 0 0 1 3 3v26a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM3 12h54M3 28h54M13 4v8m10-8v8m14-8v8m10-8v8M13 28v8m10-8v8m14-8v8m10-8v8" fill="none" stroke="currentColor" stroke-width="2.3"/></svg><strong>Première image à venir</strong><span>Elle apparaîtra dès que le montage commencera.</span></div>
+          <img id="image" alt="Dernière image du montage" hidden>
+          <video id="film" playsinline controls preload="metadata" hidden></video>
+        </div>
+        <div class="commandes"><span id="affichage">Aperçu</span><button id="basculer" hidden>Voir le film</button></div>
+      </div>
+      <div class="infos">
+        <div class="surtitre" id="mode">Suivi du montage</div>
+        <h1 id="titre"></h1>
+        <div class="etat"><strong id="etape"></strong><span id="pourcent"></span></div>
+        <progress id="progression" max="100" aria-label="Avancement"></progress>
+        <p id="chiffres"></p>
+        <section id="actions" hidden>
+          <h2>Demander une retouche</h2>
+          <form id="deverrouiller">
+            <label for="code">Code de retouche reçu dans ta conversation</label>
+            <div class="ligne"><input id="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 chiffres" required><button>Activer</button></div>
+          </form>
+          <form id="corriger" hidden>
+            <div class="ligne choix">
+              <label><input id="cibler" type="checkbox"> À cet instant</label>
+              <button type="button" class="position" id="marquer" title="Reprendre la position actuelle du lecteur">00:00</button>
+            </div>
+            <label for="message" class="invisible">Ta consigne de montage</label>
+            <textarea id="message" maxlength="1600" rows="3" placeholder="Remets la réaction juste avant ce plan…" required></textarea>
+            <button id="envoyer">Envoyer au monteur <span aria-hidden="true">↗</span></button>
+            <small id="delai"></small>
+          </form>
+          <output id="recu" role="status"></output>
+        </section>
+        <p id="lecture" hidden>Tu peux regarder le montage ici. Pour le modifier, réponds à ton IA dans la conversation.</p>
+        <footer id="validite"></footer>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101012">
+  <meta name="theme-color" content="#111317">
   <meta name="color-scheme" content="dark">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
@@ -36,12 +36,21 @@
     <section id="lecture" aria-labelledby="titre" hidden>
       <div class="seance">
         <h1 id="titre"></h1>
-        <p id="narrateur" hidden></p>
+        <div class="raccourcis">
+          <p id="narrateur" hidden></p>
+          <button id="sommaire" aria-controls="liste" aria-expanded="false">Toutes les phrases <svg class="ic" aria-hidden="true"><use href="#i-retour"/></svg></button>
+        </div>
         <div class="avancement"><span id="avancement"></span><progress id="progression" aria-label="Prises gardées" max="1" value="0"></progress></div>
+        <div id="liste" role="group" aria-label="Choisir une phrase" hidden></div>
+      </div>
+      <div id="reprise" hidden>
+        <p id="connexion" role="status"></p>
+        <button id="synchroniser" class="secondaire">Réessayer l’envoi</button>
       </div>
       <article class="carte prompteur" aria-labelledby="phrase">
         <div class="tete-texte">
           <span id="compteur" class="repere"></span>
+          <span id="cible" class="duree"></span>
           <nav aria-label="Parcourir les phrases">
             <button id="avant" class="fleche" aria-label="Phrase précédente"><svg class="ic" aria-hidden="true"><use href="#i-retour"/></svg></button>
             <button id="apres" class="fleche suivante" aria-label="Phrase suivante"><svg class="ic" aria-hidden="true"><use href="#i-retour"/></svg></button>
@@ -53,6 +62,7 @@
           <div id="bloc-ton"><dt>Ton</dt><dd id="ton"></dd></div>
           <div id="bloc-pause"><dt>Respiration</dt><dd id="pause"></dd></div>
         </dl>
+        <p id="suite" hidden></p>
       </article>
       <section id="console" class="carte console" data-phase="repos" aria-label="Enregistreur">
         <div class="tete-signal">
@@ -64,9 +74,16 @@
           <span id="compte" role="timer" aria-label="Secondes avant l’enregistrement" hidden></span>
         </div>
         <div class="pied-signal"><span id="legende">Signal du micro</span><span id="niveau">— dB</span></div>
+        <p id="ici" class="comparaison" hidden>Sur ce téléphone</p>
         <audio id="audio" aria-label="Réécouter la phrase" controls preload="metadata" hidden></audio>
+        <div id="comparaison" hidden>
+          <p class="comparaison">Déjà au studio</p>
+          <audio id="autre" aria-label="Écouter la prise déjà au studio" controls preload="metadata"></audio>
+        </div>
+        <p id="conseil" role="status" hidden></p>
+        <p id="etat" role="status" aria-live="polite" aria-atomic="true"></p>
         <div class="actions">
-          <button id="garder" class="valider" hidden><svg class="ic" aria-hidden="true"><use href="#i-coche"/></svg>Garder cette prise</button>
+          <button id="garder" class="valider" hidden><svg class="ic" aria-hidden="true"><use href="#i-coche"/></svg><span id="lib-garde">Garder cette prise</span></button>
           <button id="terminer" class="principal" hidden>Envoyer ma voix off à Dérush</button>
           <p id="note-envoi" class="note" hidden>Après l’envoi, tu ne pourras plus changer tes prises.</p>
           <button id="micro" class="principal"><span class="signe-micro" aria-hidden="true"><svg class="ic"><use href="#i-micro"/></svg></span><span id="lib-micro">Enregistrer ma voix</span></button>
@@ -79,7 +96,6 @@
           <input id="lien-prive" type="text" readonly hidden aria-label="Ton lien privé, à copier">
         </div>
       </section>
-      <p id="etat" role="status" aria-live="polite" aria-atomic="true"></p>
     </section>
   </main>
 </body>

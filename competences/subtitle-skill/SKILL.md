@@ -5,6 +5,8 @@ description: Deterministic subtitle validation, SRT/WebVTT generation, video cap
 
 # subtitle-skill
 
+> **Dans Dérush, décembre 2026.** Après un changement de voix, vérifie les bornes de chaque réplique sur les mots du fichier final. Si une coupe tombe au milieu d’une phrase, change de sous-titre à une respiration lorsque les deux parties restent lisibles. Garde ensemble un nom propre, une quantité et son unité. Vérifie les alertes de calage dans Impact. Les nouvelles options de la version amont, dont les animations de karaoké, ne sont pas installées ici.
+
 This document is for an agent deciding whether and how to call
 subtitle-skill. It is not a substitute for reading `README.md`
 (architecture, data model, validation rules, security) or

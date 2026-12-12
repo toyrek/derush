@@ -247,6 +247,7 @@ try {
   essai('joué comme dans l’outil du modèle : chaque planche montrée, chaque morceau de son donné à entendre, dans l’ordre du temps', JSON.stringify(ordre) === JSON.stringify(attendu) && joue.filter((x) => x[0] === 'son').every((x, i) => x[1] === m130.sons[i].empreinte && x[2] === 'data:audio/mpeg;base64,'), {ordre, attendu});
   essai('chaque planche et chaque son sont annoncés avec leurs temps, et la fin est dite', joue.some((x) => x[0] === 'texte' && x[1] === 'Images de 0 s à ' + `${m130.planches[0].a} s :`) && joue.some((x) => x[1] === 'Le son de 60 s à 120 s :') && joue.at(-1)[1] === 'Fin : tout a été montré et donné à entendre.', joue.filter((x) => x[0] === 'texte').map((x) => x[1]));
   const coupe = await jouer(script, {coupe: true});
+  essai('après trois morceaux manquants, le bilan dit que la lecture est incomplète', /Lecture incomplète.*3$/.test(coupe.at(-1)?.[1]));
   essai('un son que Codex aurait coupé n’est pas donné à entendre : le script le dit (« ÉCHEC »)', !coupe.some((x) => x[0] === 'son') && coupe.filter((x) => /^ÉCHEC, son incomplet/.test(x[1])).length === 3);
   const mode = O.modeDEmploi(m130, dm('longue'));
   essai('la demande dit comment regarder (une image par seconde, le temps sur chaque image), d’écouter soi-même, et de ne rien inventer', /une image toutes les 1 s/.test(mode) && /chaque image porte son temps/.test(mode) && /Tu l'entends toi-même/.test(mode) && /aucun programme de transcription/.test(mode) && /« ÉCHEC »/.test(mode) && mode.includes(script));
@@ -516,14 +517,15 @@ try {
   G.regarderEnFond(P, [M1, M2]);
   let ef = await attendreOeil();
   essai('forfait à 30 % : le fond regarde tout, et relit le forfait sans rien consommer (une lecture, pas une par rush)', ef.faits === 2 && !ef.arret && lancements() === avant + 2 && Q.etatQuotas().codex?.fenetres?.[0]?.pourcent === 30 && Q.etatQuotas().codex.source === 'app-server' && lectures() === avantQ + 1 && G.regardDe(P, M1) === 'ChatGPT', {ef, lectures: lectures() - avantQ, q: Q.etatQuotas().codex});
-  // le forfait passe à 85 % pendant le dérushage : la mesure d'avant a vieilli, elle est relue après le premier rush
+  // Le forfait passe à 85 % pendant le dérushage. Attendre les deux vrais départs, dont le délai dépend de la machine.
   const vieillir = () => { const q = lireJson(path.join(support, 'quotas.json')); q.codex.le = new Date(Date.now() - 3 * 60e3).toISOString(); fs.writeFileSync(path.join(support, 'quotas.json'), JSON.stringify(q)); };
   oublier('M1', 'M2');
   fs.rmSync(path.join(support, 'quotas.json'), {force: true});
   process.env.FAUX_QUOTA_POURCENT = '';
   avant = lancements();
   G.regarderEnFond(P, [M1, M2, M3, M4]);
-  await new Promise((x) => setTimeout(x, 300)); // les deux premiers sont partis (forfait inconnu : rien ne l'arrête)
+  for (let i = 0; i < 600 && G.etatOeil(P)?.en_cours.length !== 2; i++) await new Promise(x => setTimeout(x, 10));
+  essai('les deux premiers rushes ont commencé avant le changement de forfait', G.etatOeil(P)?.en_cours.length === 2);
   process.env.FAUX_QUOTA_POURCENT = '85';
   ef = await attendreOeil();
   essai('le forfait passe 80 % en route : les rushes commencés finissent, les suivants attendent, et la raison est dite', ef.faits === 2 && ef.attente === 2 && /80 % de son forfait/.test(ef.arret ?? '') && /« Analyser » reste possible/.test(ef.arret) && lancements() === avant + 2 && !G.indexDe(P, M3) && !G.indexDe(P, M4), ef);
@@ -568,6 +570,23 @@ try {
   const joueE = scriptE ? await jouer(scriptE) : [];
   essai('ce script, joué, montre les planches et fait entendre les deux morceaux, avec les temps du fichier', joueE.filter((x) => x[0] === 'son').length === 2 && joueE.filter((x) => x[0] === 'image').length >= 1 && joueE.some((x) => x[1] === 'Le son de 10 s à 70 s :') && joueE.some((x) => x[1] === 'Le son de 70 s à 75 s :') && joueE.at(-1)[1].startsWith('Fin'), joueE.filter((x) => x[0] === 'texte').map((x) => x[1]));
   const cs = cmd(['rendu/final.mp4', '--sans-images', '--a', '20'], travail);
+  const raccord = await O.preparerMatiere(longue, dm('raccord'), {de: 7, a: 9, mouvement: true});
+  essai('raccord de deux secondes : vingt images avec les temps du fichier et le son du passage',
+    raccord.pas === 0.1 && raccord.planches.reduce((n, p) => n + p.images, 0) === 20 && raccord.planches[0].de === 7 &&
+    raccord.planches.at(-1).a === 8.9 && raccord.sons.length === 1 && raccord.sons[0].de === 7 && raccord.sons[0].a === 9, raccord);
+  const detail = cmd(['rendu/final.mp4', '--mouvement', '--de', '3'], travail);
+  const scriptDetail = /=== LE SCRIPT ===\n([\s\S]*?)\n=== FIN DU SCRIPT ===/.exec(detail.stdout)?.[1];
+  const detailLu = scriptDetail ? await jouer(scriptDetail) : [];
+  essai('mouvement sans fin indiquée : dix images par seconde sur quatre secondes au plus, le script fonctionne',
+    detail.status === 0 && /toutes les 0,1 s/.test(detail.stdout) && /de 3 s à 7 s/.test(detail.stdout) &&
+    detailLu.some(x => x[0] === 'son') && detailLu.filter(x => x[0] === 'image').length === Math.ceil(40 / raccord.par_planche), detail.stdout.slice(0, 300) + detail.stderr);
+  const refusDetail = [['--a', '5'], ['--sans-images']].map(args => cmd(['rendu/final.mp4', '--mouvement', ...args], travail));
+  essai('le contrôle détaillé refuse un passage trop long ou sans images', refusDetail.every(x => x.status === 1 && /--mouvement/.test(x.stderr)));
+  const temoin = path.join(dossierE, 'notes.txt');
+  fs.writeFileSync(temoin, 'à garder');
+  const bis = cmd(['rendu/final.mp4', '--mouvement', '--de', '7', '--a', '9', '--sortie', dossierE], travail);
+  essai('un nouveau contrôle garde les fichiers existants, sans reprendre les anciennes planches',
+    bis.status === 0 && fs.existsSync(temoin) && fs.readFileSync(temoin, 'utf8') === 'à garder' && /prise-/.test(bis.stdout) && /de 7 s à 9 s/.test(bis.stdout));
   essai('--sans-images : le son seul, dans son propre dossier', cs.status === 0 && /^Prêt : le son en 1 morceau, de 0 s à 20 s/.test(cs.stdout) && JSON.stringify(fs.readdirSync(path.join(travail, 'rendu', 'ecoute', 'final-0-20-son'))) === JSON.stringify(['son-00.b64']), cs.stdout.slice(0, 200) + cs.stderr);
   const refusE = [cmd(['absent.mp4'], travail), cmd(['rendu/final.mp4', '--de', '500'], travail), cmd(['rendu/final.mp4', '--de', '9', '--a', '3'], travail), cmd(['rendu/final.mp4', '--vite'], travail), cmd(['rendu/final.mp4', '--de', 'bientôt'], travail), cmd(['rendu/final.mp4', '--sortie', 'rendu'], travail)];
   essai('refusés, en français et avec le code 1 : un fichier absent, un passage hors du fichier ou à l’envers, une option inconnue, un temps illisible, le dossier du fichier comme sortie', refusE.every((x) => x.status === 1 && /^derush-ecouter : /.test(x.stderr)) && fs.existsSync(path.join(travail, 'rendu', 'final.mp4')), refusE.map((x) => x.stderr.trim()));

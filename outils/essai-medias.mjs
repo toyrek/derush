@@ -52,6 +52,34 @@ const {cloner} = await import('../lib/plateforme.mjs');
 let ok = 0;
 let ko = 0;
 const essai = (nom, vrai, detail = '') => { if (vrai) { ok++; console.log(`  ✓ ${nom}`); } else { ko++; console.log(`  ✗ ${nom}${detail ? ` — ${detail}` : ''}`); } };
+
+// Un Drive déplacé sur un autre disque peut rendre leurs noms longs à certains rushes.
+{
+  const rep = path.join(tmp, 'nouveau-disque');
+  fs.mkdirSync(path.join(rep, 'jour 2'), {recursive: true});
+  const debut = 'Video_123456_DJI_20261018025635_0002_D_MP4_123456_';
+  const court = debut + ' [a0b1c2d3e4].MP4', long = debut + 'video_original.mp4';
+  const manque = (id, nom) => ({id, chemin: path.join(tmp, 'absent', nom), nom, taille: 4, etat: 'erreur'});
+  const medias = [manque('M1', 'Aube.MP4'), manque('M2', court), manque('M3', 'train.mp4')];
+  let ecrit = 0;
+  const cas = {d: {medias}, sauver() { ecrit++; }};
+  for (const nom of ['aube.mp4', long, 'train.mp4', 'jour 2/train.mp4', debut + 'video_original.mov']) {
+    fs.writeFileSync(path.join(rep, nom), 'plan');
+  }
+  fs.writeFileSync(path.join(rep, debut + 'autre.mp4'), 'taille différente');
+  const via = path.join(rep, 'aube.mp4');
+  const r = M.retrouverMedias(cas, via);
+  essai('nom exact retrouvé, noms ambigus laissés en attente', r.retrouves === 1 && medias[0].chemin === via && r.restants.length === 2);
+  essai('même début de nom, même extension et même taille donnent une proposition à confirmer',
+    r.propositions.length === 1 && r.propositions[0].fichier === long && medias[1].etat === 'erreur' && ecrit === 1);
+  const autre = path.join(rep, debut + 'double.mp4');
+  fs.writeFileSync(autre, 'plan');
+  essai('une deuxième possibilité apparue depuis la recherche annule la confirmation', !M.retrouverMedias(cas, rep, r.propositions).retrouves);
+  fs.unlinkSync(autre);
+  essai('une confirmation avec le mauvais chemin est ignorée', !M.retrouverMedias(cas, rep, [{id: 'M2', chemin: via}]).retrouves);
+  essai('après confirmation seule la bonne prise revient', M.retrouverMedias(cas, rep, r.propositions).retrouves === 1 &&
+    medias[1].chemin === path.join(rep, long) && medias[1].etat === 'a reprendre' && ecrit === 2);
+}
 const ff = (args) => execFileSync(FFMPEG, ['-v', 'error', '-y', ...args]);
 const sonde = (f, e) => String(execFileSync(FFPROBE, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', `stream=${e}`, '-of', 'csv=p=0', f])).trim();
 const empreinte = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
@@ -124,6 +152,19 @@ const pack = await exporterPack(P, () => {}, {leger: true});
 const montage = JSON.parse(fs.readFileSync(path.join(pack.dossier, 'montage.json'), 'utf8'));
 const plans = montage.montage.filter((x) => x.type === 'plan');
 essai('le pack se prépare en quelques secondes', Date.now() - t1 < 30000, `${Date.now() - t1} ms`);
+{
+  // Arrêt en pleine copie. Les fichiers commencés en même temps doivent être libérés avant le ménage.
+  const rep = path.dirname(pack.dossier);
+  const avant = fs.readdirSync(rep).sort();
+  let arret = false, erreur = '';
+  try {
+    await exporterPack(P, () => { arret = true; }, {leger: true, pourIA: true,
+      verifier() { if (arret) throw new Error('Arrêt demandé'); }});
+  } catch (e) { erreur = e.message; }
+  essai('arrêter la préparation libère le dossier incomplet et préserve le pack précédent',
+    erreur === 'Arrêt demandé' && fs.existsSync(path.join(pack.dossier, 'montage.json')) &&
+    JSON.stringify(fs.readdirSync(rep).sort()) === JSON.stringify(avant), erreur);
+}
 essai('un fichier par rush dans plans/ (P1 et P3 partagent le même)', plans[0].fichier.chemin === plans[2].fichier.chemin && new Set(plans.map((x) => x.fichier.chemin)).size === 3);
 essai('le rush H.264 est le fichier d’origine, intact', empreinte(path.join(pack.dossier, plans[0].fichier.chemin)) === empreinte(fic('telephone.mp4')));
 essai('la partie utile est donnée par ses temps (1 → 3 s)', plans[0].fichier.debut_utile_s === 1 && Math.abs(plans[0].fichier.fin_utile_s - 3) < 0.05);

@@ -1,0 +1,120 @@
+.imp-vers {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.imp-version video {display:block;width:100%;height:clamp(150px,29vh,275px);margin:10px 0;background:#0d0f12;border-radius:10px}
+.imp-version .imp-mesures {grid-template-columns:1fr .95fr 1fr 1.25fr;margin-bottom:8px}
+.imp-version .imp-mesures b {font-size:clamp(14px,1.3vw,18px)}
+.imp-version .imp-mesures>div:last-child b {font-size:14px;line-height:1.55}
+.imp-version .imp-pauses {margin-top:8px}
+#imp-retention {margin-top:12px}
+.imp-comparaison {border-block:1px solid var(--ligne-forte);padding-block:12px;margin:14px 0}
+.imp-comparaison .imp-courbes {height:118px;width:100%;display:block;background:repeating-linear-gradient(#ffffff08 0 1px,transparent 1px 25%);overflow:visible}
+.imp-comparaison .imp-retete {display:flex;justify-content:space-between;font-size:12px;font-variant-numeric:tabular-nums;margin:10px 0}
+.imp-retete b:first-child,.imp-releve span:first-of-type {color:#80dfc6}
+.imp-retete b:last-child,.imp-releve span:last-of-type {color:#ff8b79}
+.imp-releve {display:grid;gap:4px}
+.imp-releve button.btn {display:grid;grid-template-columns:repeat(4,1fr);justify-items:start;font-variant-numeric:tabular-nums}
+/* Impact garde ses actions accessibles quand la liste des prises s'allonge. */
+#b-impact {height:32px}
+#b-impact .ic {color:#81d9c4}
+.barre #b-impact:hover .ic {color:#b4ffed}
+@media (max-width:1390px) {
+  .barre #b-impact span {display:none}
+  .barre #b-impact {padding:0 7px}
+}
+.feuille.impact {
+  --menthe:#80dfc6;
+  --corail:#ff8b79;
+  width:min(940px,calc(100vw - 32px));
+  height:min(738px,calc(100vh - 40px));
+  max-height:calc(100vh - 40px);
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  padding:0;
+  overflow:hidden;
+  color:var(--texte);
+  background:linear-gradient(130deg,#23272c 0%,#1d2026 65%);
+}
+.impact .btn {min-height:30px;font-size:12px;white-space:nowrap}
+.impact button:not(.btn) {appearance:none;border:0;background-color:transparent;box-shadow:none}
+.impact button.imp-temps {background-color:#80dfc613}
+.impact nav button[aria-pressed=false]:hover,.impact .imp-barres button:hover {background-color:#ffffff13}
+.impact .imp-tete,.impact .imp-bas,.impact .imp-source>div,.impact .imp-axe {
+  display:flex;align-items:center;justify-content:space-between;gap:12px
+}
+.impact .imp-tete {padding:17px 22px 14px}
+.impact .imp-tete>div {display:flex;align-items:baseline;gap:12px}
+.impact .imp-tete h3 {margin:0;letter-spacing:-.03em;font-size:22px}
+.impact .imp-tete span,.impact .imp-bas span,.impact .imp-reference,.impact .imp-axe {color:var(--dim);font-size:12px}
+.impact nav {display:flex;gap:3px;border:1px solid var(--ligne);background:#121419;border-radius:10px;padding:3px}
+.impact nav button {color:var(--dim);padding:7px 15px;border-radius:7px;font-size:13px;font-weight:550}
+.impact nav button:hover,.impact nav button[aria-pressed=true] {color:var(--texte);background:#323840}
+.impact nav button[aria-pressed=true] {box-shadow:0 1px 5px #0005,inset 0 1px #ffffff12}
+.impact .imp-choix,.impact .imp-recherche {display:grid;grid-template-columns:1.32fr 1fr 1fr auto;align-items:end;gap:12px}
+.impact .imp-choix {padding:0 22px 17px;border-bottom:1px solid var(--ligne)}
+.impact .imp-recherche {grid-template-columns:2fr 1fr auto;margin:16px 0}
+.impact label {display:grid;gap:5px;min-width:0;color:var(--dim);font-weight:500;font-size:12px}
+.impact :is(select,input) {display:block;width:100%;min-width:0;height:34px;background:#14171c;border:1px solid var(--ligne-forte);border-radius:8px;color:var(--texte);font-size:13px;padding:0 10px}
+.impact .imp-choix .btn,.impact .imp-recherche .btn {height:34px}
+.impact button:focus-visible,.impact select:focus-visible,.impact input:focus-visible {outline:2px solid var(--menthe);outline-offset:2px}
+.impact .imp-corps {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:19px 22px}
+.impact .imp-grille {display:grid;grid-template-columns:minmax(0,1.95fr) minmax(230px,1fr);gap:22px}
+.impact aside {padding-left:20px;border-left:1px solid var(--ligne)}
+.impact h4 {margin:20px 0 9px;font-size:15px;letter-spacing:-.01em;line-height:1.35;color:var(--texte)}
+.impact h4:first-child {margin-top:0}
+.impact ol {list-style:none;padding:0;margin:0;counter-reset:ordre}
+.impact li {position:relative;padding-left:28px;counter-increment:ordre;margin-bottom:12px;color:#dce1e8;font-size:13px;line-height:1.48}
+.impact li::before {content:counter(ordre,decimal-leading-zero);position:absolute;left:0;top:2px;color:var(--menthe);font:600 12px ui-monospace,monospace}
+.impact p {color:var(--dim);font-size:13px;line-height:1.48;margin:4px 0 0;overflow-wrap:anywhere}
+.impact strong {color:var(--texte);font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+.impact .imp-graphe {background:#15191e;border-radius:13px;padding:16px;border:1px solid var(--ligne)}
+.impact .imp-mesures {display:grid;grid-template-columns:repeat(4,1fr);gap:6px;color:var(--dim);font-size:11px}
+.impact .imp-mesures b {display:block;font-variant-numeric:tabular-nums;letter-spacing:-.035em;color:var(--texte);font-size:clamp(16px,1.6vw,23px);font-weight:600;margin-bottom:3px}
+.impact .imp-mesures>div:first-child b {color:var(--menthe)}
+.impact .imp-barres {display:flex;height:60px;margin-top:8px}
+.impact .imp-barres button {flex:1;display:flex;min-width:0;flex-direction:column;justify-content:end;align-items:stretch;padding:0 1px 3px;gap:5px;border-radius:3px}
+.impact .imp-barres button:hover {background:#fff2}
+.impact .imp-barres i,.impact .imp-barres b {display:block;background:var(--corail);border-radius:2px 2px 0 0}
+.impact .imp-barres b {height:9px;border-radius:2px;background:var(--menthe)}
+.impact .imp-axe {font-size:11px;font-variant-numeric:tabular-nums;margin:5px 0 12px}
+.impact .imp-axe span:first-child {margin-right:auto}
+.impact .imp-axe span:last-child {margin-left:auto}
+.impact .imp-legende:before {content:'';display:inline-block;width:7px;height:7px;background:var(--corail);margin-right:5px;border-radius:2px}
+.impact .imp-legende.voix:before {background:var(--menthe)}
+.impact .imp-graphe p,.impact .imp-ligne p {font-size:12px}
+.impact .imp-pauses {display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:12px;font-size:12px}
+.impact .imp-pauses strong {margin-right:4px}
+.impact .imp-temps {color:var(--menthe);border-radius:6px;padding:5px 7px;font-size:12px;font-weight:540;font-variant-numeric:tabular-nums}
+.impact .imp-temps:hover {background:#80dfc62b}
+.impact .imp-ligne {display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--ligne);font-size:13px}
+.impact .imp-bas {padding:13px 22px;border-top:1px solid var(--ligne);background:#181b20}
+.impact .imp-bas .principal {height:36px;font-size:13px}
+.impact .imp-corps .imp-precision,.impact .imp-attente {background:#ffffff07;border-left:2px solid var(--menthe);padding:10px 12px;margin:12px 0;font-size:12px}
+.impact .imp-source {margin-top:14px;padding-top:14px;border-top:1px solid var(--ligne)}
+.impact .imp-source .imp-reference {justify-content:start;margin-bottom:8px;flex-wrap:wrap;gap:9px}
+.impact .imp-reference button {display:flex;align-items:center;gap:4px;color:var(--menthe);font-size:12px}
+.impact .imp-reference button:hover {text-decoration:underline}
+.impact .imp-reference .ic {width:14px;height:14px}
+.impact[aria-busy=true] :is(.imp-choix,.imp-corps) {opacity:.68;pointer-events:none}
+@media (prefers-reduced-motion:no-preference) {
+  .impact .imp-corps> :first-child {animation:imp-entree .18s ease-out both}
+  .impact .imp-barres i {animation:imp-barre .33s ease-out both;transform-origin:bottom}
+  .impact :is(button,input,select) {transition:background-color .14s,color .14s,box-shadow .14s}
+}
+@keyframes imp-entree {from{opacity:0;transform:translateY(4px)}}
+@keyframes imp-barre {from{transform:scaleY(.28)}}
+@media(max-width:770px) {
+  .impact .imp-grille,.imp-vers {grid-template-columns:1fr}
+  .impact aside {padding:10px 0 0;border-left:none;border-top:1px solid var(--ligne)}
+  .impact .imp-tete span {display:none}
+  .impact nav button {padding:6px}
+  .impact .imp-choix {grid-template-columns:1fr 1fr;gap:7px}
+  .impact .imp-recherche {grid-template-columns:1fr 1fr}
+  .impact .imp-tete,.impact .imp-corps,.impact .imp-bas {padding:10px 12px}
+  .impact .imp-ligne {grid-template-columns:auto 1fr}
+  .impact .imp-ligne .btn:last-child {grid-column:2;justify-self:start}
+}
+@media(max-width:540px) {
+  .impact .imp-tete {flex-wrap:wrap}
+  .impact nav {order:3;flex:1 0 100%;justify-content:space-between}
+  .impact .imp-bas span {font-size:11px}
+}

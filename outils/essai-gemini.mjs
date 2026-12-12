@@ -164,6 +164,14 @@ await essai('jamais de navigateur piloté, de connecteur, ni de sortie du bac à
 await essai('les fichiers de clés sont interdits, en lecture comme en écriture', () => { const d = RG.permissions.deny; return d.includes(`read_file(${path.join(process.env.DERUSH_SUPPORT, '.env.local')})`) && d.includes(`write_file(${path.join(process.env.DERUSH_SUPPORT, '.env.local')})`) && d.includes(`read_file(${path.join(essais, 'cle.txt')})`); });
 
 console.log('— Ce que Dérush confie à l’IA : les clés, les connecteurs —');
+const sessionApp = ['CODEX_APP_RUNTIME_CLI_PATH', 'CODEX_APP_TOOLS_PIPE_PATH', 'CODEX_WINDOWS_REGISTERED_CORE',
+  'CODEX_WINDOWS_SANDBOX_PACKAGE_FAMILY', 'CODEX_INTERNAL_ORIGINATOR_OVERRIDE', 'CODEX_THREAD_ID', 'CODEX_SESSION_ID', 'CODEX_TOOL_CALL_ID'];
+const avantApp = sessionApp.map(k => process.env[k]);
+for (const k of sessionApp) process.env[k] = 'fenetre-essai';
+const sessionCli = envIA([], false);
+await essai('l’assistant garde son compte et démarre indépendamment de la fenêtre Codex qui a ouvert Dérush',
+  () => sessionCli.CODEX_HOME === process.env.CODEX_HOME && sessionApp.every(k => !(k in sessionCli) && process.env[k] === 'fenetre-essai'));
+sessionApp.forEach((k, i) => { if (avantApp[i] == null) delete process.env[k]; else process.env[k] = avantApp[i]; });
 // une fausse clé Treg, le temps de deux essais (rien n'est envoyé à Treg)
 Object.assign(process.env, {TREG_TOKEN: 'trg_essai_factice', ELEVENLABS_API_KEY: 'cle-factice', UN_AUTRE_SECRET: 'x'});
 changerReglages({treg_ia: false});

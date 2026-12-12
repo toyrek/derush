@@ -1,5 +1,6 @@
 // Le monteur prépare les phrases. Seul « Créer le lien » ouvre la collecte.
-export async function ouvrirStudioVoix({api, feuille, fermerFeuille, esc, copierTexte, projet, video}) {
+import {controleDesVoix} from './controle-voix.js';
+export async function ouvrirStudioVoix({api, feuille, fermerFeuille, esc, copierTexte, projet, video, caler, note, urlMedia}) {
   const origine=projet(), sequence=video();
   const f=feuille(`<section class="studio-prises" role="dialog" aria-modal="true" aria-labelledby="titre-studio-voix">
     <header class="studio-entete"><span class="studio-signe"><svg class="ic" aria-hidden="true"><use href="#i-micro"/></svg></span>
@@ -7,9 +8,12 @@ export async function ouvrirStudioVoix({api, feuille, fermerFeuille, esc, copier
       <button class="icone-btn studio-fermer" data-fermer aria-label="Fermer le studio voix"><svg class="ic" aria-hidden="true"><use href="#i-fermer"/></svg></button></header>
     <div class="studio-corps"><p data-etat role="status" aria-live="polite"></p><p data-deja class="studio-deja" hidden></p>
     <section data-partage hidden><h4>Liens d’enregistrement</h4><div data-cartes></div></section>
+    <div class="studio-poste">
     <div data-editeur><h4 data-etape>Préparer le texte</h4><label>Titre visible sur le téléphone<input data-titre maxlength="120" value="Voix off"></label>
       <label data-source>Texte à lire tel quel<textarea data-texte rows="4" placeholder="Écris ou colle les mots à dire."></textarea></label>
       <datalist id="studio-narrateurs"></datalist>
+      <div class="sv-choix" hidden><label><input type="checkbox" data-toutes checked><span data-compte></span></label>
+        <small>Seules les phrases cochées seront dans les liens.</small></div>
       <div data-phrases></div><div class="vo-act"><button class="btn studio-principal" data-action="decouper">Préparer les phrases</button>
         <button class="btn" data-action="ajouter" hidden>Ajouter une phrase</button><button class="btn" data-action="sauver" hidden>Garder dans le prompteur</button>
         <button class="btn" data-action="coller" hidden>Coller un autre texte</button><button class="btn" data-action="revenir" hidden>Revenir aux phrases</button></div>
@@ -23,7 +27,15 @@ export async function ouvrirStudioVoix({api, feuille, fermerFeuille, esc, copier
         <button class="btn" data-action="utiliser">Utiliser cette version</button> <button class="btn" data-action="conserver">Garder mon texte</button> <button class="btn" data-action="autre">Autre proposition</button></div></details>
       <details data-original hidden><summary>Relire mon texte original</summary><pre data-verbatim></pre></details>
       <details><summary>Préférence pour les prochains scripts</summary><label>Consigne à garder dans le carnet de cet espace<input data-preference maxlength="260" placeholder="Par exemple, laisser respirer la fin de chaque question"></label><button class="btn" data-action="retenir">Mémoriser</button></details>
-    </div><div data-seances></div></div></section>`,true);
+    </div>
+    <aside class="studio-suivi">
+      <div data-diagnostic></div>
+      <button class="btn" data-action="timeline" hidden>Relire les phrases de la timeline</button>
+      <button class="btn" data-action="restaurer" hidden>Revenir à mon texte</button>
+      <div data-seances></div>
+      <div class="studio-aide">Chaque personne reçoit ses phrases et ses indications de lecture. Tu choisis à qui transmettre le lien.</div>
+    </aside></div>
+    <div data-calage hidden></div></div></section>`,true);
   f.classList.add('feuille-voix');
   const q=(sel)=>f.querySelector(sel);
   const ici=()=>f.isConnected && !!q('.studio-prises') && origine===projet() && sequence===video();
@@ -42,45 +54,76 @@ export async function ouvrirStudioVoix({api, feuille, fermerFeuille, esc, copier
 
   function ligne(p={}){
     const bloc=document.createElement('fieldset');
-    bloc.innerHTML=`<legend>Phrase</legend><label>À dire<textarea rows="2" data-dit></textarea></label>
+    bloc.innerHTML=`<legend>Phrase</legend><div class="studio-ligne"><label>À dire<textarea rows="2" data-dit></textarea></label>
       <label>Narrateur<input data-narrateur list="studio-narrateurs" maxlength="80" placeholder="Nom ou rôle, si plusieurs voix"></label>
-      <details class="studio-indications"${p.ton||p.pause?' open':''}><summary>Ton et respiration</summary>
+      </div><div data-debit></div>
+      <details class="studio-indications"${p.ton||p.pause?' open':''}><summary>Ton, respiration et repères</summary>
       <div class="studio-direction"><label>Ton<input data-ton maxlength="200" placeholder="Comme une confidence"></label>
-      <label>Respiration<input data-pause maxlength="120" placeholder="Pause avant le dernier mot"></label></div></details>
-      <button class="btn petit" data-action="retirer">Retirer la phrase</button>`;
+      <label>Respiration<input data-pause maxlength="120" placeholder="Pause avant le dernier mot"></label>
+      <label>Début dans le film (s)<input type="number" step="0.001" min="0" max="86400" placeholder="Facultatif" data-debut></label>
+      <label>Fin dans le film (s)<input type="number" step="0.001" min="0" max="86400" placeholder="Facultatif" data-fin></label></div></details>
+      <div class="sv-options"><label><input type="checkbox" data-a-dire checked>À enregistrer</label>
+      <button class="btn petit" data-action="retirer">Retirer la phrase</button></div>`;
     bloc.querySelector('[data-dit]').value=p.texte??'';bloc.querySelector('[data-ton]').value=p.ton??'';bloc.querySelector('[data-pause]').value=p.pause??'';
     bloc.querySelector('[data-narrateur]').value=p.narrateur??'';
     // Seuls les vrais repères du film sont gardés. Un repère estimé par Dérush, renvoyé tel quel, passerait ensuite pour un vrai.
-    if(Number.isFinite(p.debut)&&Number.isFinite(p.fin)&&p.repere!=='estime'){bloc.dataset.debut=p.debut;bloc.dataset.fin=p.fin;}
+    if(Number.isFinite(p.debut)&&Number.isFinite(p.fin)&&p.repere!=='estime'){
+      bloc.querySelector('[data-debut]').value=p.debut;bloc.querySelector('[data-fin]').value=p.fin;
+    }
     q('[data-phrases]').append(bloc);
   }
   function narrateurs(){
-    const noms=[...new Set([...f.querySelectorAll('[data-narrateur]')].map(e=>e.value.trim()).filter(Boolean))];
-    q('#studio-narrateurs').replaceChildren(...noms.map(nom=>new Option(nom,nom)));
-    q('[data-action="inviter"]').textContent=noms.length>1?'Créer les liens des narrateurs':'Créer le lien d’enregistrement';
+    const blocs=[...f.querySelectorAll('[data-phrases] fieldset')],choisis=blocs.filter(b=>b.querySelector('[data-a-dire]').checked);
+    const qui=liste=>[...new Set(liste.map(b=>b.querySelector('[data-narrateur]').value.trim()).filter(Boolean))];
+    q('#studio-narrateurs').replaceChildren(...qui(blocs).map(nom=>new Option(nom,nom)));
+    const inviter=q('[data-action="inviter"]'),n=choisis.length;
+    inviter.textContent=qui(choisis).length>1?'Créer les liens des narrateurs':'Créer le lien d’enregistrement';
+    inviter.disabled=!n || occupe;
+    q('[data-toutes]').checked=n===blocs.length;
+    q('[data-toutes]').indeterminate=n>0 && n<blocs.length;
+    q('[data-compte]').textContent=n+' sur '+blocs.length+' à enregistrer';
+    q('.sv-choix').hidden=q('[data-phrases]').hidden || !blocs.length;
   }
-  f.addEventListener('change',e=>{if(e.target.matches('[data-narrateur]'))narrateurs();});
-  function numeroter(){f.querySelectorAll('fieldset legend').forEach((l,i)=>{l.textContent='Phrase '+(i+1);});q('[data-action="inviter"]').disabled=!q('[data-phrases] fieldset');narrateurs();}
+  f.addEventListener('change',e=>{
+    if(e.target.matches('[data-toutes]')){
+      for (const b of f.querySelectorAll('[data-a-dire]')) b.checked=e.target.checked;
+      controle.mesurer();
+    }
+    if(e.target.matches('[data-narrateur],[data-toutes],[data-a-dire]'))narrateurs();
+  });
+  function numeroter(){f.querySelectorAll('fieldset legend').forEach((l,i)=>{l.textContent='Phrase '+(i+1);});q('[data-action="inviter"]').disabled=!q('[data-phrases] fieldset');narrateurs();controle.mesurer();}
   function montrerPhrases(oui){
     q('[data-etape]').textContent=oui?'Répartir les phrases':'Préparer le texte';
     q('[data-source]').hidden=oui;q('[data-action="decouper"]').hidden=oui;q('[data-action="revenir"]').hidden=oui||!q('[data-phrases] fieldset');
     q('[data-phrases]').hidden=!oui;
     for(const action of ['ajouter','sauver','coller','inviter'])q('[data-action="'+action+'"]').hidden=!oui;
+    if(q('[data-phrases]').hasAttribute('data-reprise'))q('[data-action="sauver"]').hidden=true;
     q('[data-assistant]').hidden=oui;
     q('[data-original]').hidden=!oui||!texteOriginal;
+    narrateurs();
+    controle.mesurer();
   }
   function installer(s){
     q('[data-titre]').value=s.titre || 'Voix off';q('[data-phrases]').replaceChildren();s.phrases.forEach(ligne);numeroter();
     texteOriginal=s.texte_original;
+    q('[data-phrases]').toggleAttribute('data-reprise',!!s.numeros);
     montrerPhrases(true);
     q('[data-verbatim]').textContent=texteOriginal??'';
   }
-  function script(){
+  function script(selection=false){
     const titre=q('[data-titre]').value;
     if(!q('[data-source]').hidden)return {titre,texte:q('[data-texte]').value};
-    const phrases=[...f.querySelectorAll('fieldset')].map(b=>({texte:b.querySelector('[data-dit]').value,narrateur:b.querySelector('[data-narrateur]').value,ton:b.querySelector('[data-ton]').value,pause:b.querySelector('[data-pause]').value,
-      ...(b.dataset.debut!==undefined?{debut:Number(b.dataset.debut),fin:Number(b.dataset.fin)}:{})}));
-    return {titre,phrases,texte_original:texteOriginal};
+    const blocs=[...f.querySelectorAll('[data-phrases] fieldset')];
+    const phrases=blocs.map((b,i)=>{
+      if(selection && !b.querySelector('[data-a-dire]').checked)return null;
+      const debut=b.querySelector('[data-debut]'),fin=b.querySelector('[data-fin]');
+      if (debut.validity.badInput || fin.validity.badInput || Boolean(debut.value)!==Boolean(fin.value))
+        throw new Error('Phrase '+(i+1)+' · indique le début et la fin ou laisse les deux champs vides.');
+      return {texte:b.querySelector('[data-dit]').value,narrateur:b.querySelector('[data-narrateur]').value,
+        ton:b.querySelector('[data-ton]').value,pause:b.querySelector('[data-pause]').value,
+        ...(debut.value?{debut:Number(debut.value),fin:Number(fin.value)}:{})};
+    }).filter(Boolean);
+    return {titre,phrases,...(phrases.length===blocs.length?{texte_original:texteOriginal}:{})};
   }
   function oublierProposition(){revision=proposition=null;q('[data-variante]').hidden=true;}
 
@@ -153,6 +196,7 @@ export async function ouvrirStudioVoix({api, feuille, fermerFeuille, esc, copier
     if(s.etat==='ouverte')return [s.en_ligne===false?['relancer','Remettre en ligne']:['lien','Voir le lien'],['fermer','Fermer le lien']];
     // Tant que l'import suit son cours, il n'y a rien à faire. S'il cale, on peut le relancer ou renoncer à cette voix.
     if(s.etat==='envoyee')return s.message||s.import_arrete?[['reessayer','Réessayer l’import'],['fermer','Fermer la séance']]:[];
+    if(s.etat==='recue' && s.passages?.length)return [['inspecter','Écouter et caler'],['oublier','Retirer de la liste']];
     return [['oublier','Retirer de la liste']];
   }
   function rangee(s){
@@ -236,8 +280,16 @@ export async function ouvrirStudioVoix({api, feuille, fermerFeuille, esc, copier
 
   // — les gestes —
 
+  const controle=controleDesVoix({f,q,ici,commande,esc,etat,script,installer,montrerPhrases,oublierProposition,caler,note,fermerFeuille,urlMedia});
   async function inviter(){
-    const s=await commande('apercu_script_voix',script());if(!ici())return;
+    const envoi=script(true);
+    if(!envoi.phrases?.length) throw new Error('Choisis au moins une phrase à enregistrer.');
+    const stable=()=>JSON.stringify(envoi)===JSON.stringify(script(true));
+    const partiel=envoi.phrases.length!==f.querySelectorAll('[data-phrases] fieldset').length || q('[data-phrases]').hasAttribute('data-reprise');
+    const s=await commande('apercu_script_voix',envoi);if(!ici())return;
+    if(!stable()) throw new Error('Ta sélection a changé. Vérifie-la avant de créer les liens.');
+    if(!await controle.pret(s,partiel) || !ici())return;
+    if(!stable()) throw new Error('Ta sélection a changé. Vérifie-la avant de créer les liens.');
     etat('Création du lien…');
     const r=await avecOuverture(()=>commande('inviter_voix_off',s));if(!ici())return;
     const invitations=r.invitations??[r], ids=invitations.filter(i=>i.lien).map(i=>i.seance);
@@ -272,12 +324,15 @@ export async function ouvrirStudioVoix({api, feuille, fermerFeuille, esc, copier
     const action=b.dataset.action, id=b.closest('[data-id]')?.dataset.id;
     occupe=true;b.disabled=true;
     try{
+      if(await controle.geste(action,id,b))return;
       if(action==='coller'){oublierProposition();q('[data-texte]').value='';montrerPhrases(false);q('[data-texte]').focus();}
       if(action==='revenir'){oublierProposition();montrerPhrases(true);}
       if(action==='decouper'){const s=await commande('apercu_script_voix',script());if(ici())installer(s);}
       if(action==='ajouter'){ligne();numeroter();q('fieldset:last-child textarea').focus();}
       if(action==='retirer'){b.closest('fieldset').remove();numeroter();}
-      if(action==='sauver'){await commande('preparer_script_voix',script());etat('Le prompteur de cette vidéo est enregistré.');}
+      if(action==='sauver' && !q('[data-phrases]').hasAttribute('data-reprise')){
+        await commande('preparer_script_voix',script());etat('Toutes les phrases du prompteur de cette vidéo sont enregistrées.');
+      }
       if(action==='retenir'){const r=await commande('retenir_preference_voix',{preference:q('[data-preference]').value});etat(r.ajoutee?'Préférence enregistrée pour les prochains scripts de cet espace.':'Cette préférence figure déjà dans le carnet.');}
       if(action==='rediger'){await commande('rediger_script_voix',{demande:q('[data-brief]').value});attendRedaction=true;etat('Ton IA écrit le texte de la vidéo…');}
       if(action==='reformuler'||action==='autre')await reformuler(action==='autre');
@@ -299,7 +354,7 @@ export async function ouvrirStudioVoix({api, feuille, fermerFeuille, esc, copier
         oublierConfirmation();await commande('fermer_seance_voix',{seance:id});await actualiser();etat('Séance fermée : son lien ne marche plus.');
       }
     }catch(err){etat(err.message);}
-    finally{occupe=false;if(b.isConnected)b.disabled=false;}
+    finally{occupe=false;if(b.isConnected)b.disabled=false;if(ici())narrateurs();}
   });
   try{
     const r=(await api('POST','/api/atelier-editorial/lire_prompteur',{})).donnees;
@@ -308,6 +363,7 @@ export async function ouvrirStudioVoix({api, feuille, fermerFeuille, esc, copier
     else if(r.redaction?.etat==='en_cours'){attendRedaction=true;etat('Ton IA écrit le texte de la vidéo…');}
   }catch(e){etat(e.message);}
   // Les séances déjà ouvertes se montrent même si le prompteur n'a pas pu être lu.
+  controle.mesurer();
   try{await actualiser();}catch(e){etat(e.message);}
   const timer=setInterval(()=>{if(!ici())clearInterval(timer);else if(!occupe)actualiser().catch(e=>etat(e.message));},4500);
 }

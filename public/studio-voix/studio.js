@@ -19,7 +19,16 @@ const signal = creerVisualiseur(el('onde'), el('niveau'));
 const message = (texte) => { el('etat').textContent = texte; };
 const microDisponible = () => !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
 let seance = null, n = 0, brouillon = null, basePrise = '-', actif = false, vue = 0, db;
+let sauveLocalement = false, revision = '';
+// Un brouillon à réécouter et une prise dont on a déjà demandé l'envoi ne sont pas interchangeables.
+const attenteEnvoi = new Set();
+const secondesLisibles = (s) => Number(s.toFixed(1)).toLocaleString('fr-FR') + ' s';
+const dureeVisee = (p) => p.duree || Math.max(1, p.texte.trim().split(/\s+/).length / 2.5);
 let priseVisible = null, mesureVisible = null, urlAudio = '';
+const autre = el('autre');
+let urlAutre = '';
+audio.addEventListener('play', () => autre.pause());
+autre.addEventListener('play', () => audio.pause());
 let preparation = null, rec = null, flux = null, depart = 0, horloge = null;
 // Après un refus du micro, le choix d'un fichier reste proposé d'une phrase à l'autre, tant que le micro n'a pas marché.
 let microRefuse = false;
@@ -58,11 +67,39 @@ async function stocker(clePrise, operation, valeur) {
   });
 }
 
+// Si un autre onglet a réenregistré la même phrase entre-temps, son brouillon doit rester disponible.
+async function modifierBrouillon(index, version, changement) {
+  const base = await ouvrirBase(), tx = base.transaction('prises', 'readwrite');
+  const prises = tx.objectStore('prises'), k = id + '/' + index, lire = prises.get(k);
+  let modifie = false;
+  return new Promise((ok, ko) => {
+    lire.onsuccess = () => {
+      const ancien = lire.result;
+      if (!ancien || (ancien.revision || '') !== version) return;
+      if (changement) prises.put({...ancien, ...changement}, k);
+      else prises.delete(k);
+      modifie = true;
+    };
+    tx.oncomplete = () => ok(modifie);
+    tx.onerror = tx.onabort = () => ko(tx.error);
+  });
+}
+
 async function phraseEnBrouillon() {
   const base = await ouvrirBase(), prises = base.transaction('prises').objectStore('prises');
-  const q = prises.openKeyCursor(IDBKeyRange.bound(id + '/', id + '/\uffff'));
+  const q = prises.openCursor(IDBKeyRange.bound(id + '/', id + '/\uffff'));
   return new Promise((ok, ko) => {
-    q.onsuccess = () => ok(q.result ? Number(q.result.key.split('/')[1]) : -1);
+    let premiere = -1;
+    q.onsuccess = () => {
+      const ligne = q.result;
+      if (!ligne) { ok(premiere); return; }
+      const index = Number(ligne.key.split('/')[1]);
+      if (seance.phrases[index] && ligne.value.expire > Date.now()) {
+        if (ligne.value.aEnvoyer) attenteEnvoi.add(index);
+        else if (premiere < 0 || index < premiere) premiere = index;
+      }
+      ligne.continue();
+    };
     q.onerror = () => ko(q.error);
   });
 }
@@ -114,7 +151,19 @@ function suivreLecture() {
 }
 for (const evenement of ['timeupdate', 'loadedmetadata', 'durationchange', 'seeked', 'ended']) audio.addEventListener(evenement, suivreLecture);
 
+function fermerComparaison() {
+  if (!urlAutre) return;
+  autre.pause();
+  autre.removeAttribute('src');
+  autre.load();
+  URL.revokeObjectURL(urlAutre);
+  urlAutre = '';
+  el('ici').hidden = el('comparaison').hidden = true;
+}
+
 function liberer() {
+  fermerComparaison();
+  el('conseil').hidden = true;
   audio.pause();
   audio.removeAttribute('src');
   audio.load();
@@ -134,7 +183,19 @@ function retrouverApercu() {
   }
   audio.hidden = false;
   mode('ecoute');
-  void signal.lirePrise(priseVisible, mesureVisible).then(suivreLecture);
+  const prise = priseVisible;
+  void signal.lirePrise(prise, mesureVisible).then((bilan) => {
+    if (prise !== priseVisible || consoleVoix.dataset.phase !== 'ecoute') return;
+    suivreLecture();
+    if (!bilan) return;
+    const p = seance.phrases[n];
+    const depasse = p.duree && bilan.audible > p.duree + Math.max(.25, p.duree * .1);
+    const conseil = el('conseil');
+    conseil.hidden = !bilan.alerte && !depasse;
+    conseil.textContent = bilan.alerte || (depasse
+      ? 'Son sur ' + secondesLisibles(bilan.audible) + ' pour ' + secondesLisibles(p.duree) + ' prévues. Tu peux raccourcir ou garder ce rythme.'
+      : '');
+  });
   suivreLecture();
 }
 
@@ -146,7 +207,55 @@ function ecouter(blob, mesure = null) {
   audio.src = urlAudio;
   retrouverApercu();
 }
-const manquante = () => seance.phrases.findIndex((_, i) => !seance.prises[i]);
+const manquante = () => seance.phrases.findIndex((_, i) => !seance.prises[i] && !attenteEnvoi.has(i));
+
+function montrerSommaire(ouvert) {
+  el('liste').hidden = !ouvert;
+  el('sommaire').setAttribute('aria-expanded', String(ouvert));
+  if (ouvert) {
+    const boutons = seance.phrases.map((p, index) => {
+      const b = document.createElement('button');
+      const statut = attenteEnvoi.has(index) ? 'Sur le téléphone' : seance.prises[index] ? 'Gardée'
+        : seance.a_refaire?.[index] ? 'À refaire' : 'À lire';
+      for (const texte of [String(index + 1).padStart(2, '0'), p.texte, statut]) {
+        const lib = document.createElement('span');
+        lib.textContent = texte;
+        b.appendChild(lib);
+      }
+      b.dataset.etat = statut;
+      if (index === n) b.setAttribute('aria-current', 'step');
+      b.onclick = () => changerPhrase(index);
+      return b;
+    });
+    const liste = el('liste');
+    liste.textContent = '';
+    boutons.forEach((b) => liste.appendChild(b));
+    const courant = boutons[n];
+    liste.scrollTop = courant.offsetTop - liste.clientHeight / 2;
+  }
+}
+
+function changerPhrase(index) {
+  if (actif || rec || preparation || (brouillon && !attenteEnvoi.has(n)) || !seance.phrases[index]) return;
+  montrerSommaire(false);
+  n = index;
+  void afficher();
+}
+
+function montrerEnvois() {
+  const nombre = attenteEnvoi.size;
+  el('reprise').hidden = !nombre && navigator.onLine !== false;
+  el('connexion').textContent = nombre ? (nombre > 1 ? nombre + ' prises en attente sur ce téléphone.' : 'Une prise en attente sur ce téléphone.')
+    + ' Tu peux continuer la lecture. Reprends les envois ici dès que la connexion revient.'
+    : 'Hors connexion. Reste sur cette page, tu peux continuer à enregistrer.';
+  el('synchroniser').hidden = !nombre;
+}
+window.addEventListener('online', montrerEnvois);
+window.addEventListener('offline', montrerEnvois);
+el('sommaire').onclick = () => montrerSommaire(el('liste').hidden);
+el('liste').onkeydown = (e) => {
+  if (e.key === 'Escape') { montrerSommaire(false); el('sommaire').focus(); }
+};
 
 // Le choix d'un fichier, et le moyen de sortir d'une messagerie qui bloque le micro, se montrent ensemble.
 function montrerSecours() {
@@ -164,14 +273,22 @@ function boutons() {
   el('micro').disabled = actif;
   el('micro').classList.toggle('alternative', !enPrise && aEcouter);
   el('lib-micro').textContent = preparation ? 'Annuler' : rec ? 'Arrêter' : aEcouter ? 'Refaire la prise' : 'Enregistrer ma voix';
-  el('avant').disabled = occupe || !!brouillon || n === 0;
-  el('apres').disabled = occupe || !!brouillon || n === seance.phrases.length - 1;
+  const surPlace = occupe || (!!brouillon && !attenteEnvoi.has(n));
+  el('avant').disabled = surPlace || n === 0;
+  el('apres').disabled = surPlace || n === seance.phrases.length - 1;
+  el('sommaire').disabled = surPlace;
+  el('synchroniser').disabled = surPlace;
+  el('ici').hidden = el('comparaison').hidden = enPrise || !urlAutre;
+  el('lib-garde').textContent = urlAutre ? 'Utiliser ma prise' : 'Garder cette prise';
+  el('jeter').textContent = urlAutre ? 'Garder l’autre' : 'Abandonner cette prise';
+  if (surPlace) montrerSommaire(false);
+  montrerEnvois();
   for (const nom of ['garder', 'jeter']) {
     el(nom).hidden = !brouillon || enPrise;
     el(nom).disabled = occupe;
   }
   el('fichier').disabled = occupe;
-  el('terminer').hidden = manquante() !== -1 || !!brouillon || enPrise;
+  el('terminer').hidden = attenteEnvoi.size > 0 || manquante() !== -1 || !!brouillon || enPrise;
   el('terminer').disabled = occupe;
   // L'envoi est définitif : c'est dit sous le bouton, sans demander un deuxième appui.
   el('note-envoi').hidden = el('terminer').hidden;
@@ -195,19 +312,27 @@ function fin(recue, verifie = false) {
   el('titre-attente').focus({preventScroll: true});
 }
 
+function actualiserProgression() {
+  const gardees = Object.keys(seance.prises).length, total = seance.phrases.length;
+  el('progression').max = total;
+  el('progression').value = gardees;
+  el('avancement').textContent = gardees + ' / ' + total + (total > 1 ? ' prises gardées' : ' prise gardée');
+}
+
 async function afficher() {
   const version = ++vue, p = seance.phrases[n], total = seance.phrases.length;
   liberer();
   brouillon = null;
+  sauveLocalement = false;
   basePrise = seance.prises[n]?.hash ?? '-';
   el('titre').textContent = seance.titre;
   el('narrateur').hidden = !seance.narrateur;
   el('narrateur').textContent = seance.narrateur ? 'Voix de ' + seance.narrateur : '';
   el('compteur').textContent = 'Phrase ' + (n + 1) + ' / ' + total;
-  const gardees = Object.keys(seance.prises).length;
-  el('progression').max = total;
-  el('progression').value = gardees;
-  el('avancement').textContent = gardees + ' / ' + total + (total > 1 ? ' prises gardées' : ' prise gardée');
+  el('cible').textContent = (p.duree ? 'Cible ' : '≈ ') + secondesLisibles(dureeVisee(p));
+  el('suite').hidden = !seance.phrases[n + 1];
+  el('suite').textContent = seance.phrases[n + 1] ? 'Ensuite · ' + seance.phrases[n + 1].texte : '';
+  actualiserProgression();
   // Dérush a redemandé cette phrase : la raison s'affiche tant qu'elle n'a pas de nouvelle prise gardée.
   const motif = !seance.prises[n] && seance.a_refaire ? seance.a_refaire[n] : null;
   el('rappel').hidden = !motif;
@@ -227,11 +352,14 @@ async function afficher() {
   try {
     const garde = await stocker(id + '/' + n, 'get').catch(() => null);
     if (version !== vue) return;
-    if (garde?.blob) {
+    if (garde?.blob && garde.expire > Date.now()) {
       brouillon = garde.blob;
+      revision = garde.revision || '';
+      sauveLocalement = true;
+      if (garde.aEnvoyer) attenteEnvoi.add(n);
       basePrise = garde.base;
       ecouter(brouillon);
-      message('Ta prise est sur ce téléphone. Tu peux l’écouter avant de la garder.');
+      message(garde.aEnvoyer ? 'Tu peux réessayer l’envoi ou refaire la prise.' : 'Ta prise est sur ce téléphone. Tu peux l’écouter avant de la garder.');
     } else if (seance.prises[n]) {
       const b = await appel('/prise/' + n, {lire: 'blob', octets: seance.prises[n].taille || 0});
       if (version !== vue) return;
@@ -298,9 +426,13 @@ async function prendre(blob, mesure = null, {fichier = false, secondes = null} =
   if (duree !== null && duree < 0.3) throw new Error(fichier ? 'Ce fichier est trop court pour une phrase.' : 'Cette prise est trop courte. Appuie sur Arrêter après avoir lu toute la phrase.');
   if (duree !== null && duree > 120) throw new Error('Cette prise dépasse deux minutes. Choisis-en une plus courte.');
   brouillon = blob;
+  sauveLocalement = false;
+  attenteEnvoi.delete(n);
   ecouter(blob, mesure);
   try {
-    await stocker(id + '/' + n, 'put', {blob, base: basePrise, expire: seance.expire});
+    revision = Date.now() + '-' + Math.random();
+    await stocker(id + '/' + n, 'put', {blob, base: basePrise, expire: seance.expire, revision});
+    sauveLocalement = true;
     message('Écoute ta prise, puis garde-la ou recommence.');
   } catch { message('Écoute et garde ta prise avant de quitter cette page.'); }
   boutons();
@@ -370,6 +502,8 @@ function demarrerPrise() {
   horloge = setInterval(() => {
     const secondes = (performance.now() - depart) / 1000;
     el('temps').textContent = tempsLisible(secondes);
+    const cible = seance.phrases[n].duree;
+    if (cible) el('legende').textContent = secondes > cible ? 'Cible dépassée · continue' : 'Reste ' + secondesLisibles(cible - secondes);
     if (secondes >= 100 && !prevenu) {
       prevenu = true;
       message('Encore quelques secondes : la prise s’arrête toute seule à 1 min 55.');
@@ -408,6 +542,7 @@ async function micro() {
   const p = {};
   preparation = p;
   audio.pause();
+  autre.pause();
   audio.hidden = true;
   signal.armer();
   mode('autorisation');
@@ -434,38 +569,112 @@ async function micro() {
   }
 }
 
+async function deposer(index, blob, base, version) {
+  const r = await appel('/prise/' + index, {method: 'PUT', body: blob, headers: {'If-Match': base}, octets: blob.size});
+  seance.prises[index] = r.prise;
+  if (seance.a_refaire) delete seance.a_refaire[index];
+  attenteEnvoi.delete(index);
+  await modifierBrouillon(index, version, null).catch(() => {});
+}
+
+// Une deuxième personne ou un autre onglet a déjà gardé cette phrase.
+// Retirer le brouillon de la file avant de proposer un choix. Le prochain envoi
+// vérifiera à nouveau la prise entendue, même si le studio a changé entre-temps.
+async function comparerPrises(erreur) {
+  let actuelle;
+  try { actuelle = await appel(); } catch { message(erreur.message); return; }
+  seance = actuelle;
+  if (seance.etat !== 'ouverte') {
+    fin(seance.etat === 'recu');
+    el('message').textContent = 'La voix off a déjà été envoyée depuis une autre page. Cette dernière prise n’a pas remplacé celle du studio.';
+    return;
+  }
+  actualiserProgression();
+  if (!brouillon) { await afficher(); return; }
+  const prise = seance.prises[n];
+  if ((prise?.hash ?? '-') === basePrise) { message(erreur.message); return; }
+  attenteEnvoi.delete(n);
+  if (sauveLocalement) await modifierBrouillon(n, revision, {aEnvoyer: false}).catch(() => {});
+  fermerComparaison();
+  if (!prise) {
+    basePrise = '-';
+    message('Le studio redemande cette phrase. Réécoute ta prise avant de la garder.');
+    return;
+  }
+  try {
+    const b = await appel('/prise/' + n, {lire: 'blob', octets: prise.taille || 0});
+    urlAutre = URL.createObjectURL(b);
+    autre.src = urlAutre;
+    basePrise = prise.hash;
+    message('Une autre prise est arrivée. Écoute les deux et choisis celle à garder.');
+  } catch {
+    message('Une autre prise est arrivée. Réessaie de garder la tienne pour les comparer.');
+  }
+}
+
+// La reprise est un geste de la personne. Seules les prises pour lesquelles elle avait
+// déjà choisi « Garder » peuvent partir, et la validation finale reste un geste à part.
+el('synchroniser').onclick = async () => {
+  if (actif || rec || preparation || !attenteEnvoi.size || (brouillon && !attenteEnvoi.has(n))) return;
+  actif = true;
+  boutons();
+  let index = n;
+  try {
+    for (index of [...attenteEnvoi]) {
+      const prise = await stocker(id + '/' + index, 'get');
+      if (!prise?.aEnvoyer || prise.expire <= Date.now()) { attenteEnvoi.delete(index); continue; }
+      message('Envoi de la phrase ' + (index + 1) + '…');
+      await deposer(index, prise.blob, prise.base, prise.revision || '');
+    }
+    seance = await appel();
+    if (seance.etat !== 'ouverte') { fin(seance.etat === 'recu'); return; }
+    if (manquante() >= 0) n = manquante();
+    await afficher();
+    if (!brouillon) message('Prises synchronisées. ' + (manquante() < 0 ? 'Tu peux envoyer ta voix off.' : 'Continue la lecture.'));
+  } catch (e) {
+    if (e.statut === 409) {
+      n = index;
+      await afficher();
+      actif = true;
+      boutons();
+      await comparerPrises(e);
+    } else {
+      if (!attenteEnvoi.has(n)) await afficher();
+      message(e.message || INJOIGNABLE);
+    }
+  } finally { actif = false; boutons(); }
+};
+
 async function garder() {
   if (!brouillon || actif) return;
   actif = true;
   boutons();
   message('Envoi de la phrase…');
   try {
-    const r = await appel('/prise/' + n, {method: 'PUT', body: brouillon, headers: {'If-Match': basePrise}, octets: brouillon.size});
-    seance.prises[n] = r.prise;
-    if (seance.a_refaire) delete seance.a_refaire[n];
+    await deposer(n, brouillon, basePrise, revision);
     brouillon = null;
-    await stocker(id + '/' + n, 'delete').catch(() => {});
     const suite = manquante();
     if (suite >= 0) n = suite;
     await afficher();
-    if (suite < 0) message('Toutes les phrases sont prêtes. Tu peux encore les réécouter ou les refaire avant d’envoyer ta voix off.');
+    if (suite < 0 && !attenteEnvoi.size) message('Toutes les phrases sont prêtes. Tu peux encore les réécouter ou les refaire avant d’envoyer ta voix off.');
   } catch (e) {
-    const avant = basePrise;
-    if (e.statut === 409) {
-      try {
-        seance = await appel();
-        basePrise = seance.prises[n]?.hash ?? '-';
-      } catch { /* reprendre avec la connexion */ }
-      // Envoyée depuis une autre page ouverte : il n'y a plus rien à garder ici.
-      if (seance.etat !== 'ouverte') { fin(seance.etat === 'recu'); return; }
+    if (sauveLocalement && (!e.statut || e.statut >= 500 || e.statut === 429)) {
+      const garde = await modifierBrouillon(n, revision, {aEnvoyer: true, base: basePrise}).catch(() => false);
+      if (garde) {
+        attenteEnvoi.add(n);
+        const suite = manquante();
+        if (suite >= 0) { n = suite; await afficher(); }
+        message('Envoi interrompu. La prise reste sur ce téléphone.');
+        return;
+      }
     }
-    message((basePrise !== avant
-      ? 'Cette phrase avait déjà une autre prise gardée (depuis une autre page, peut-être). Appuie de nouveau sur « Garder cette prise » pour la remplacer.'
-      : e.message) + ' Ta prise reste sur ce téléphone.');
+    if (e.statut === 409) { await comparerPrises(e); return; }
+    message(e.message + (sauveLocalement ? ' Ta prise reste sur ce téléphone.' : ' Garde cette page ouverte pour conserver la prise.'));
   } finally { actif = false; boutons(); }
 }
 
 async function terminer() {
+  if (actif || rec || preparation || brouillon || attenteEnvoi.size || manquante() !== -1) return;
   actif = true;
   boutons();
   try {
@@ -496,7 +705,8 @@ async function charger(verifie = false) {
     seance = await appel();
     if (seance.etat !== 'ouverte') { fin(seance.etat === 'recu', verifie); return; }
     const reprise = await phraseEnBrouillon().catch(() => -1);
-    n = Number.isInteger(reprise) && reprise >= 0 && reprise < seance.phrases.length ? reprise : Math.max(0, manquante());
+    n = Number.isInteger(reprise) && reprise >= 0 && reprise < seance.phrases.length ? reprise
+      : manquante() >= 0 ? manquante() : (attenteEnvoi.values().next().value ?? 0);
     await afficher();
   } catch (e) {
     // Lien fermé, expiré ou refusé : réessayer ne changerait rien.
@@ -516,11 +726,12 @@ el('jeter').onclick = async () => {
   if (actif || rec || preparation) return;
   actif = true;
   boutons();
-  await stocker(id + '/' + n, 'delete').catch(() => {});
+  await modifierBrouillon(n, revision, null).catch(() => {});
+  attenteEnvoi.delete(n);
   await afficher();
 };
-el('avant').onclick = () => { n--; void afficher(); };
-el('apres').onclick = () => { n++; void afficher(); };
+el('avant').onclick = () => changerPhrase(n - 1);
+el('apres').onclick = () => changerPhrase(n + 1);
 el('fichier').onchange = async (e) => {
   const fichier = e.target.files[0];
   if (!fichier || actif || preparation || rec) return;

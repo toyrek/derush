@@ -82,6 +82,24 @@ console.log('— Un projet reçu : l’id d’un média sert de nom de dossier �
 
 console.log('— Ce que garde l’enregistrement (PUT /api/projet → appliquer) —');
 {
+  const dossier = path.join(racine,'Lecture seule');
+  const p = new Projet(dossier);
+  p.appliquer({titre:'Une première coupe'});
+  const disque = () => fs.readFileSync(p.fichier,'utf8');
+  const avant=disque(), horodatage=fs.statSync(p.fichier,{bigint:true}).mtimeNs;
+  const fenetre = new Projet(dossier);
+  fenetre.appliquer({titre:fenetre.d.titre,sequence:fenetre.d.sequence,montage:[],superpositions:[]});
+  fenetre.appliquer({titre:fenetre.d.titre});
+  essai('deux lectures de la fenêtre préservent la date et le fichier du projet chargé',
+    disque()===avant && fs.statSync(p.fichier,{bigint:true}).mtimeNs===horodatage);
+  essai('aucune copie inutile pour une lecture',fenetre.derniereSauvegarde===0);
+  fenetre.d.brief.objectif='À conserver';
+  fenetre.appliquer({titre:fenetre.d.titre});
+  essai('une modification en mémoire est sauvée même si elle ne vient pas du formulaire',JSON.parse(disque()).brief.objectif==='À conserver');
+  fenetre.appliquer({titre:'Le retour'});
+  essai('la lecture suivante retrouve le vrai changement',new Projet(dossier).d.titre==='Le retour');
+}
+{
   const dossier = path.join(racine, 'Projet étalonné');
   const P = new Projet(dossier);
   P.d.medias.push({id: 'M1', type: 'video', nom: 'a.mp4', chemin: path.join(racine, 'a.mp4'), duree: 10, audio: true, etat: 'pret', etapes: {}, clair: {cree_le: '2026-11-14T10:00:00Z', force: 'normal'}});

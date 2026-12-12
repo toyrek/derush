@@ -149,6 +149,27 @@ export function niveauFondu(fondu, dt, duree, pour = 'image') {
   return borner(g, 0, 1);
 }
 
+/**
+ * Remotion traduit chaque niveau de volume en un « if » imbriqué pour FFmpeg. Son arrondi à 98 niveaux
+ * suppose un volume entre 0 et 1. Au-dessus de 0 dB, une courbe ou un fondu peut dépasser la profondeur
+ * autorisée et faire échouer le mixage à la fin du rendu. On garde le gain de crête et des pas plus fins
+ * dans les sons faibles. Les points du montage et les pistes à volume constant ne changent pas.
+ */
+export function volumeDuRendu(p, debut, duree, fps) {
+  const amplitude = db => Math.pow(10, (db || 0) / 20);
+  const points = p.cles?.gain;
+  const fixe = amplitude(p.son.gain_db);
+  const fondu = p.fondu && p.fondu.quoi !== 'image' && (p.fondu.entree || p.fondu.sortie);
+  if (!fondu && !points?.length) return fixe;
+  const crete = points?.length ? amplitude(points.reduce((max, pt) => Math.max(max, pt.valeur), -Infinity)) : fixe;
+  return f => {
+    const t = (f + debut - p.debut.image) / fps;
+    const v = amplitude(valeurCle(p.cles, 'gain', t, p.son.gain_db)) * niveauFondu(p.fondu, f / fps, duree / fps, 'son');
+    if (crete <= 1 || duree <= 96 || v === 1) return v;
+    return crete * (Math.round(96 * Math.sqrt(v / crete)) / 96) ** 2;
+  };
+}
+
 /** Durée d'un effet posé (s). */
 export const dureeEffet = (modele) => { const d = CATALOGUE[modele]; return d ? d.duree ?? d.avant + d.apres : 1; };
 /**
@@ -280,7 +301,7 @@ function lignesSousTitres(etat) {
     const t = String(w.t ?? '').trim();
     if (!t) continue;
     const dernier = l?.mots.at(-1);
-    const colle = dernier && (/['’]$/.test(dernier.t) || /^['’]/.test(t) || /^-\p{L}/u.test(t)); // « l’ » reste avec le mot suivant, « ’un » et « -ce » avec le précédent
+    const colle = dernier && w.plan===l.plan && (/['’]$/.test(dernier.t) || /^['’,.…!?;:]/.test(t) || /^-\p{L}/u.test(t)); // « l’ » et la ponctuation restent avec leur mot, sans franchir une coupe
     const nouvelle = !l || (!colle && (l.mots.length >= maxMots || l.lettres + t.length > maxLettres || w.debut - l.fin > 0.4 || w.plan !== l.plan || /[.!?…]$/.test(dernier.t) || (mode !== 'phrase' && /,$/.test(dernier.t))));
     if (nouvelle) {
       if (l) lignes.push(l);

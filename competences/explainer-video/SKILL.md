@@ -5,6 +5,8 @@ description: À ouvrir pour faire une vidéo explicative animée de 30 à 90 sec
 
 # Explainer Video
 
+> **Dans Dérush, décembre 2026.** Prends le temps réel de chaque phrase comme repère commun aux images, au son et aux sous-titres. Dans Remotion, nomme une seule fois les instants clés en images et calcule les animations à partir de ces repères. Si la personne reprend une phrase, recale le repère et vérifie tous les événements qui en dépendent. Pour une vidéo sans narration, montre le mécanisme et limite les mots aux repères indispensables.
+
 > **Dans Dérush.** Ce savoir vient d'iart.ai (voir `SOURCE.md`). Il se fait ici avec les outils du dossier de
 > travail ; rien à installer.
 >

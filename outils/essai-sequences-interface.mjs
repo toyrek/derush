@@ -65,6 +65,15 @@ const json = (x) => JSON.stringify(x);
 
 // ——— 1. les petites aides, sans page ———
 const SQ = await import(pathToFileURL(path.join(D, 'public', 'sequences.js')).href);
+const {monteurActif} = await import(pathToFileURL(path.join(D, 'public', 'direction.js')).href);
+const modeleDelegue = {id: 'gpt-test', nom: 'GPT test', entrees: ['image', 'audio']};
+const delegation = {ia: {choisi: 'claude'}, modeles_ia: {codex: [modeleDelegue]},
+  en_cours: {moteur: 'codex', modele: 'gpt-test', qualite: 'max', effort: 'xhigh'}};
+essai('un montage délégué montre le modèle et la réflexion effectifs', monteurActif(delegation).modele === 'GPT test' &&
+  monteurActif(delegation).niveau === 'Très haute' && monteurActif(delegation).ecoute);
+delegation.en_cours.effort = 'ultra';
+essai('Ultra est distinct du mode persistant et ne change pas le choix habituel', monteurActif(delegation).niveau === 'Ultra' &&
+  delegation.ia.choisi === 'claude' && !monteurActif({ia: delegation.ia}));
 titre('Les petites aides de public/sequences.js');
 essai('la durée d’un onglet : « 0:09 », « 1:05 », « 1:02:03 », « 0:01 » pour un plan très court, rien pour une vidéo vide',
   SQ.dureeOnglet(9) === '0:09' && SQ.dureeOnglet(65.4) === '1:05' && SQ.dureeOnglet(3723) === '1:02:03' && SQ.dureeOnglet(0.4) === '0:01' && SQ.dureeOnglet(0) === '' && SQ.dureeOnglet(null) === '',
@@ -272,7 +281,13 @@ console.log('Encoded 1/1');
       await souris('mouseReleased', vers);
       await dormir(150);
     };
-    const touche = async (key, code = key, vk = 0, mod = 0) => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', {type, key, code, windowsVirtualKeyCode: vk, modifiers: mod}); await dormir(80); };
+    const touche = async (key, code = key, vk = 0, mod = 0) => {
+      for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', {
+        type, key, code, windowsVirtualKeyCode: vk, modifiers: mod,
+        ...(key === 'Enter' && type === 'keyDown' ? {text: '\r'} : {}),
+      });
+      await dormir(80);
+    };
     const taper = (texte) => cdp('Input.insertText', {text: texte});
     const capture = async (nom) => { if (!CAPTURES) return; fs.mkdirSync(CAPTURES, {recursive: true}); const {data} = await cdp('Page.captureScreenshot', {format: 'png'}); fs.writeFileSync(path.join(CAPTURES, `${nom}.png`), Buffer.from(data, 'base64')); };
     const appels = (re) => js(`window.__appels.filter((a) => ${re}.test(a.m + ' ' + a.u)).map((a) => a.corps)`);
@@ -301,6 +316,18 @@ console.log('Encoded 1/1');
         let corps = null;
         try { corps = opts.body ? JSON.parse(opts.body) : null; } catch { corps = null; }
         window.__appels.push({m, u, corps});
+        if (window.__manquants) {
+          if (u === '/api/medias/introuvables') return json({medias: window.__manquants});
+          if (u === '/api/choisir' && corps?.usage === 'retrouver') return json({chemins: ['/essai/jour']});
+          if (u === '/api/medias/retrouver') {
+            if (corps.confirmations) {
+              window.__choix = corps.confirmations;
+              window.__manquants = [];
+              return json({retrouves: 1, restants: []});
+            }
+            return json({retrouves: 0, restants: window.__manquants, propositions: window.__manquants});
+          }
+        }
         if (u.startsWith('/api/choisir') || u.startsWith('/api/moteurs/installer')) return json({erreur: 'coupé pendant l’essai'}, 400);
         if (u.startsWith('/api/lien')) return json({ok: true});
         if (m === 'POST' && /^\\/api\\/(claude\\/(demander|ajouter)|voix-off\\/questions|drive\\/chercher|conseil|publication)/.test(u)) return json({erreur: 'coupé pendant l’essai'}, 400);
@@ -309,6 +336,15 @@ console.log('Encoded 1/1');
       return true;
     })()`);
     await jusqua('window.derush.claude() && window.derush.claude().versions && window.derush.claude().versions.length', 15000);
+    await js(`window.__manquants = [{id:'M1', nom:'Plan [abcde12345].mp4', fichier:'Plan complet.mp4', chemin:'/essai/jour/Plan complet.mp4'}]; window.dispatchEvent(new Event('focus'))`);
+    await jusqua("document.querySelector('[data-retrouver]')");
+    await clic('[data-retrouver]');
+    essai('un nom raccourci demande confirmation et laisse le choix vide', await jusqua("document.querySelector('[data-relier]:disabled')") &&
+      /Plan complet/.test(await texteDe('.liens-medias')));
+    await clic('.liens-medias input');
+    await clic('[data-relier]');
+    essai('le chemin coché est confirmé et la bande disparaît', await jusqua("window.__choix?.[0]?.chemin === '/essai/jour/Plan complet.mp4' && !document.querySelector('#medias-manquants')"));
+    await js('delete window.__manquants');
     await capture('01-une-video');
     essai('pas d’onglets : la barre des vidéos est cachée, le « + Vidéo » est dans les outils de la timeline',
       await js("document.querySelector('#sequences').classList.contains('cache') && !document.querySelector('#b-seq-plus').classList.contains('cache')"));
@@ -318,6 +354,57 @@ console.log('Encoded 1/1');
     const V1 = await js('window.derush.videos.ouverte()');
     essai('deux plans posés dans la vidéo, enregistrés (avec la vidéo ouverte dans la requête)',
       contenuSurDisque(V1)?.length === 2 && (await appels('/PUT \\/api\\/projet/')).some((c) => c?.sequence === V1), contenuSurDisque(V1));
+
+    titre('Impact de la vidéo active');
+    await clic('#b-impact');
+    essai('les deux plans ont une courbe de rythme',await jusqua("document.querySelector('.imp-barres button')",4000));
+    await dormir(350);
+    await capture('01-impact');
+    essai('la fenêtre tient dans la largeur et les actions restent visibles',await js("document.querySelector('.imp-corps')?.scrollWidth <= document.querySelector('.imp-corps')?.clientWidth && document.querySelector('#imp-plan')?.getBoundingClientRect().bottom < innerHeight"));
+    await js("(()=>{const e=document.querySelector('#imp-genre');if(e){e.value='musique';e.dispatchEvent(new Event('change',{bubbles:true}));}})()");
+    essai('un clip ne demande pas de combler les silences',await jusqua("document.querySelector('#imp-voix')?.value==='libre' && document.querySelector('.imp-grille aside h4')?.textContent==='Clip et musique'",3000));
+    await clic('#imp-retenir');
+    essai('le profil est retenu pour cette vidéo',await jusqua("document.querySelector('#imp-info')?.textContent.includes('Choix retenus')",3000));
+    await clic('[data-imp-onglet=reactions]');
+    essai('les prises ont une vue dédiée',await jusqua("document.querySelector('.imp-corps h4')?.textContent.includes('Voix à retrouver')",2000));
+    await clic('[data-imp-onglet=tendances]');
+    essai('le sujet est vide et la recherche reste au repos',await js("document.querySelector('#imp-sujet')?.value==='' && !document.querySelector('#imp-arreter')"));
+    await capture('01-tendances');
+    await clic('[data-imp-onglet=versions]');
+    essai('les deux derniers exports sont lisibles côte à côte',await jusqua("document.querySelectorAll('.imp-version video').length===2 && Array.from(document.querySelectorAll('.imp-version video')).every(v=>v.readyState>=1)",5000));
+    await js("(()=>{const a=document.querySelector('[data-imp-version=A]'),b=document.querySelector('[data-imp-version=B]');if(!a||!b)return;a.value=b.value;a.dispatchEvent(new Event('change',{bubbles:true}));})()");
+    essai('choisir le même export inverse les deux lecteurs',await js("document.querySelector('[data-imp-version=A]')?.value!==document.querySelector('[data-imp-version=B]')?.value"));
+    await clic('[data-imp-mesure="A"]');
+    essai('les mesures du premier export se font localement sans conseiller',await jusqua("document.querySelector('.imp-version .imp-mesures') && document.querySelector('#imp-info')?.textContent.includes('enregistrées')",25000));
+    await js("document.querySelector('.imp-version video')?.play().catch(()=>{})");
+    await js("document.querySelectorAll('.imp-version video')[1]?.play().catch(()=>{})");
+    essai('écouter le second lecteur interrompt le premier',await jusqua("document.querySelectorAll('.imp-version video').length===2 && document.querySelectorAll('.imp-version video')[0].paused && !document.querySelectorAll('.imp-version video')[1].paused",1500));
+    await capture('01-versions');
+    await clic('#imp-fermer');
+    await clic('#b-impact');
+    essai('la réouverture reprend le rythme de cette vidéo',await jusqua("document.querySelector('#imp-genre')?.value==='musique'",3000));
+    await dormir(380);
+    await clic('.imp-barres button');
+    essai('cliquer dans la courbe ramène au montage',await jusqua("document.querySelector('#voile').classList.contains('cache')",2500));
+    // Trois exports factices du banc, chacun avec sa propre courbe. Aucun service ne reçoit de données.
+    const {outilsEditoriaux}=await import('../lib/atelier-editorial.mjs');
+    const {fichierLivre}=await import('../lib/livraison.mjs');
+    const importer=outilsEditoriaux(()=>P0).importer_retention;
+    for(const [i,video] of fs.readdirSync(VIDEOS).filter(n=>n.endsWith('.mp4')).entries()){
+      importer({video,revision:fichierLivre(P0,video),duree:video.endsWith('-3.mp4')?2:3,
+        points:[{temps:0,pourcent:100},{temps:1,pourcent:80-i*5},{temps:2,pourcent:72-i*5}]});
+    }
+    await clic('#b-impact');
+    await jusqua("document.querySelector('#imp-retention')",3000);
+    await dormir(380);
+    await clic('#imp-retention');
+    essai('Impact mène à la rétention de la livraison',await jusqua("document.querySelector('[data-comparer-avec]')",4000));
+    await js("(()=>{const e=document.querySelector('[data-comparer-avec]');if(e){e.selectedIndex=1;e.dispatchEvent(new Event('change',{bubbles:true}));}})()");
+    essai('les courbes sont reliées à deux exports et comparées à temps égal',await jusqua("document.querySelectorAll('.imp-courbes polyline').length===2 && document.querySelectorAll('[data-instant]').length===3",3000));
+    await capture('01-courbes');
+    await clic('[data-instant="1"]');
+    essai('la seconde de la mesure choisie est visible dans le lecteur',await jusqua("document.querySelector('[data-film]')?.currentTime===1",2000));
+    await clic('.feuille-atelier [data-fermer]');
 
     titre('« + » : une copie de la vidéo, dans un onglet');
     await clic('#b-seq-plus');
@@ -529,6 +616,316 @@ console.log('Encoded 1/1');
     const d = disque();
     essai('relu sur le disque : cinq vidéos, leurs noms, la vidéo ouverte', d.sequences.length === 5 && d.sequences.map((s) => s.nom).join() === 'Vidéo 1 (copie),Vendredi,Le matin,Le temple,Version 1 de l’IA · 3' && d.sequence === avant, d.sequences.map((s) => s.nom));
     essai('aucune IA lancée, rien d’installé, aucune boîte confirm()', !(await appels('/(claude\\/demander|moteurs\\/installer)/')).length && (await js('window.__confirm.length')) === 0);
+    titre('Dérusher, éprouver le rythme et créer une première coupe');
+    await jusqua("!document.querySelector('#notes .erreur')",10000);
+    const exemples = ['On est arrivés six heures en avance.', 'Incroyable !', 'Le dernier train vient de partir.'];
+    for (const [k,texte] of exemples.entries()) {
+      const mots = texte.split(' ').map((t,i) => ({t,d:.4+i*.29,f:.66+i*.29,p:i===2?.48:.96}));
+      fs.writeFileSync(path.join(ctx.P.dossierMedia(ctx.P.d.medias[k].id),'mots.json'),json({mots}));
+    }
+    await clic('#b-derusher');
+    const pret = await jusqua("document.querySelectorAll('.de-ligne').length>=2 && document.querySelector('.de-coupe[aria-busy=false]')",6000);
+    essai('les trois rushes sont identifiés, le rendu de l’IA reste à part', (await texteDe('.de-entete [data-bilan]')).includes('3 vidéos'));
+    essai('les paroles du dossier de test entrent dans une proposition sans modifier la timeline',
+      pret && disque().sequence===avant && disque().sequences.length===5,await texteDe('.de-coupe'));
+    await dormir(380);
+    await capture('18-derushage');
+    if (pret) {
+      const repris = () => js("Array.from(document.querySelectorAll('.de-ligne'), l=>l.dataset.id)");
+      const ordre = await repris();
+      const variante = await js("!!document.querySelector('[data-debut=B]')");
+      essai('deux débuts possibles sur la même durée', variante);
+      if (variante) {
+        essai('une seule vidéo par défaut',await js("!document.querySelector('[data-variantes]').checked && document.querySelector('.de-coupe [data-action=creer]').textContent.includes('une vidéo')"));
+        await clic('[data-variantes]');
+        essai('la création groupée annonce le nombre de vidéos à créer',await js("document.querySelector('.de-coupe [data-action=creer]').textContent.includes('2 vidéos')"));
+        await clic('[data-debut=B]');
+        essai('écouter B joue la réaction avec le raccord suivant sans toucher à la coupe',await jusqua("document.querySelector('.de-voir')?.getAttribute('aria-current')==='true' && document.querySelector('[data-debut=B]')?.getAttribute('aria-pressed')==='true'",4200) && json(await repris())===json(ordre));
+        await capture('18a-debuts');
+        await clic('[data-action=adopter]');
+        const autre = await repris();
+        essai('retenir B change le début et garde les autres plans dont la fin',autre[0]===ordre[1] && autre.at(-1)===ordre.at(-1) && autre.length===ordre.length && disque().sequence===avant);
+        await clic('.de-coupe [data-action=retablir]');
+      }
+      await clic('.de-ligne [data-action=descendre]');
+      essai('les flèches déplacent un plan sans perdre la sélection', (await repris())[1]===ordre[0]);
+      await clic('.de-ligne [data-action=retirer]');
+      essai('le plan est écarté de la coupe seulement', (await repris()).length===ordre.length-1);
+      essai('un extrait en moins annule la demande de variantes',await js("!document.querySelector('[data-variantes]').checked && !document.querySelector('.de-variantes').offsetWidth"));
+      await clic('.de-coupe [data-action=retablir]');
+      essai('rétablir retrouve la proposition dans son ordre initial',json(await repris())===json(ordre));
+      await clic('.de-legende [data-action=planche]');
+      const planche=await jusqua("document.querySelectorAll('.de-triplet').length===3 && document.querySelectorAll('.de-triplet [data-action=instant]:enabled').length===9",20000);
+      essai('une planche montre trois vues par extrait sans créer de vidéo',planche && disque().sequences.length===5 && disque().sequence===avant, await texteDe('.de-info'));
+      if (planche) {
+        await dormir(280);
+        essai('les images des trois plans apparaissent dans la vue en grille',await js("[...document.querySelectorAll('.de-triplet [data-action=instant]')].every(e=>getComputedStyle(e).backgroundImage.startsWith('url(') && e.offsetWidth>50 && e.offsetHeight>40)"));
+        await capture('18aa-planche');
+        const cible='.de-triplet:nth-of-type(2) [data-action=instant]:nth-child(2)';
+        const t=await js('Number(document.querySelector('+json(cible)+').dataset.temps)');
+        await clic(cible);
+        essai('cliquer sur une image ouvre le bon rush en pause au temps de la case',
+          await jusqua("document.querySelector('.de-triplet:nth-of-type(2) .de-voir')?.getAttribute('aria-current')==='true' && document.querySelector('.de-moniteur video').paused && Math.abs(document.querySelector('.de-moniteur video').currentTime-"+t+")<.04",4000));
+        const dureeAvant=await js("document.querySelector('.de-transport input').max");
+        const choixAvant=await texteDe('[data-total]');
+        await clic('[data-action=autour]');
+        essai('voir autour ajoute les marges disponibles au lecteur seul',
+          await jusqua("Number(document.querySelector('.de-transport input').max)>"+dureeAvant+" && !document.querySelector('.de-position').hidden && !document.querySelector('.de-moniteur video').paused",2500) &&
+          choixAvant===await texteDe('[data-total]') && disque().sequences.length===5);
+        essai('un repère signale le passage à la suite du rush',await jusqua("document.querySelector('.de-position').textContent==='Après l’extrait'",2900));
+        await clic('[data-action=autour]');
+        essai('revenir à la réplique rétablit les temps exacts',
+          await js("document.querySelector('.de-transport input').max==="+json(dureeAvant)+" && document.querySelector('.de-position').hidden"));
+        await clic('.de-legende [data-action=planche]');
+        essai('fermer la planche conserve tous les plans dans leur ordre',json(await repris())===json(ordre));
+      }
+      await clic('[data-onglet=reaction]');
+      essai('l’onglet Réactions retrouve le passage par ses mots', await jusqua("document.querySelector('.de-ligne[data-role=reaction]') && document.querySelector('.de-liste').textContent.includes('Incroyable')",2500));
+      await clic('.de-ligne [data-action=voir]');
+      essai('l’extrait se lit à partir du temps source dans le lecteur local',await jusqua("document.querySelector('.de-apercu video')?.currentTime > .45",4000));
+      await clic('[data-onglet=choix]');
+      await clic('.de-coupe [data-action="enchaîner"]');
+      essai('la lecture de la coupe passe au deuxième plan',await jusqua("document.querySelectorAll('.de-voir')[1]?.getAttribute('aria-current')==='true'",5000));
+      await clic('[data-onglet=illustration]');
+      await dormir(360);
+      await capture('18b-illustrations');
+      await clic('[data-onglet=choix]');
+      for (const [width,height] of [[1280,720],[1024,640]]) {
+        await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+        await dormir(300);
+        const visible = await js(`['.de-form [type=submit]','.de-voir','.de-coupe [data-action=creer]','.de-coupe [data-action=brouillon]','.de-coupe [data-action=son]'].every(s=>{
+          const el=document.querySelector(s), b=el.getBoundingClientRect();return b.width>0 && b.height>0 && b.bottom<=innerHeight && b.right<=innerWidth && el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
+        }) && ![...document.querySelectorAll('.de-zone,.de-tabs,.de-form,.de-pied,.de-liste')].some(e=>e.scrollWidth>e.clientWidth+1)`);
+        essai(`l’atelier reste lisible et ses commandes accessibles en ${width} × ${height}`,visible);
+        await capture(`18c-derushage-${width}`);
+      }
+      await cdp('Emulation.clearDeviceMetricsOverride');
+      await clic('.de-coupe [data-action=brouillon]');
+      essai('le plan devient un brouillon non envoyé, les médias sont cités avec leurs temps',
+        await jusqua("document.querySelector('#cl-texte')?.value.includes('temps source') && !document.querySelector('.de-coupe')",3000)
+        && !(await appels('/(claude\\/demander|medias\\/analyser)/')).length && disque().sequences.length===5);
+      await clic('#b-derusher');
+      await jusqua("document.querySelectorAll('.de-ligne').length>=2",3000);
+      await js("const s=document.querySelector('.de-form [name=duree]');s.value=15;s.dispatchEvent(new Event('input',{bubbles:true}));true");
+      essai('changer la cible impose un nouveau calcul avant de créer',await js("document.querySelector('.de-coupe [data-action=creer]')?.disabled"));
+      await clic('.de-form [type=submit]');
+      await jusqua("document.querySelector('.de-coupe [data-total]')?.textContent.endsWith('/ 15 s')",2500);
+      await clic('.de-ligne [data-action=descendre]');
+      const pris=await js("Array.from(document.querySelectorAll('.de-description>span'),b=>b.textContent.match(/M\\d+/)?.[0])");
+      await clic('.de-coupe [data-action=finition]');
+      const finPret=await jusqua("document.querySelector('.de-option [data-garder=voix]')",12000);
+      essai('les niveaux des voix sont proposés sans changement sur le disque',finPret && disque().sequence===avant && disque().sequences.length===5,await texteDe('.de-coupe'));
+      if (finPret) {
+        await clic('[data-garder=voix]');
+        await clic('.de-finition summary');
+        await dormir(260);
+        essai('le niveau de chaque passage est visible avant création',await js("document.querySelectorAll('.de-mesure').length>=2 && document.querySelector('[data-resume]').textContent.includes('équilibrées')"));
+        await jusqua("!document.querySelector('#notes .note')",6200);
+        await capture('18d-finition');
+        await clic('.de-finition summary');
+        await clic('.de-relecture summary');
+        await clic('[data-doutes]');
+        essai('les paroles incertaines se retrouvent sans masquer les réglages',await js("document.querySelectorAll('.de-replique').length===3 && [...document.querySelectorAll('.de-replique')].filter(q=>q.offsetWidth).length>0 && [...document.querySelectorAll('.de-replique[data-doute=false]')].every(q=>!q.offsetWidth)"));
+        await clic('[data-doutes]');
+        await js("(()=>{const z=document.querySelector('.de-replique textarea');z.value='C’est incroyable !';z.dispatchEvent(new Event('input',{bubbles:true}));})()");
+        essai('corriger une réplique prépare la piste de la copie',await js("document.querySelector('[data-garder=texte]').checked && document.querySelector('[data-resume]').textContent.includes('Texte relu')"));
+        await capture('18e-relecture');
+        await clic('.de-coupe [data-action=finition]');
+        await clic('[data-debut=A]');
+        await clic('[data-action=adopter]');
+        essai('l’autre début reprend le mixage sans perdre le texte',await jusqua("document.querySelector('[data-retenu]')?.textContent==='A retenu' && document.querySelector('[data-resume]').textContent.includes('Voix équilibrées')",4500));
+        await clic('.de-coupe [data-action=finition]');
+        essai('la correction suit sa réplique au nouveau rang',await jusqua("document.querySelectorAll('.de-replique textarea')[1]?.value==='C’est incroyable !' && document.querySelectorAll('.de-replique textarea')[0]?.value!=='C’est incroyable !'",2000));
+        await clic('.de-coupe [data-action=finition]');
+        await clic('[data-debut=B]');
+        await clic('[data-action=adopter]');
+        await jusqua("document.querySelector('[data-retenu]')?.textContent==='B retenu' && document.querySelector('.de-coupe[aria-busy=false]')",4500);
+        await clic('.de-coupe [data-action=finition]');
+        await clic('.de-relecture summary');
+        essai('on peut revenir au début B avec la même correction',await jusqua("document.querySelector('.de-replique textarea')?.value==='C’est incroyable !'",2500));
+        await clic('.de-replique [data-action=voir]');
+        essai('chaque réplique peut être écoutée indépendamment', await jusqua("document.querySelector('.de-detail').textContent.includes('Réplique 1') && !document.querySelector('.de-moniteur video').paused",3500));
+        await clic('.de-coupe [data-action=enchaîner]');
+        essai('la lecture avec finition reprend la sélection',await jusqua("document.querySelector('.de-moniteur video').currentTime>.3 && !document.querySelector('.de-moniteur video').paused",3500));
+        await clic('.de-coupe [data-action=enchaîner]');
+        essai('la pause interrompt aussi les inserts',await js("[...document.querySelectorAll('.de-moniteur video')].every(v=>v.paused)"));
+      }
+      await clic('[data-variantes]');
+      await clic('.de-coupe [data-action=creer]');
+      const creee = await jusqua("window.derush.videos.liste().length===7 && !document.querySelector('.de-coupe')",5000);
+      const d2=disque();
+      const [versionA,versionB]=d2.sequences.slice(5);
+      essai('la variante A garde le texte corrigé sur le bon plan et possède ses propres identifiants',
+        versionA?.nom.startsWith('A · ') && versionB?.nom.startsWith('B · ') && d2.sequence===versionB.id &&
+        d2.textes_par_sequence?.[versionA.id]?.langues.fr[1]?.texte==='C’est incroyable !' &&
+        versionA.montage[1].media===d2.montage[0].media && versionA.montage[1].id!==d2.montage[0].id &&
+        d2.montage[0].titre==='C’est incroyable !' && versionA.montage[1].titre===d2.montage[0].titre &&
+        versionA.montage[1].son.gain_db===d2.montage[0].son.gain_db);
+      const piste=d2.textes_par_sequence?.[d2.sequence];
+      essai('la réplique corrigée est dans la nouvelle piste et non dans la vidéo de départ',piste?.langues?.[piste.active]?.[0]?.texte==='C’est incroyable !' && json(d2.textes_par_sequence?.[avant])===json(d.textes_par_sequence?.[avant]));
+      essai('les voix des rushes sont ajustées dans la copie',d2.montage.some(x=>Math.abs(x.son?.gain_db||0)>.1));
+      essai('la coupe choisie est ouverte et suit l’ordre validé',creee && d2.sequence!==avant && json(d2.montage.map(m=>m.media))===json(pris),[pris,d2.montage.map(m=>m.media),await texteDe('#feuille')]);
+      essai('les plans de la vidéo de départ sont inchangés',json(d2.sequences.find(s=>s.id===avant).montage)===json(d.montage));
+      await dormir(420);
+      essai('le plan préparé pour une autre vidéo ne remplit pas le brouillon de celle-ci',await jusqua("document.querySelector('#cl-texte')?.value===''",2400));
+      await jusqua("!document.querySelector('#notes .note')",6200);
+      await capture('19-premiere-coupe');
+      await js("(()=>{const z=document.querySelector('#cl-texte');z.value='Pour la nouvelle coupe';z.dispatchEvent(new Event('input',{bubbles:true}));})()");
+      await js('window.derush.videos.activer('+json(avant)+')');
+      essai('l’ancien onglet retrouve son brouillon de montage en revenant',await jusqua("document.querySelector('#cl-texte')?.value.includes('temps source')",3000));
+      await js('window.derush.videos.activer('+json(d2.sequence)+')');
+      essai('la nouvelle vidéo garde son propre texte et rien ne part au monteur',await jusqua("document.querySelector('#cl-texte')?.value==='Pour la nouvelle coupe'",3000) && !(await appels('/(claude\\/demander|medias\\/analyser)/')).length);
+    }
+    if (await js("!!document.querySelector('.de-coupe')")) await touche('Escape','Escape',27);
+    titre('Un accès commun aux outils, vidéos et paroles du projet');
+    await jusqua("!document.querySelector('#notes .note')",6200);
+    const rechercher=async q=>js("(()=>{const z=document.querySelector('.recherche-projet input');z.value="+json(q)+";z.dispatchEvent(new Event('input',{bubbles:true}));})()");
+    await clic('#b-recherche');
+    const rechercheOuverte=await jusqua("document.activeElement?.matches('.recherche-projet input') && document.querySelectorAll('.re-choix').length>6",3000);
+    essai('la recherche donne le focus au champ et propose les outils et les vidéos',rechercheOuverte);
+    if (rechercheOuverte) {
+      await dormir(330);
+      await capture('19a-recherche');
+      await touche('ArrowDown','ArrowDown',40);
+      essai('les flèches déplacent le choix au clavier',await js("document.querySelector('.re-choix[aria-selected=true]')?.textContent.includes('Studio voix')"));
+      await rechercher('premiere coupe');
+      essai('un nom de vidéo sans accents retrouve son onglet',await js("document.querySelector('#re-resultats')?.textContent.includes('Première coupe')"));
+      await rechercher('heures');
+      const retrouve=await jusqua("document.querySelector('#re-resultats [aria-label=\"Dans les paroles\"]')?.textContent.includes('six heures')",5000);
+      essai('un mot prononcé retrouve le rush et son repère',retrouve,await texteDe('#re-resultats'));
+      if(retrouve) {
+        await capture('19b-paroles');
+        await touche('Enter','Enter',13);
+        essai('Entrée ouvre l’extrait avec ses bornes sans le poser',await jusqua("window.derush.ui().src.id==='M1' && window.derush.ui().src.sortie>0 && !document.querySelector('.recherche-projet')",2500) && disque().sequences.length===7);
+      } else await touche('Escape','Escape',27);
+      await touche('k','KeyK',75,2);
+      essai('Ctrl K rouvre la recherche',await jusqua("document.querySelector('.recherche-projet input')",2000));
+      if(await js("!!document.querySelector('.recherche-projet input')")) {
+        await rechercher('studio voix');
+        await touche('Enter','Enter',13);
+        essai('un outil trouvé s’ouvre sans déclencher d’envoi',await jusqua("document.querySelector('#feuille').textContent.toLowerCase().includes('voix') && !document.querySelector('.recherche-projet')",3000));
+        await touche('Escape','Escape',27);
+      }
+    }
+    titre('Retrouver un projet et découvrir Dérush au clavier');
+    await clic('#b-biblio');
+    const biblio = await jusqua("document.querySelector('#recherche-projets') && document.querySelector('.projet .affiche')");
+    essai('les vidéos du même projet partagent sa carte dans la bibliothèque', biblio && await js("document.querySelectorAll('.grille-projets .projet').length === 1"));
+    if (biblio) {
+      await jusqua("!document.querySelector('#notes .note')",6000);
+      await capture('20-projets');
+      essai('l’accueil signale la vidéo active, le dérushage et le studio dans le dernier projet',
+        await js("document.querySelector('.bi-recent .bi-detail')?.textContent.includes('Première coupe') && !!document.querySelector('.bi-recent [data-b=derusher]') && !!document.querySelector('.bi-recent [data-b=voix]')"));
+      await clic('.bi-disposition [data-mode=liste]');
+      essai('la vue liste conserve toutes les vidéos du projet et le raccourci des livraisons', await js("!!document.querySelector('.bi-liste .projet .biblio-livraisons')"));
+      await clic('.bi-disposition [data-mode=grille]');
+      await js("(()=>{const e=document.querySelector('#etat-projets');e.value='prises';e.dispatchEvent(new Event('change'));})()");
+      essai('filtrer sur les voix reçues écarte un projet sans voix invitée',await js("!document.querySelector('.grille-projets .projet')"));
+      await clic('[data-b=effacer-recherche]');
+      await touche('f', 'KeyF', 70, 2);
+      essai('Ctrl+F amène à la recherche de projets', await js("document.activeElement.id === 'recherche-projets'"));
+      await taper('éssai JAPON');
+      essai('les mots sont cherchés dans le désordre, sans tenir compte des accents ni des majuscules', await js("document.querySelectorAll('.grille-projets .projet').length === 1"));
+      await taper(' introuvable');
+      essai('une recherche vide de résultats offre de tout réafficher', await js("!document.querySelector('.grille-projets .projet') && !!document.querySelector('[data-b=effacer-recherche]')"));
+      await clic('[data-b=effacer-recherche]');
+      essai('effacer ramène le projet et le curseur', await js("!!document.querySelector('.projet .affiche') && document.activeElement.id === 'recherche-projets' && !document.activeElement.value"));
+      await clic('[data-b=nouveau]');
+      essai('créer un projet expose les cinq modes et laisse le nom modifiable au clavier',
+        await js("document.querySelectorAll('.creation .mode-carte').length === 5 && document.activeElement.matches('.creation input')"));
+      await touche('Escape', 'Escape', 27);
+      essai('annuler revient au bouton de création', await js("document.activeElement.matches('[data-b=nouveau]')"));
+      await clic('#biblio-menu summary');
+      await clic('[data-b=tutoriel]');
+      await touche('ArrowRight', 'ArrowRight', 39);
+      essai('le tutoriel annonce l’étape atteinte avec la flèche droite', await js("document.querySelector('.tuto [aria-current=step]')?.dataset.aller === '1'"));
+      await js("document.querySelector('.tuto [data-tuto=precedent]').focus()");
+      await touche('Enter', 'Enter', 13);
+      essai('Entrée sur Précédent revient au premier geste', await js("document.querySelector('.tuto [aria-current=step]')?.dataset.aller === '0'"));
+      await clic('[data-tuto=pause]');
+      essai('la lecture des scènes se met en pause', await js("!!document.querySelector('.tuto.pause .ts-mode') && getComputedStyle(document.querySelector('.tuto .ts-mode')).animationPlayState === 'paused'"));
+      await touche('Escape', 'Escape', 27);
+      essai('Échap quitte le tutoriel sans créer de projet', await jusqua("!document.querySelector('.tuto')") && await js("document.querySelectorAll('.grille-projets .projet').length === 1"));
+      await clic('.bi-recent [data-b=derusher]');
+      const raccourci = await jusqua("document.querySelectorAll('.de-ligne').length>=2",6000);
+      essai('dérusher depuis la bibliothèque retrouve le bon projet et ses passages',raccourci);
+      if(raccourci)await clic('.de-coupe [data-action=fermer]');
+      await clic('#b-biblio');
+      await jusqua("!!document.querySelector('.bi-recent [data-b=voix]')");
+      titre('De la bibliothèque aux prises du téléphone');
+      const invitee = new Projet(PROJET), seqVoix=invitee.d.sequence, seance='voix-essai';
+      for (const plan of invitee.d.montage) plan.son.actif=false;
+      const cheminVoix=path.join(RUSHES,'narration.mp4');
+      ff(['-f','lavfi','-i','sine=frequency=340:duration=2','-c:a','aac',cheminVoix]);
+      const maVoix=await Mx.ajouterMedia(invitee,cheminVoix,ctx.file,{voix_invitee:{seance,sequence:seqVoix}});
+      await ctx.file.vide(); invitee.sauver();
+      const prises=[{numero:1,texte:'On avait une heure.',ton:'Confidence',entree:0,sortie:1,debut_film:.2,fin_film:1.6},
+        {numero:2,texte:'Le train est arrivé.',pause:'Un temps.',entree:1,sortie:2,debut_film:2,fin_film:3.5}];
+      ctx.studioVoix.liste=()=>[{seance,sequence:seqVoix,titre:'Le dernier train',etat:'recue',phrases:2,recues:2,media:maVoix.id,media_nom:'Narration',passages:prises}];
+      await clic('.bi-recent [data-b=voix]');
+      const studioOuvert=await jusqua("!!document.querySelector('.studio-prises [data-action=inspecter]')",6000);
+      essai('le studio retrouve la séance reçue de cette vidéo',studioOuvert,await texteDe('#feuille'));
+      if(studioOuvert){
+        await clic('.studio-prises [data-action=inspecter]');
+        const regie=await jusqua("document.querySelectorAll('.sv-prise').length===2 && !document.querySelector('.sv-validation [data-action=caler]')?.disabled",6000);
+        essai('les deux prises du studio ont leur durée et leurs repères',regie,await texteDe('#feuille'));
+        if(regie) {
+          await dormir(350);
+          await capture('21-voix-recues');
+          await clic('.sv-prise [data-action=ecouter]');
+          essai('une prise démarre à la demande',await js("document.querySelector('.sv-prise [data-action=ecouter]').getAttribute('aria-pressed')==='true'"));
+          await clic('.sv-prise input');
+          await clic('.sv-validation [data-action=reprise]');
+          essai('en reprise seule la deuxième phrase revient dans le formulaire avec son vrai repère',
+            await jusqua("document.querySelectorAll('[data-phrases] [data-dit]').length===1 && document.querySelector('[data-phrases] [data-dit]').value==='Le train est arrivé.' && document.querySelector('[data-phrases] [data-debut]').value==='2'"));
+          await dormir(450);
+          await capture('22-reprise');
+          essai('une reprise partielle ne peut pas écraser le prompteur complet',await js("document.querySelector('.studio-prises [data-action=sauver]').hidden"));
+          await clic('.studio-prises [data-action=restaurer]');
+          await clic('.studio-prises [data-action=inspecter]');
+          await jusqua("document.querySelectorAll('.sv-prise').length===2");
+          await clic('.sv-validation [data-action=caler]');
+          const copieVoix=await jusqua("window.derush.videos.liste().length===8 && !document.querySelector('.studio-prises')",7000);
+          essai('une copie du montage accueille les deux prises sans vider les autres vidéos',copieVoix && disque().superpositions.filter(t=>t.voix_off).length===2,await texteDe('#feuille'));
+          await clic('#b-inviter-voix');
+          const titres=await jusqua("document.querySelector('.studio-prises [data-action=timeline]')?.hidden===false",3500);
+          if(titres)await clic('.studio-prises [data-action=timeline]');
+          essai('les titres et les temps de la timeline peuvent être relus sans invitation',
+            titres && await js("document.querySelectorAll('[data-phrases] [data-dit]').length===2 && document.querySelector('[data-phrases] [data-debut]').value==='0.2'")
+            && !(await appels('/(inviter_voix_off|preparer_script_voix)/')).length);
+          await dormir(390);await capture('23-timeline-voix');
+          await clic('.studio-prises [data-toutes]');
+          essai('aucune phrase cochée, le bouton d’invitation se désactive',await js("document.querySelector('.studio-prises [data-action=inviter]').disabled"));
+          await clic('.studio-prises [data-phrases] fieldset:last-child [data-a-dire]');
+          essai('une phrase sur deux est destinée au téléphone',await js("document.querySelector('[data-compte]').textContent.includes('1 sur 2') && document.querySelector('[data-toutes]').indeterminate"));
+          let recu=null;
+          ctx.studioVoix.creer=async(p,x)=>{recu=x;throw new Error('Fin du test local de sélection, aucun lien ouvert.');};
+          await clic('.studio-prises [data-action=inviter]');
+          await jusqua("document.querySelector('.studio-prises [data-etat]').textContent.includes('Fin du test local')",3000);
+          essai('l’invitation se limite au second texte et ne contient pas la première phrase',recu?.phrases?.length===1 && recu.phrases[0].texte===prises[1].texte && !json(recu).includes(prises[0].texte),recu);
+          await clic('.studio-prises [data-fermer]');
+          const actuelle=ctx.P, sourceVoix=actuelle.d.sequence;
+          const voix2=path.join(RUSHES,'seconde-lecture.mp4');
+          ff(['-f','lavfi','-i','sine=frequency=510:duration=1','-c:a','aac',voix2]);
+          const seconde=await Mx.ajouterMedia(actuelle,voix2,ctx.file,{voix_invitee:{seance:'secondevoix',sequence:sourceVoix}});
+          await ctx.file.vide();actuelle.sauver();
+          ctx.studioVoix.liste=()=>[{seance:'secondevoix',sequence:sourceVoix,titre:'Reprise du train',etat:'recue',phrases:1,recues:1,media:seconde.id,
+            media_nom:'Seconde lecture',passages:[{...prises[1],numero:1,entree:0,sortie:1}]}];
+          await clic('#b-inviter-voix');
+          if (await jusqua("!!document.querySelector('.studio-prises [data-action=inspecter]')",6000))await clic('.studio-prises [data-action=inspecter]');
+          const remplacer=await jusqua("document.querySelector('[data-remplacer]') && document.querySelector('.sv-validation [data-action=caler]')?.disabled",6000);
+          essai('la prise refaite retrouve sa phrase mais attend un accord avant remplacement',remplacer,await texteDe('#feuille'));
+          if(remplacer){
+            await clic('[data-remplacer]');await dormir(300);await capture('24-remplacer');
+            await clic('.sv-validation [data-action=caler]');
+            const remplacee=await jusqua("window.derush.videos.liste().length===9 && !document.querySelector('.studio-prises')",7000);
+            const dd=disque(),m=dd.superpositions.filter(x=>x.voix_off).map(x=>x.media);
+            essai('la seconde prise remplace uniquement la voix choisie sur une autre copie',remplacee && json(m)===json([maVoix.id,seconde.id]) &&
+              dd.sequences.find(s=>s.id===sourceVoix).superpositions.every(x=>x.media!==seconde.id),[m,await texteDe('#feuille')]);
+          }
+        }
+      }
+    }
     const errs = erreursPage.filter((e) => !/favicon/i.test(e));
     essai('aucune erreur dans la page', !errs.length, errs.slice(0, 5));
     const errServeur = journalServeur.filter((l) => /TypeError|ReferenceError|SyntaxError/.test(l));

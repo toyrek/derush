@@ -1,4 +1,4 @@
-/* Dérush — le tutoriel animé (tuto.js). Six scènes de 520 × 300, dessinées en HTML et animées ici, en boucle. */
+/* Dérush — le tutoriel animé (tuto.js). Huit scènes de 520 × 300, dessinées en HTML et animées ici, en boucle. */
 
 .tuto { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 20px; background: radial-gradient(900px 520px at 22% 0%, rgba(255, 122, 60, .2), transparent 62%), radial-gradient(760px 460px at 100% 100%, rgba(255, 69, 58, .16), transparent 60%), rgba(10, 10, 12, .88); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); animation: apparait .25s ease-out; }
 .tuto.sort { opacity: 0; transition: opacity .2s ease-in; }
@@ -27,10 +27,12 @@
 .tuto-nav .btn { height: 36px; border-radius: 10px; }
 .tuto-nav .btn.claude { padding: 0 18px; font-size: 13.5px; }
 .tuto-nav .btn .ic { width: 15px; height: 15px; }
-.tuto-points { display: flex; gap: 6px; }
-.tuto-points button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .16); transition: width .3s var(--ressort), background .2s; }
-.tuto-points button.vu { background: rgba(255, 170, 80, .5); }
-.tuto-points button.actif { width: 26px; background: var(--braise-1); }
+.tuto-points { display: flex; }
+.tuto-points button { width: 18px; height: 32px; padding: 0; border: 0; background: none; }
+.tuto-points button::before { content: ''; display: block; height: 5px; margin: 0 2px; border-radius: 4px; background: #50525d; transition: background .16s; }
+.tuto-points button.vu::before { background: #b46c5b; }
+.tuto-points button.actif::before { background: var(--action); }
+.tuto-points button:hover::before { background: var(--texte); }
 .tuto-passer { position: absolute; top: 14px; right: 16px; border: 0; background: none; color: var(--dim); font-size: 12px; padding: 5px 9px; border-radius: 8px; }
 .tuto-passer:hover { color: var(--texte); background: rgba(255, 255, 255, .07); }
 .tuto-passer.invisible { visibility: hidden; }
@@ -260,10 +262,30 @@
 .ts-publier .ic { width: 15px; height: 15px; }
 @keyframes ts-publier { 0%, 50%, 62%, 100% { transform: scale(1); box-shadow: 0 8px 20px rgba(255, 122, 60, .35); } 56% { transform: scale(1.1); box-shadow: 0 0 0 9px rgba(255, 150, 60, .22), 0 8px 20px rgba(255, 122, 60, .35); } }
 
-@media (max-width: 1040px) {
-  .tuto-carte { grid-template-columns: 1fr; width: min(600px, 100%); }
-  .tuto-gauche { padding: 18px; border-right: 0; border-bottom: 1px solid rgba(255, 255, 255, .07); }
+.tuto { overflow: auto; align-items: safe center; background: #080a0ed9; }
+.tuto-carte { border-radius: 18px; background: var(--panneau); grid-template-columns: minmax(0, 1fr) 412px; }
+.tuto-gauche { grid-template-columns: minmax(0, 1fr); padding: 26px 0; }
+.tuto-num b { font: 600 14px var(--tc); color: var(--action); }
+.tuto-titre { font: 650 30px/1.1 var(--titre); letter-spacing: -.035em; text-transform: none; }
+.tuto-titre em { color: var(--action); }
+.tuto-astuces span { border-radius: 6px; color: var(--texte); }
+.tuto-pause { position: absolute; bottom: 10px; left: 16px; height: 32px; padding: 0 10px; border: 1px solid var(--ligne); background: #141519; color: var(--dim); border-radius: 7px; font-size: 12px; }
+.tuto-pause:hover { color: var(--texte); border-color: var(--dim); }
+.tuto.pause .ts * { animation-play-state: paused; }
+@media (max-width: 1020px) {
+  .tuto-carte { grid-template-columns: minmax(0, 1fr) 380px; }
+  .tuto-droite { padding: 28px 20px 20px; }
+  .tuto-scene { scale: .8; }
+}
+@media (max-width: 860px) {
+  .tuto-scene { scale: .61; }
+}
+@media (max-width: 740px) {
+  .tuto-carte { grid-template-columns: 1fr; width: min(540px, 100%); }
+  .tuto-gauche { padding: 0; height: 240px; grid-template-rows: minmax(0, 1fr); }
+  .tuto-nav { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tuto .ts * { animation-duration: .01s !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; animation-fill-mode: both !important; }
+  .tuto .tuto-pause { display: none; }
+  .tuto .ts * { animation-duration: 7s !important; animation-delay: -5.3s !important; animation-play-state: paused !important; animation-fill-mode: both !important; }
 }

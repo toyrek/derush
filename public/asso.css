@@ -10,18 +10,9 @@
 /* ——— la bannière de l'accueil ——— */
 .don-banniere { position: relative; display: flex; align-items: center; gap: 15px; margin: -12px 0 26px; padding: 11px 10px 11px 13px; border-radius: 18px; overflow: hidden; background: linear-gradient(100deg, rgba(255, 122, 60, .17), rgba(255, 69, 58, .07) 46%, rgba(255, 255, 255, .035)); border: 1px solid rgba(255, 150, 80, .3); animation: entre-bas .5s var(--doux) .05s both; transition: border-color .2s, transform .22s var(--ressort), background .2s, opacity .25s; }
 .don-banniere:hover { border-color: rgba(255, 175, 95, .6); transform: translateY(-1px); background: linear-gradient(100deg, rgba(255, 122, 60, .22), rgba(255, 69, 58, .09) 46%, rgba(255, 255, 255, .045)); }
-.don-banniere:focus-visible { outline: 2px solid var(--braise-1); outline-offset: 2px; }
-.don-banniere::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 34%; background: linear-gradient(90deg, transparent, rgba(255, 220, 170, .09), transparent); transform: translateX(-120%); animation: don-reflet 7s ease-in-out 1.2s infinite; pointer-events: none; }
-@keyframes don-reflet { 0%, 62% { transform: translateX(-120%); } 100% { transform: translateX(420%); } }
 .don-banniere.part { opacity: 0; transform: translateY(-6px) scale(.985); }
 .don-b-txt { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.5; color: #e6dfd9; }
-.don-b-txt > b { color: #fff; font-weight: 650; }
-.don-b-projet { color: #ffcf9e; }
-.don-b-projet b { color: #ffe3c2; font-weight: 650; }
-/* le logo du projet en cours (un fichier de l'app) : il s'efface quand la fenêtre est étroite */
-.don-b-defi { flex: none; display: block; height: 46px; width: auto; margin: -4px 2px -4px 0; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .45)); transform: rotate(-2deg); transition: transform .25s var(--ressort); }
-.don-banniere:hover .don-b-defi { transform: rotate(0) scale(1.05); }
-@media (max-width: 1080px) { .don-b-defi { display: none; } }
+.don-b-txt > b { display: block; font-size: 15px; line-height: 1.4; color: #fff; }
 .don-banniere .btn.claude { flex: none; height: 32px; padding: 0 15px 0 12px; }
 .don-banniere .btn.claude .ic { width: 14px; height: 14px; }
 .don-fermer { flex: none; width: 26px; height: 26px; color: var(--dim-2); opacity: .7; }
@@ -42,65 +33,85 @@
 .icone-btn.coeur .ic { fill: currentColor; stroke: none; width: 16px; height: 16px; transition: transform .2s var(--ressort); }
 .icone-btn.coeur:hover .ic { transform: scale(1.18); }
 
-/* ——— la fenêtre « Soutenir » : à gauche le récit (les photos en paysage, puis comment ils ont fait), à droite le don ——— */
-.feuille.soutien { position: relative; width: min(1080px, calc(100vw - 32px)); height: min(880px, calc(100vh - 40px)); max-height: none; padding: 0; overflow: hidden; background: #1b1b1e; }
-.don-attente { height: 100%; display: grid; place-items: center; align-content: center; gap: 22px; }
+/* Le projet et son bouton d'abord, puis les explications à la demande. */
+.feuille.soutien { --gouttiere: clamp(18px, 2.4vw, 26px); display: flex; flex-direction: column; position: relative; width: min(900px, calc(100vw - 32px)); max-height: calc(100vh - 36px); padding: 0; overflow: hidden; background: #1b1b1e; border-radius: 22px; }
+.don-entete { display: flex; gap: 12px; align-items: center; padding: 18px var(--gouttiere); color: #d3d2d7; font-size: 13px; font-weight: 550; }
+.don-entete .don-b-logo { width: 52px; height: 34px; transform: none; border-radius: 9px; box-shadow: none; }
+.don-clore { margin-left: auto; flex: none; width: 32px; height: 32px; border-radius: 50%; color: #e2e2e5; background: rgba(255,255,255,.07); }
+.don-attente { display: grid; min-height: min(370px, 80vh); place-items: center; align-content: center; gap: 22px; }
+.don-attente .don-clore { position: absolute; right: 20px; top: 16px; }
 .don-attente .sous-titre { margin: 0; }
-.don-deux { display: grid; grid-template-columns: minmax(0, 1.34fr) minmax(350px, 1fr); height: 100%; }
-.don-recit { min-width: 0; min-height: 0; overflow: auto; background: #141416; }
-/* le récit défile quand la fenêtre est basse : un fondu, en bas, le laisse deviner */
-.don-recit::after { content: ''; position: sticky; bottom: 0; z-index: 3; display: block; height: 30px; margin-top: -30px; background: linear-gradient(rgba(20, 20, 22, 0), #141416); pointer-events: none; }
-.don-clore { position: absolute; top: 12px; right: 14px; z-index: 6; background: rgba(27, 27, 30, .72); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-radius: 50%; }
+.don-corps { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 var(--gouttiere) 12px; }
+.don-projet { display: grid; grid-template-columns: minmax(0, 1.07fr) minmax(0, 1fr); grid-template-areas: "image texte"; align-items: stretch; gap: clamp(20px, 3vw, 34px); padding: 0 0 24px; }
+.don-projet-corps { grid-area: texte; display: flex; flex-direction: column; justify-content: center; padding: 10px 6px 6px 0; }
+.don-projet .don-photos { grid-area: image; min-height: 288px; }
+.feuille .don-projet h3.don-titre { font-size: clamp(34px, 4vw, 48px); line-height: 1; letter-spacing: .01em; margin: 0 0 12px; color: #fff; text-wrap: balance; overflow-wrap: anywhere; }
+.don-projet-corps > p { font-size: 15px; line-height: 1.52; color: #e0dfe4; margin: 0; text-wrap: pretty; overflow-wrap: anywhere; }
+.don-reperes { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 0; margin-top: 16px; font-size: 13px; font-variant-numeric: tabular-nums; color: #c5c4cb; }
+.don-reperes b { color: #fff; margin-left: 2px; }
+.don-reperes span + span::before { content: '·'; color: #95949d; padding: 0 10px; }
+.don-projet .btn.claude.don-primaire { padding: 10px 14px; justify-content: center; gap: 9px; margin: 20px 0 10px; width: 100%; height: auto; min-height: 48px; border-radius: 13px; font-size: 15px; font-weight: 750; line-height: 1.25; white-space: normal; box-shadow: inset 0 1px 0 #ffffff35, 0 4px 14px #eb642119; }
+.don-primaire .ic { flex: none; width: 19px; height: 19px; }
+.don-primaire .ic:last-child { width: 17px; height: 17px; }
+.don-confiance { display: flex; gap: 6px; justify-content: center; align-items: center; color: #b7b7bf; font-size: 12px; }
+.don-confiance .ic { width: 13px; height: 13px; }
+.don-plus { border-top: 1px solid var(--ligne-forte); }
+.don-plus > summary { list-style: none; display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 50px; padding: 8px 3px; font-size: 14px; font-weight: 550; color: #dfdfe5; }
+.don-plus > summary::-webkit-details-marker { display: none; }
+.don-plus > summary > .ic { color: #b9b8bf; width: 16px; height: 16px; transition: transform .18s ease; }
+.don-plus[open] > summary > .ic { transform: rotate(90deg); }
+.don-plus > summary:hover, .don-plus[open] > summary { color: #fff; }
+.soutien :is(summary,button):focus-visible, .don-banniere button:focus-visible { outline: 2px solid #ffc397; outline-offset: 2px; }
+.don-detail { padding: 4px 3px 20px; }
+.don-detail .don-intro { max-width: 80ch; }
+.don-detail .don-photos { width: min(100%, 620px); margin: 15px auto 0; aspect-ratio: 16/9; }
+.don-suite-projet { margin-bottom: 14px; }
+.don-suite-projet:empty { display: none; }
+.don-page.libre { max-width: 560px; margin: 0 auto; padding: 0 0 14px; }
+.don-liste:empty { display: none; }
 
-/* le carrousel, en paysage : les photos sont à peine recadrées, sans couper les visages (asso.json, « cadre ») */
-.don-photos { position: relative; aspect-ratio: 16 / 8.5; overflow: hidden; background: radial-gradient(120% 90% at 20% 10%, #5a2414, #2a1210 55%, #151214); isolation: isolate; }
-@supports not (aspect-ratio: 1) { .don-photos { height: 340px; } }
+/* Les photos et l'affiche se parcourent à son rythme. */
+.don-photos { position: relative; min-width: 0; border-radius: 15px; overflow: hidden; background: radial-gradient(120% 90% at 20% 5%, #71341f, #291a18 65%, #141416); isolation: isolate; }
 .don-piste { position: absolute; inset: 0; }
-.don-photo { position: absolute; inset: 0; opacity: 0; transition: opacity 1.1s ease; }
-.don-photo img { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(1.03); will-change: transform; }
+.don-photo { position: absolute; inset: 0; opacity: 0; transition: opacity .24s ease; }
+.don-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .don-photo.vue { opacity: 1; }
-.don-photo.vue.a img, .don-photo.sort.a img { animation: don-zoom-a 7.5s ease-out both; }
-.don-photo.vue.b img, .don-photo.sort.b img { animation: don-zoom-b 7.5s ease-out both; }
-@keyframes don-zoom-a { from { transform: scale(1.03) translate3d(0, 0, 0); } to { transform: scale(1.11) translate3d(-1.2%, -.7%, 0); } }
-@keyframes don-zoom-b { from { transform: scale(1.11) translate3d(1.2%, .6%, 0); } to { transform: scale(1.03) translate3d(0, 0, 0); } }
-/* une affiche porte son propre texte : elle reste entière, sans zoom, et rien n'est posé dessus */
-.don-photo.affiche img, .don-photo.affiche.vue img, .don-photo.affiche.sort img { animation: none; transform: none; }
+.don-photo.affiche img { object-fit: contain; background: #101013; }
+.don-photos.nue .don-piste { bottom: 34px; }
 .don-photos.nue::after, .don-photos.nue .don-legende { opacity: 0; }
-.don-photos::after { transition: opacity .6s; }
+.don-photos::after { transition: opacity .2s; }
 .don-legende { transition: opacity .4s; }
 .don-photos::after { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(0, 0, 0, .22), transparent 22%, transparent 60%, rgba(0, 0, 0, .8)); pointer-events: none; }
 .don-vide { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 22px; text-align: center; padding: 24px; transition: opacity .5s; }
 .don-vide b { font-family: var(--affiche); font-weight: 400; font-size: 26px; letter-spacing: .03em; text-transform: uppercase; color: #ffd9b0; }
 .don-photos.a-photos .don-vide { opacity: 0; }
-.don-bas-photo { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; align-items: flex-end; gap: 14px; padding: 16px 20px 15px; }
-.don-legende { flex: 1; min-width: 0; font-size: 13px; font-weight: 550; line-height: 1.4; color: #fff; text-shadow: 0 1px 8px rgba(0, 0, 0, .8); }
+.don-bas-photo { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; align-items: flex-end; gap: 6px; padding: 12px 14px; }
+.don-legende { flex: 1; min-width: 0; font-size: 12px; font-weight: 550; line-height: 1.4; color: #fff; text-shadow: 0 1px 8px rgba(0, 0, 0, .8); }
 .don-legende i { font-style: normal; font-weight: 400; font-size: 11px; color: rgba(255, 255, 255, .72); white-space: nowrap; }
-.don-points { flex: none; display: flex; align-items: center; gap: 5px; padding-bottom: 5px; }
-.don-points button { position: relative; width: 6px; height: 6px; padding: 0; border: 0; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, .45); transition: width .3s var(--ressort), background .2s; }
-.don-points button:hover { background: #fff; }
-.don-points button.actif { width: 24px; background: var(--braise); }
-/* le point de la photo montrée se remplit le temps qu'elle reste (--duree, posée par asso.js) */
-.don-points.court button.actif { background: rgba(255, 255, 255, .32); }
-.don-points.court button.actif::after { content: ''; position: absolute; inset: 0; background: var(--braise); transform-origin: left; animation: don-plein var(--duree, 5.2s) linear both; }
-@keyframes don-plein { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.don-points { flex: none; display: flex; align-items: center; justify-content: center; }
+.don-points button { display: grid; place-items: center; width: 22px; height: 24px; padding: 0; background: transparent; border: 0; }
+.don-points button::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #fffa; box-shadow: 0 0 4px #0006; }
+.don-points button:hover::before { background: white; }
+.don-points button.actif::before { background: #ff974a; width: 10px; height: 10px; }
+.don-photos.nue .don-bas-photo { justify-content: center; padding: 5px; background: #101013; }
+.don-photos.nue .don-legende, .don-photos.une-seule .don-points, .don-photos:not(.a-photos) .don-fleche, .don-photos.une-seule .don-fleche { display: none; }
+.don-photos.nue.une-seule .don-piste { bottom: 0; }
+.don-photos.nue.une-seule .don-bas-photo { display: none; }
+.don-photos.nue .don-fleche { top: auto; bottom: 0; height: 34px; margin: 0; opacity: 1; background: transparent; }
 .don-fleche { position: absolute; top: 50%; z-index: 2; width: 36px; height: 36px; margin-top: -18px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(20, 20, 22, .55); color: #fff; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); opacity: 0; transition: opacity .2s, transform .2s var(--ressort), background .2s; }
 .don-fleche.g { left: 14px; } .don-fleche.d { right: 14px; }
 .don-fleche .ic { width: 16px; height: 16px; }
 .don-photos.a-photos:hover .don-fleche, .don-fleche:focus-visible { opacity: 1; }
 .don-fleche:hover { background: rgba(20, 20, 22, .85); transform: scale(1.08); }
 
-/* qui parle : le logo de l'association, posé comme un autocollant à côté du titre (jamais sur une photo : il cacherait un visage) */
-.don-signe { position: absolute; top: 20px; right: 30px; width: 100px; height: 70px; border-radius: 15px; transform: rotate(4deg); }
-@media (max-width: 620px) { .don-signe { display: none; } }
-
+.don-projet-attente { display: block; width: min(62%, 280px); height: auto; filter: drop-shadow(0 6px 16px rgba(0, 0, 0, .5)); }
+@media (hover: none) { .don-photos .don-fleche { opacity: 1; } }
 /* le récit : le titre, puis les sommes réunies par chaque groupe et comment ils ont fait */
-.don-texte { position: relative; padding: 18px 30px 16px; }
 .feuille h3.don-titre { margin: 0 0 8px; font-family: var(--affiche); font-weight: 400; font-size: 34px; line-height: 1.04; letter-spacing: .02em; text-transform: uppercase; }
 .feuille h3.don-titre em { font-style: normal; background: var(--braise); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .don-intro { margin: 0 0 10px; max-width: 64ch; font-size: 13.5px; line-height: 1.58; color: #d9d9de; }
 .don-etapes { list-style: none; margin: 0; padding: 0; }
-.don-etape { display: grid; grid-template-columns: 134px minmax(0, 1fr); column-gap: 16px; align-items: start; padding: 10px 0 9px; border-top: 1px solid var(--ligne); animation: don-monte .55s var(--doux) both; animation-delay: calc(.18s + var(--i, 0) * .13s); }
-@keyframes don-monte { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.don-etape { display: grid; grid-template-columns: 134px minmax(0, 1fr); column-gap: 16px; align-items: start; padding: 10px 0 9px; border-top: 1px solid var(--ligne); }
 .don-etape-chiffre b { display: block; font-family: var(--affiche); font-weight: 400; font-size: 31px; line-height: 1; letter-spacing: .02em; white-space: nowrap; font-variant-numeric: tabular-nums; background: var(--braise); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .don-etape-chiffre small { display: block; margin-top: 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
 .don-etape-texte > small { display: block; margin-bottom: 3px; font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #ffc68c; }
@@ -122,58 +133,20 @@
 .don-liens .btn.lien:hover, .asso-infos .btn.lien:hover { color: var(--texte); text-decoration: none; }
 .don-liens .ic, .asso-infos .ic { width: 14px; height: 14px; }
 
-/* le don : un projet en cours, l'association, Revolut */
-.don-corps { position: relative; min-width: 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; --px: 26px; --pt: 22px; padding: var(--pt) var(--px) 14px; border-left: 1px solid var(--ligne); animation: apparait .35s ease-out both; }
-.don-page { flex: none; }
-.don-page.accueil:not(.cache) { flex: 1 0 auto; display: flex; flex-direction: column; }
-.don-page.accueil > .don-note { margin-bottom: 8px; }
 .don-histoire { margin: 0 0 8px; font-size: 13px; line-height: 1.55; color: #d9d9de; }
-/* le projet en cours, illustré : ses images en haut de la colonne (bord à bord), puis son logo, ses faits, la cagnotte */
-.don-projet { margin-bottom: 10px; }
-.don-projet-vues { margin: calc(-1 * var(--pt)) calc(-1 * var(--px)) 0; aspect-ratio: 16 / 9; background: radial-gradient(120% 100% at 30% 0%, #6b4a1c, #2c2010 60%, #17140f); }
-/* sans images connues : la bande de la cagnotte, telle que HelloAsso la donne (920 × 120) */
-.don-projet-vues.en-bandeau { aspect-ratio: 920 / 120; }
-@supports not (aspect-ratio: 1) { .don-projet-vues { height: 250px; } .don-projet-vues.en-bandeau { height: 60px; } }
-.don-projet-attente { display: block; width: min(62%, 280px); height: auto; filter: drop-shadow(0 6px 16px rgba(0, 0, 0, .5)); }
-/* ses points en haut à gauche : le bas d'une affiche porte son propre texte */
-.don-projet-vues .don-bas-photo { position: static; padding: 0; }
-.don-projet-vues .don-legende { position: absolute; left: 16px; right: 16px; bottom: 12px; z-index: 2; }
-.don-projet-vues .don-points { position: absolute; top: 13px; left: 14px; z-index: 2; padding: 5px 8px; border-radius: 10px; background: rgba(20, 20, 22, .5); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
-.don-projet-vues .don-points:empty, .don-photos.une-seule .don-points { display: none; }
-.don-projet-vues .don-legende { font-size: 12.5px; }
-.don-projet-vues .don-fleche { width: 32px; height: 32px; margin-top: -16px; }
-.don-projet-corps { padding-top: 10px; }
-.don-projet-corps > .don-sur { color: #ffc68c; }
-.don-projet-corps > .don-sur { white-space: nowrap; }
-.don-projet-corps > .don-sur .don-direct { font-size: 10.5px; }
-.don-projet-titre { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 3px 0 6px; font-size: 16px; line-height: 1.25; }
-.don-projet-titre img { flex: none; display: block; height: 46px; width: auto; margin-left: -3px; filter: drop-shadow(0 3px 9px rgba(0, 0, 0, .5)); }
-.don-projet-titre span { font-family: var(--affiche); font-weight: 400; font-size: 19px; line-height: 1.1; letter-spacing: .03em; text-transform: uppercase; background: var(--braise); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.don-projet-corps > p { margin: 0; font-size: 12.5px; line-height: 1.5; color: #cbcbd1; }
 .don-faits { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; }
 .don-faits li { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 8px; border: 1px solid var(--ligne); border-radius: 13px; background: rgba(255, 255, 255, .05); font-size: 11.5px; font-weight: 600; color: #ece5dd; white-space: nowrap; }
 .don-faits .ic { flex: none; width: 13px; height: 13px; color: var(--braise-2); }
 .don-faits .ic.plein { fill: currentColor; stroke: none; }
 .don-videos { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 9px; }
-.don-projet .don-choix-bas { align-items: center; margin-top: 10px; }
 .btn.lien.don-video { height: 22px; gap: 5px; padding: 0; font-size: 12px; color: var(--dim); }
 .btn.lien.don-video:hover { color: var(--texte); text-decoration: none; }
 .don-video .ic { width: 11px; height: 11px; color: var(--braise-2); fill: currentColor; stroke: none; }
-.don-projet .btn.claude { flex: none; height: 36px; padding: 0 14px 0 16px; border-radius: 10px; font-weight: 700; }
-.don-projet .btn.claude .ic { width: 15px; height: 15px; stroke-width: 2.2; animation: none; }
-.don-projet.appel .btn.claude { animation: don-appel 1.3s ease-out; }
-.don-question { display: flex; align-items: center; gap: 10px; margin: 14px 0 9px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
-.don-direct { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; letter-spacing: 0; text-transform: none; font-size: 11px; color: var(--dim-2); }
-.don-direct i { width: 6px; height: 6px; border-radius: 50%; background: var(--dim-2); }
-.don-direct.oui { color: #9fe6b4; }
-.don-direct.oui i { background: var(--vert); box-shadow: 0 0 0 3px rgba(48, 209, 88, .2); animation: pouls-direct 1.8s ease-out infinite; }
 .don-liste { display: grid; gap: 9px; }
 .don-choix { padding: 13px 15px 13px; border-radius: 16px; background: rgba(255, 255, 255, .04); border: 1px solid var(--ligne); transition: border-color .2s, background .2s, transform .2s var(--ressort); }
 .don-choix:hover { border-color: var(--ligne-forte); background: rgba(255, 255, 255, .06); transform: translateY(-1px); }
 .don-choix.projet { border-color: rgba(255, 150, 80, .38); background: linear-gradient(120deg, rgba(255, 122, 60, .13), rgba(255, 255, 255, .035) 70%); }
 .don-choix.projet:hover { border-color: rgba(255, 175, 95, .7); }
-.don-choix.appel { animation: don-appel 1.3s ease-out; }
-@keyframes don-appel { 0% { box-shadow: 0 0 0 0 rgba(255, 140, 70, .75); } 55% { box-shadow: 0 0 0 9px rgba(255, 140, 70, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 140, 70, 0); } }
 .don-sur { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--dim); }
 .don-choix.projet .don-sur { color: #ffc68c; }
 .don-sur .ic { width: 12px; height: 12px; color: var(--braise-2); }
@@ -206,29 +179,31 @@
 .don-note { display: flex; gap: 8px; margin: 9px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--dim); }
 .don-note .ic { flex: none; width: 13px; height: 13px; margin-top: 2px; color: var(--dim-2); }
 
-/* fenêtre étroite : une seule colonne, tout défile d'un bloc (le récit, puis le don) */
-@media (max-width: 900px) {
-  .feuille.soutien { height: calc(100vh - 32px); }
-  .don-deux { display: block; overflow: auto; }
-  .don-recit, .don-corps { overflow: visible; }
-  .don-recit::after { display: none; }
-  .don-corps { border-left: 0; border-top: 1px solid var(--ligne); }
-  .feuille h3.don-titre { font-size: 29px; }
-  .don-texte { padding: 18px 20px; }
-  .don-corps { --px: 20px; --pt: 20px; padding-bottom: 22px; }
+@media (max-width: 700px) {
+  .feuille.soutien { width: min(540px, calc(100vw - 20px)); max-height: calc(100vh - 20px); }
+  .don-projet { grid-template-columns: minmax(0, 1fr); grid-template-areas: "texte" "image"; gap: 16px; padding-bottom: 18px; }
+  .don-projet-corps { padding: 0; }
+  .don-projet .don-photos { min-height: 0; aspect-ratio: 16 / 9; }
+  .don-projet .btn.claude.don-primaire { margin-top: 15px; }
+  .don-reperes { margin-top: 12px; }
+  .don-entete { padding-block: 14px; }
+  .don-suite-haut, .don-liens { flex-wrap: wrap; }
+  .don-photos .don-bas-photo { flex-wrap: wrap; }
+  .don-photos .don-legende { flex: 1 1 160px; }
+  .don-photos .don-points { flex-wrap: wrap; max-width: 100%; }
 }
+@media (max-height: 515px), (max-width: 390px) {
+  .feuille.soutien { --gouttiere: 13px; max-height: calc(100vh - 16px); }
+  .don-entete { padding-block: 10px; font-size: 12px; }
+  .don-entete .don-b-logo { width: 46px; height: 30px; }
+  .don-projet-corps { padding: 0; }
+  .feuille .don-projet h3.don-titre { font-size: 30px; margin-bottom: 8px; }
+  .don-projet-corps > p { font-size: 14px; line-height: 1.4; }
+  .don-reperes { font-size: 12px; margin-top: 10px; }
+  .don-projet .btn.claude.don-primaire { margin-top: 12px; min-height: 43px; font-size: 14px; }
+}
+@media (max-height: 515px) and (min-width: 701px) { .don-projet .don-photos { min-height: 205px; } }
 @media (max-width: 520px) { .don-etape, .don-etape.suite { grid-template-columns: 1fr; row-gap: 6px; } .don-etape-chiffre { display: flex; align-items: baseline; gap: 8px; } .don-revolut-detail { flex-direction: column; align-items: flex-start; } }
-@media (max-height: 780px) and (min-width: 901px) {
-  .feuille h3.don-titre { font-size: 31px; }
-  .don-corps { --px: 24px; --pt: 14px; padding-bottom: 12px; }
-  .don-question { margin: 12px 0 8px; }
-  .don-choix { padding: 10px 14px 11px; }
-  .don-choix-bas { margin-top: 8px; }
-  .don-revolut { margin-top: 7px; }
-  .don-note { margin-top: 9px; }
-  .don-liste { gap: 7px; }
-}
-@media (prefers-reduced-motion: reduce) { .don-banniere, .don-banniere::after, .don-photo.vue img, .don-photo.sort img, .don-direct.oui i, .don-corps, .don-etape, .don-choix.appel, .don-points.court button.actif::after, .don-revolut-detail, .don-projet.appel .btn.claude { animation: none; } }
 
 /* ——— « Nous écrire » et « Signaler un bug » ——— */
 .feuille.asso { width: min(600px, calc(100vw - 32px)); }
@@ -262,12 +237,12 @@
 .reglages-asso { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 270px; }
 .moteur .don-b-logo { width: 46px; height: 32px; border-radius: 9px; }
 .biblio-chemin b { font-weight: 500; color: var(--dim); }
-@media (max-width:640px) {
-  .don-banniere { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:9px 12px; }
-  .don-banniere .don-b-logo { grid-column:1; grid-row:1; }
-  .don-banniere .don-b-txt { grid-column:1 / -1; grid-row:2; }
-  .don-banniere .don-fermer { grid-column:2; grid-row:1; align-self:start; }
-  .don-banniere .btn.claude { justify-self:start; }
+@media (max-width: 640px) {
+  .don-banniere { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
+  .don-banniere .don-b-logo { grid-row: 1; width: 50px; height: 34px; }
+  .don-banniere .don-b-txt { grid-column: 2; grid-row: 1; font-size: 12px; }
+  .don-banniere .don-fermer { grid-column: 3; grid-row: 1; align-self: start; }
+  .don-banniere .btn.claude { grid-column: 1 / -1; justify-self: stretch; justify-content: center; }
 }
 
 .asso-reseaux { display: inline-flex; gap: 6px; flex: none; }
@@ -310,3 +285,7 @@
 .don-merci { display: grid; justify-items: start; gap: 4px; padding-top: 18px; }
 .don-merci .don-b-logo { margin-bottom: 18px; }
 .don-merci .pied { width: 100%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .don-banniere, .don-banniere *, .feuille.soutien, .feuille.soutien *, .don-photos::after { animation: none !important; transition: none !important; }
+}
