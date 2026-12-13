@@ -149,6 +149,8 @@ export function creerCreateur(o) {
       cx = etat;
     };
     try { await lire(); } catch (e) { return note(e.message, true); }
+    // Une personne peut avoir ouvert un projet ou une autre fenêtre pendant les vérifications.
+    if (premiere && o.peutAccueillir && !o.peutAccueillir()) return false;
     const f = o.feuille('', true);
     f.classList.add('accueil');
     f.setAttribute('aria-labelledby', 'ac-titre');
@@ -273,6 +275,7 @@ export function creerCreateur(o) {
       if (a === 'profil') { o.fermerFeuille(); return ouvrir(); }
     });
     window.addEventListener('focus', retour);
+    return true;
   }
   return {ouvrir, fermer, accueil, ouvert: () => !!el};
 }

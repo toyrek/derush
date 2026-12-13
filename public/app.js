@@ -341,7 +341,8 @@ function fermerFeuille() {
 $('#voile').addEventListener('pointerdown', (e) => { if (e.target.id === 'voile') fermerFeuille(); });
 const feuilleOuverte = () => !$('#voile').classList.contains('cache');
 /** Une fenêtre ou un écran posé par-dessus l'éditeur (« Avant de publier », le tutoriel) : les raccourcis du montage attendent. */
-const ecranOuvert = () => feuilleOuverte() || !!document.querySelector('.pub-atelier, .tuto, dialog[open]');
+// Le tutoriel reste 220 ms dans la page pendant sa sortie, mais il a déjà rendu la main.
+const ecranOuvert = () => feuilleOuverte() || !!document.querySelector('.pub-atelier, .tuto:not(.sort), dialog[open]');
 
 // =====================================================================
 // Bibliothèque
@@ -421,10 +422,12 @@ function cheminCourt(chemin) {
   return parts.length > 4 ? [parts[0], parts[1], '…', ...parts.slice(-2)].join(s) : `${c.slice(0, 30)}…${c.slice(-30)}`;
 }
 /** Un montage manuel est un choix durable. La mise en route reste disponible depuis le menu. */
-function proposerConnexions() {
-  if (ui.cxMontree) return;
-  ui.cxMontree = true;
-  if (!SRV.reglages?.accueil_vu && ui.ecran === 'biblio' && !ecranOuvert()) CR.accueil({premiere: true});
+const peutAccueillir = () => ui.ecran === 'biblio' && !ecranOuvert();
+async function proposerConnexions() {
+  if (ui.cxMontree || ui.chargeAccueil || SRV.reglages?.accueil_vu || !peutAccueillir()) return;
+  ui.chargeAccueil = true;
+  try { if (await CR.accueil({premiere: true})) ui.cxMontree = true; }
+  finally { ui.chargeAccueil = false; }
 }
 
 // ——— Les espaces : pour qui est un projet (Moi, un client, Personne). Le détail est dans public/espaces.js ———
@@ -10277,7 +10280,7 @@ function demanderIA(texte) {
 }
 /** La mise en route et « Mon profil de créateur » (public/createur.js). */
 const CR = creerCreateur({
-  api, note, esc, ic, ill, logo,
+  api, note, esc, ic, ill, logo, peutAccueillir,
   feuille: (html, large) => feuille(html, large), fermerFeuille: () => fermerFeuille(), feuilleOuverte: () => feuilleOuverte(),
   nomIA: (m) => nomIA(m), moteurIA: () => moteurIA(),
   connexions: () => feuilleConnexions(), guideTreg: (apres) => PUB.guideTreg(apres),
