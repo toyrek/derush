@@ -102,7 +102,7 @@ async function preparerMoteur() {
     const fichier = path.join(bin, outil + (windows ? '.exe' : ''));
     if (mac) {
       executer('lipo', ['-create', a[outil], b[outil], '-output', fichier]);
-      executer('lipo', ['-verify_arch', 'arm64', 'x86_64', fichier]);
+      executer('lipo', [fichier, '-verify_arch', 'arm64', 'x86_64']);
       executer('codesign', ['--force', '--sign', '-', fichier]);
     } else copier(a[outil], fichier);
     fs.chmodSync(fichier, 0o755);
@@ -113,7 +113,7 @@ function construireMac() {
   const image = path.join(temporaire, 'image');
   fs.mkdirSync(image);
   const macApp = fabriquer(image, temporaire, {distribution: contenu});
-  executer('lipo', ['-verify_arch', 'arm64', 'x86_64', path.join(macApp, 'Contents/MacOS/Derush')]);
+  executer('lipo', [path.join(macApp, 'Contents/MacOS/Derush'), '-verify_arch', 'arm64', 'x86_64']);
   fs.symlinkSync('/Applications', path.join(image, 'Applications'));
   executer('hdiutil', ['create', '-volname', 'Dérush ' + VERSION, '-srcfolder', image, '-format', 'UDZO', '-ov', position]);
   executer('hdiutil', ['verify', position]);
