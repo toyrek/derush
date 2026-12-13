@@ -35,7 +35,7 @@ Prévois un lien vers la [source de Dérush](https://github.com/toyrek/derush). 
 - Depuis Linux, avec tar, unzip, NSIS et dpkg-deb, utilise `node outils/distribution/assembler.mjs windows-x64 livraison`. Les autres cibles possibles sont `windows-arm64`, `linux-x64` et `linux-arm64`.
 - Sur Mac, utilise `node outils/distribution/assembler.mjs mac livraison`. La coque et les programmes Node et uv doivent contenir les deux architectures. L’image disque reçoit l’app et un raccourci vers Applications. La signature locale ne remplace pas un certificat Developer ID ni une notarisation Apple.
 - La fabrication lit uniquement les fichiers suivis du programme et la [liste des dépendances vérifiées](../outils/distribution/versions.json). Aucun moteur de rendu, projet personnel ou compte n’entre dans les paquets.
-- Pour refaire les médias de l’exemple avec Chrome, Node, FFmpeg et une police japonaise, lance `node modeles/demo-japon/sources/refaire.mjs <dossier>`. Ouvre la copie du projet dans Dérush et exporte-la depuis la timeline.
+- Pour refaire les médias de l’exemple avec Chrome, Node, FFmpeg et une police japonaise, lance `node modeles/demo-japon/sources/refaire.mjs <dossier>`. Après une modification des sept fichiers livrés, lance `node modeles/demo-japon/sources/apercus.mjs <nouveau-dossier>` puis vérifie et remplace les fichiers de `modeles/demo-japon/apercus`. Les empreintes lient les mesures, les vignettes et les courbes aux sources. Une différence entraîne un import classique. Ouvre la copie du projet dans Dérush et exporte-la depuis la timeline.
 
 ## Liens d’inscription facultatifs
 

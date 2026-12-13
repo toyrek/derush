@@ -143,6 +143,7 @@ try {
     });
     console.log('Projet créé, MP4 avec son généré et importé dans Dérush.');
     await api('projets/fermer', {});
+    const ouverture = Date.now();
     const film = await api('demonstration', {exemple: 'japon'});
     assert.equal(film.medias.length, 7);
     assert.equal(film.duree, 16);
@@ -150,11 +151,8 @@ try {
     assert.equal(exemple.montage.length, 5);
     assert.equal(exemple.superpositions.length, 2);
     assert.ok(exemple.medias.every(m => fs.existsSync(m.chemin) && m.chemin.startsWith(biblio)));
-    await jusqua(async () => {
-      const {file} = await api('file');
-      return !file?.en_cours && !file?.attente?.length;
-    });
-    console.log('Exemple de voyage ouvert, cinq plans et deux pistes audio copiés dans un projet distinct.');
+    assert.ok(exemple.medias.every(m => m.etat === 'pret'), 'Les sept sources doivent être prêtes à l’ouverture.');
+    console.log('Exemple de voyage ouvert en ' + (Date.now() - ouverture) + ' ms, cinq plans et deux pistes audio copiés dans un projet distinct.');
     if (process.argv.includes('--rendu')) {
       const {tache} = await api('rendre', {});
       console.log('Installation du moteur et export du projet de voyage.');

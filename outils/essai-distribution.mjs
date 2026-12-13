@@ -105,8 +105,13 @@ try {
   const avant = reperes.map(r => empreinte(r.fichier));
   const dossier = path.join(t, 'Japon en train');
   const projet = new Projet(dossier);
+  const dejaFaites = file.recents.length;
+  const debut = Date.now();
   await preparerJapon(projet, reperes, file);
   await file.vide();
+  verifier.equal(file.recents.length, dejaFaites, 'L’exemple repasse par la file de préparation.');
+  console.log('✓ Copie de la démo prête en ' + (Date.now() - debut) + ' ms. Aucune nouvelle analyse.');
+  verifier.ok(fs.statSync(path.join(projet.cache, 'affiche.jpg')).size > 1000);
   const p = new Projet(dossier);
   verifier.equal(p.d.medias.length, 7);
   verifier.equal(p.d.montage.length, 5);
@@ -123,11 +128,24 @@ try {
       verifier.deepEqual(m.mesures?.defauts, []);
       const mesure = JSON.parse(fs.readFileSync(path.join(p.cache, 'medias', m.id, 'mesures.json'), 'utf8'));
       verifier.ok(Number.isFinite(mesure.image.exposition));
-    } else verifier.ok(accompagnement(p.d.superpositions.find(s => s.media === m.id), m));
+      verifier.ok(fs.statSync(path.join(p.cache, 'medias', m.id, 'vignettes.jpg')).size > 1000);
+    } else {
+      verifier.ok(accompagnement(p.d.superpositions.find(s => s.media === m.id), m));
+      const ondes = JSON.parse(fs.readFileSync(path.join(p.cache, 'medias', m.id, 'ondes.json'), 'utf8'));
+      verifier.ok(ondes.niveaux.length >= 15 * ondes.pps);
+    }
   }
   verifier.deepEqual(p.d.medias.map(m => empreinte(m.chemin)), avant);
   await verifier.rejects(preparerJapon(p, reperes, file), {code: 'EEXIST'});
   verifier.deepEqual(reperes.map(r => empreinte(r.fichier)), avant);
+  // Deux plans de même durée intervertis. Les anciennes mesures ne correspondent plus.
+  const autre = new Projet(path.join(t, 'Variante'));
+  const variante = reperes.slice();
+  [variante[0], variante[3]] = [variante[3], variante[0]];
+  await preparerJapon(autre, variante, file);
+  await file.vide();
+  verifier.ok(file.recents.length > dejaFaites && autre.d.medias.every(m => m.etat === 'pret'));
+  verifier.equal(empreinte(autre.d.medias[0].chemin), avant[3]);
   console.log('✓ Projet relu, cinq plans mesurés et deux pistes audio, sans effet sur les originaux.');
 } finally {
   fs.rmSync(t, {recursive: true, force: true, maxRetries: 5});
