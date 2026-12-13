@@ -1,0 +1,101 @@
+name: Installateurs de Dérush
+# Lancement manuel uniquement. Cette opération ne publie rien et ne reçoit aucune clé de signature.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  fabriquer:
+    name: Fabriquer · ${{ matrix.cible }}
+    strategy:
+      fail-fast: false
+      matrix:
+        cible: [windows-x64, windows-arm64, linux-x64, linux-arm64, mac]
+    runs-on: ${{ matrix.cible == 'mac' && 'macos-15' || 'ubuntu-24.04' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.24.0'
+      - if: startsWith(matrix.cible, 'windows-')
+        name: Préparer le compilateur NSIS
+        run: |
+          sudo apt-get -q update
+          sudo apt-get install -y --no-install-recommends nsis unzip
+      - run: node outils/distribution/assembler.mjs ${{ matrix.cible }} livraison
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: derush-${{ matrix.cible }}
+          path: livraison/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  essayer:
+    name: Installer et lancer · ${{ matrix.machine }}
+    needs: fabriquer
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {cible: windows-x64, machine: windows-2025}
+          - {cible: windows-arm64, machine: windows-11-arm}
+          - {cible: mac, machine: macos-15}
+          - {cible: mac, machine: macos-15-intel}
+          - {cible: linux-x64, machine: ubuntu-24.04}
+          - {cible: linux-arm64, machine: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.machine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.24.0'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: derush-${{ matrix.cible }}
+          path: livraison
+      - if: runner.os == 'Windows'
+        name: Installer, ouvrir par le menu et désinstaller
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -LiteralPath 'livraison' -Filter '*.exe'
+          $install = Start-Process -FilePath $exe.FullName -ArgumentList '/S' -Wait -WindowStyle Hidden -PassThru
+          if ($install.ExitCode -ne 0) { throw 'Installation incomplète' }
+          $app = Join-Path $env:LOCALAPPDATA 'Programs/Derush'
+          $lien = Join-Path ([Environment]::GetFolderPath('Programs')) 'Dérush par IABAI.lnk'
+          if (!(Test-Path -LiteralPath $lien)) { throw 'Raccourci absent' }
+          $raccourci = (New-Object -ComObject WScript.Shell).CreateShortcut($lien)
+          if ($raccourci.TargetPath -ne (Join-Path $app 'Derush.exe')) { throw 'Cible du raccourci incorrecte' }
+          node outils/distribution/verifier.mjs "$app" --lanceur --outils --rendu
+          if ($LASTEXITCODE -ne 0) { throw 'Échec du lancement de Dérush' }
+          $sentinelle = Join-Path $app 'montage-personnel.txt'
+          Set-Content -LiteralPath $sentinelle -Value 'conserver'
+          $desinst = Start-Process -FilePath (Join-Path $app 'Desinstaller.exe') -ArgumentList '/S' -Wait -WindowStyle Hidden -PassThru
+          if ($desinst.ExitCode -ne 0 -or (Test-Path -LiteralPath $lien) -or (Test-Path -LiteralPath (Join-Path $app 'Derush.exe')) -or !(Test-Path -LiteralPath $sentinelle)) { throw 'Désinstallation incorrecte' }
+      - if: runner.os == 'macOS'
+        name: Vérifier le disque, la signature locale et la fenêtre native
+        run: |
+          disque="$RUNNER_TEMP/Disque"
+          hdiutil attach livraison/Derush-macOS.dmg -mountpoint "$disque" -nobrowse -readonly
+          app="$RUNNER_TEMP/Dérush.app"
+          ditto "$disque/Dérush.app" "$app"
+          hdiutil detach "$disque"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          node outils/distribution/verifier.mjs "$app/Contents/Resources" --outils --rendu
+          node outils/distribution/verifier.mjs "$app/Contents/Resources" --lanceur
+      - if: runner.os == 'Linux'
+        name: Installer le paquet, lancer le programme, vérifier le menu
+        run: |
+          sudo apt-get -q update
+          sudo apt-get install -y --no-install-recommends ./livraison/*.deb
+          test -f /usr/share/applications/fr.yabai.derush.desktop
+          node outils/distribution/verifier.mjs /opt/derush --lanceur --outils --rendu
+          sudo apt-get remove -y derush
+          test ! -f /usr/bin/derush
