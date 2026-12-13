@@ -17,7 +17,7 @@ Tu peux essayer Dérush sans compte. Dans la bibliothèque, clique sur **Essayer
 | Créer une voix, une musique ou un bruitage | **Créer** | Ton propre compte ElevenLabs et ses crédits. Tu peux aussi importer tes sons et enregistrer ta voix. |
 | Transcrire, analyser et monter localement | **Menu → Réglages et moteurs** | Les outils facultatifs, dont Whisper pour la parole et Python pour les compétences de traitement d’image. |
 
-Dérush restera gratuit et open source. Les services tiers peuvent avoir leurs propres tarifs. Le lien d’inscription affilié à ElevenLabs est indiqué avant le clic dans **Connexions** et **Créer**. Les commissions éventuelles soutiennent YABAÏ et les projets des jeunes. Tu peux choisir **Continuer sans affiliation**, ou **Brancher** si tu as déjà un compte. [Détails et liens](../README.md#soutenir-les-jeunes-de-yabaï).
+Dérush restera gratuit et open source. Les services tiers peuvent avoir leurs propres tarifs. Le lien d’inscription affilié à ElevenLabs est indiqué avant le clic dans **Mise en route**, **Connexions** et **Créer**. Les commissions éventuelles soutiennent YABAÏ et les projets des jeunes. Tu peux choisir **Continuer sans affiliation**, ou **Brancher** si tu as déjà un compte. [Détails et liens](../README.md#soutenir-les-jeunes-de-yabaï).
 
 ## Préparer une coupe automatique
 

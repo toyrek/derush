@@ -408,7 +408,7 @@ async function afficherBibliotheque(auDemarrage = false) {
   $('#ordre-projets')?.addEventListener('change', rendreProjetsBiblio);
   $('#etat-projets')?.addEventListener('change', rendreProjetsBiblio);
   rendreProjetsBiblio();
-  // première ouverture : le tutoriel animé, puis la mise en route (ton IA, tes réseaux, ton profil), une fois
+  // À la première ouverture, le tutoriel précède le choix des services.
   if (!SRV.reglages?.tuto_vu && !ui.tutoMontre) return tutoriel(true);
   proposerConnexions();
 }
@@ -420,12 +420,11 @@ function cheminCourt(chemin) {
   const parts = c.split(s);
   return parts.length > 4 ? [parts[0], parts[1], '…', ...parts.slice(-2)].join(s) : `${c.slice(0, 30)}…${c.slice(-30)}`;
 }
-/** La mise en route s'ouvre une fois, depuis la bibliothèque : à la première ouverture, ou tant qu'aucune IA n'est branchée. */
+/** Un montage manuel est un choix durable. La mise en route reste disponible depuis le menu. */
 function proposerConnexions() {
   if (ui.cxMontree) return;
   ui.cxMontree = true;
-  if (!SRV.reglages?.accueil_vu) { if (ui.ecran === 'biblio' && !ecranOuvert()) CR.accueil({premiere: true}); return; }
-  api('GET', '/api/connexions').then((x) => { if (!x.claude?.ok && !x.codex?.ok && !x.gemini?.ok && ui.ecran === 'biblio' && !ecranOuvert()) CR.accueil(); }).catch(() => {});
+  if (!SRV.reglages?.accueil_vu && ui.ecran === 'biblio' && !ecranOuvert()) CR.accueil({premiere: true});
 }
 
 // ——— Les espaces : pour qui est un projet (Moi, un client, Personne). Le détail est dans public/espaces.js ———
@@ -8824,7 +8823,7 @@ async function feuilleConnexions() {
         actions: `<label class="interrupteur" title="Donner ton Drive à l’IA"><input type="checkbox" data-cx-bascule="drive/activer"${dr.actif ? ' checked' : ''}><i></i></label>`})}</div></section>
     <section class="cx-section"><h4>${ic('publier')}Tes réseaux : publier, lire, apprendre</h4><div class="cx-grille">
       ${carteCx({etat: etatCarte(treg.actif && treg.pret), lg: logo('treg', 42), titre: 'Treg', sous: esc(treg.pret ? `Relié${treg.jeton ? ' avec ta clé' : ' par le connecteur de ton compte Claude'}. Rien ne part sans ton clic.` : 'Conseillé. Treg relie tes comptes à ton IA : elle publie à ta place, lit tes chiffres et tes commentaires, et apprend ce qui marche chez toi. Tu choisis les comptes, rien ne part sans ton clic. Trois gestes, une seule fois : Dérush te guide.'),
-        plus: reseaux,
+        plus: reseaux, bas: inscription('treg', treg, d.liensAffilies, esc),
         actions: `<button class="btn ${treg.pret ? '' : 'bleu '}petit" data-guide-treg title="Trois gestes, une seule fois">${treg.pret ? 'Voir mes réseaux' : 'Relier mes réseaux'}</button><label class="interrupteur" title="Donner Treg à l’IA"><input type="checkbox" data-cx-bascule="treg/activer"${treg.actif ? ' checked' : ''}><i></i></label>`})}</div></section>
     <section class="cx-section"><h4>${ic('cube')}L’image : 3D, motion design, retouche</h4><div class="cx-grille trois">
       ${carteHyperframes(d)}

@@ -35,7 +35,7 @@ const fichier = nom => {
   return {nom, octets: octets.length, sha256: createHash('sha256').update(octets).digest('hex'), url: base + '/' + nom};
 };
 const fichiers = [...correspondance].map(([nom, cibles]) => ({...fichier(nom), cibles}));
-const autres = ['Derush-Japon-en-train.mp4', 'Derush-site.zip'].filter(n => fs.existsSync(path.join(dossier, n))).map(fichier);
+const autres = ['Derush-Japon-en-train.mp4', 'Derush-visuels.zip'].filter(n => fs.existsSync(path.join(dossier, n))).map(fichier);
 const index = {version: VERSION, source: `${DEPOT}/tree/v${VERSION}`, nouveautes, fichiers, autres};
 for (const f of fichiers) if (versionTelechargeable(index, f.nom) !== VERSION) throw new Error('Index inutilisable pour ' + f.nom);
 const ecrire = (nom, texte) => {

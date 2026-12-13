@@ -64,7 +64,10 @@ async function obtenir(nom, adresse, somme) {
 }
 
 async function environnement(plateforme) {
-  const node = versions.node.archives[plateforme], uv = versions.uv.archives[plateforme];
+  // Le moteur de rendu propose son navigateur et son compositeur pour Windows x64.
+  // Windows 11 ARM64 prend en charge Node x64. uv et FFmpeg gardent leur version native.
+  const node = versions.node.archives[plateforme === 'windows-arm64' ? 'windows-x64' : plateforme];
+  const uv = versions.uv.archives[plateforme];
   const [a, b] = await Promise.all([
     obtenir(node.fichier, `https://nodejs.org/dist/v${versions.node.version}/${node.fichier}`, node.sha256),
     obtenir(uv.fichier, `https://github.com/astral-sh/uv/releases/download/${versions.uv.version}/${uv.fichier}`, uv.sha256),

@@ -3,7 +3,7 @@
 **14.1.0 — Installe Dérush et monte ton premier film.** Essaie « Japon en train » sans compte, avec cinq plans, la musique et les bruitages.
 - Télécharge l’application pour Windows, macOS ou Linux. Elle inclut Node et uv. Si les outils vidéo manquent, Dérush te propose de les préparer au premier lancement. Les copies installées avec Git gardent leur bouton de mise à jour.
 - La bibliothèque ouvre une copie de la démo de 16 secondes. Tu peux modifier les coupes, ajuster les deux pistes audio et exporter ton MP4. Les illustrations gardent leurs mesures d’image sans conseils de réglage de caméra.
-- Dérush restera gratuit et open source. Dans Connexions et Créer, tu peux choisir le lien affilié d’ElevenLabs pour soutenir les projets des jeunes de YABAÏ ou passer directement par le service. Tu peux toujours brancher ton compte existant.
+- Dérush restera gratuit et open source. Dès la mise en route, puis dans Connexions et Créer, tu peux choisir le lien affilié d’ElevenLabs pour soutenir les projets des jeunes de YABAÏ ou passer directement par le service. Tu peux toujours brancher ton compte existant.
 - Quand tu interromps un agrandissement ou un ralenti, Dérush arrête le moteur avant de retirer les images temporaires.
 
 **14.0.1 — Soutenir les jeunes sur Mac.** La photo du groupe reste visible quand tu réduis la fenêtre.

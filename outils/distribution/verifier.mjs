@@ -69,7 +69,9 @@ const jusqua = async (essayer, delai = 60000) => {
 };
 try {
   assert.ok(!(await fetch(url + '/api/ping').catch(() => null)), 'Un autre serveur écoute déjà sur ce port.');
-  console.log(CIBLE, '· Node', run(node, ['--version']), '· npm', run(node, [npm, '--version']), '·', run(uv, ['--version']));
+  const architecture = run(node, ['-p', 'process.arch']);
+  if (CIBLE === 'windows-arm64') assert.equal(architecture, 'x64');
+  console.log(CIBLE, '· Node', run(node, ['--version']), architecture, '· npm', run(node, [npm, '--version']), '·', run(uv, ['--version']));
   fils = spawn(cmd, args, {cwd: t, env, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe']});
   let erreurs = '';
   fils.stderr.on('data', b => { erreurs = (erreurs + b).slice(-600); });
@@ -120,6 +122,7 @@ try {
       console.log('Outils Python facultatifs installés depuis les réglages, avec le uv du paquet.');
     }
     const cx = await api('connexions');
+    assert.deepEqual(await api('elevenlabs/etat'), cx.elevenlabs);
     assert.equal(cx.maj.clone, false);
     assert.deepEqual(cx.liensAffilies, JSON.parse(fs.readFileSync(path.join(app, 'asso.json'))).liensAffilies);
     await api('connexions/maj/verifier', {});
@@ -160,7 +163,7 @@ try {
         const terminee = file.recents.find(x => x.id === tache);
         if (terminee?.etat === 'erreur') throw new Error(terminee.erreur);
         return terminee?.resultat;
-      }, 12 * 60 * 1000);
+      }, WINDOWS ? 20 * 60 * 1000 : 12 * 60 * 1000);
       assert.equal(rendu.duree, 16);
       assert.equal(rendu.largeur, 1920);
       assert.equal(rendu.hauteur, 1080);

@@ -7,7 +7,7 @@ Dérush restera gratuit et open source. Commence avec la démo incluse, sans com
 | Ordinateur | Fichier de la dernière version | Premier lancement |
 | --- | --- | --- |
 | Windows 10 ou 11, processeur Intel ou AMD 64 bits | [Télécharger le .exe x64](https://github.com/toyrek/derush/releases/latest/download/Derush-Windows-x64.exe) | Ouvre le fichier et clique sur **Installer**. Un raccourci apparaît dans **Démarrer**. Le raccourci sur le Bureau est facultatif. |
-| Windows 11 sur ARM, dont les PC Snapdragon | [Télécharger le .exe ARM64](https://github.com/toyrek/derush/releases/latest/download/Derush-Windows-arm64.exe) | Utilise cette version quand Windows indique un processeur ARM. |
+| Windows 11 sur ARM, dont les PC Snapdragon | [Télécharger le .exe ARM64](https://github.com/toyrek/derush/releases/latest/download/Derush-Windows-arm64.exe) | FFmpeg et uv sont natifs. Pour le rendu, Dérush utilise Node x64 avec [l’émulation intégrée à Windows 11](https://learn.microsoft.com/fr-fr/windows/arm/apps-on-arm-x86-emulation). |
 | Mac sous macOS 13 ou plus récent | [Télécharger le .dmg universel](https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.dmg) | Ouvre le disque, glisse **Dérush** dans **Applications**, éjecte le disque, puis ouvre l’app depuis **Applications**. |
 | Debian ou Ubuntu récents, Intel ou AMD 64 bits | [Télécharger le .deb AMD64](https://github.com/toyrek/derush/releases/latest/download/Derush-Linux-amd64.deb) | Ouvre le paquet avec le gestionnaire de logiciels. Valide les dépendances, puis ouvre **Dérush** dans le menu des applications. |
 | Debian ou Ubuntu récents sur ARM 64 bits | [Télécharger le .deb ARM64](https://github.com/toyrek/derush/releases/latest/download/Derush-Linux-arm64.deb) | Même installation que pour le .deb AMD64. |
@@ -38,6 +38,16 @@ Compare les 64 caractères de l’empreinte avec la ligne du même nom. L’empr
 4. Pour déléguer un montage, ouvre **Connexions**. Installe l’assistant de ton choix, puis connecte-toi sur la page du fournisseur. Les offres et crédits de ces services sont indépendants de Dérush.
 
 <p align="center"><img src="images/capture-premier-lancement.jpg" alt="Dérush annonce le poids et l’origine des outils vidéo avant le téléchargement" width="640"></p>
+
+## Choisir tes services
+
+Dans **Menu → Mise en route**, tu peux revenir sur tes choix. L’inscription et la connexion sont distinctes.
+
+- **Montage avec ton IA** propose ChatGPT, Claude et Gemini. Si tu n’as pas de compte, déplie **Pas encore de compte IA ?** pour consulter les offres des services.
+- **Son et voix avec ElevenLabs** propose **Brancher mon compte** pour ouvrir l’autorisation officielle. Si tu veux t’inscrire, **Créer un compte via YABAÏ** est un lien affilié. Sur un abonnement payant, YABAÏ peut recevoir une commission qui aide l’association et finance les projets des jeunes. Tu peux aussi choisir **Continuer sans affiliation**. Après l’inscription, reviens dans Dérush pour brancher ton compte.
+- **Réseaux avec Treg** permet de créer un compte sur le site officiel ou de relier tes réseaux. Dérush ne publie rien sans ton accord.
+
+![Les trois services proposés dès la mise en route et le bouton Essayer sans compte](images/capture-mise-en-route.jpg)
 
 ## Tes fichiers
 

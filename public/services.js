@@ -11,6 +11,7 @@ const applications = {
 };
 const sites = {
   elevenlabs: {nom: 'ElevenLabs', lien: 'https://elevenlabs.io/fr', service: 'd’ElevenLabs', condition: 'un abonnement payant'},
+  treg: {nom: 'Treg', lien: 'https://treg.to'},
 };
 const bouton = ([libelle, url]) => `<button type="button" class="btn lien petit service-lien" data-lien="${url}">${libelle} <span aria-hidden="true">↗</span></button>`;
 export const renseignements = (id) => bouton(offres[id]);
@@ -20,7 +21,8 @@ export const telechargement = (id) => bouton(applications[id]);
 export function inscription(id, etat, liens, esc) {
   if (etat?.ok || etat?.attente || etat?.a_reconnecter || etat?.erreur || etat?.pret || etat?.jeton || etat?.connecteur?.etat === 'connecte') return '';
   const site = sites[id];
-  const lien = liens?.[id];
+  if (!site || !Object.hasOwn(sites, id)) return '';
+  const lien = site.condition && liens?.[id];
   if (!lien) return bouton([`Créer un compte ${site.nom}`, site.lien]);
   return `<div class="service-inscription">
     <div><strong>Publicité · Lien affilié</strong> YABAÏ, affiliée indépendante ${site.service}, peut recevoir une commission sur ${site.condition}. Elle sert à faire vivre l’association et à financer les projets des jeunes.</div>

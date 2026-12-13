@@ -1,10 +1,10 @@
-// Construit une page autonome. Uniquement les fichiers publics de la liste et le rendu de la démo.
+// Prépare les visuels de la version sans dupliquer la page de téléchargement de YABAÏ.
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {liensAffilies} from '../../lib/asso.mjs';
-import {NOM_INSTALLATEUR} from '../../lib/plateforme.mjs';
+import {createHash} from 'node:crypto';
+import {VERSION} from '../../lib/commun.mjs';
 import {DEPOT} from '../../lib/maj.mjs';
 const ici = fileURLToPath(new URL('.', import.meta.url));
 const depot = path.resolve(ici, '../..');
@@ -20,25 +20,16 @@ if (video?.codec_name !== 'h264' || video.width !== 1920 || video.height !== 108
     audio.channels !== 2 || contenu.streams.length !== 2 || Math.abs(+contenu.format.duration - 16) > 0.1) {
   throw new Error('Vérifie le rendu de « Japon en train » avant de le distribuer.');
 }
-const source = f => fs.readFileSync(path.join(ici, f), 'utf8');
-const officiel = liensAffilies(JSON.parse(fs.readFileSync(path.join(depot, 'asso.json'), 'utf8')));
-const page = source('index.html');
-const html = officiel.elevenlabs ? page.replace('{{elevenlabs}}', officiel.elevenlabs)
-  : page.replace(/<!-- affiliation -->[\s\S]+?<!-- fin affiliation -->/, '');
-if (html.includes('{{') || (officiel.elevenlabs && !html.includes('href="' + officiel.elevenlabs + '"'))) throw new Error('Lien public à vérifier.');
-for (const nom of new Set(Object.values(NOM_INSTALLATEUR))) {
-  if (!html.includes(`href="${DEPOT}/releases/latest/download/${nom}"`)) throw new Error('Lien manquant pour ' + nom);
-}
-const assets = path.join(cible, 'assets');
+const actifs = ['banniere', 'capture-premier-lancement', 'capture-mise-en-route', 'capture-accueil', 'capture-montage',
+  'capture-connexions', 'capture-creation', 'capture-habillage', 'capture-medias-analyse', 'capture-derushage',
+  'capture-voix-off', 'capture-impact', 'capture-export', 'capture-brief'];
 fs.mkdirSync(cible);
-fs.mkdirSync(assets);
-for (const fichier of ['public/marque/derush-128.png', 'public/marque/japon-en-train.webp', 'docs/images/capture-montage.jpg',
-  'public/polices/anton-400.woff2', 'public/polices/geist-600.woff2', 'public/polices/geist-mono-500.woff2',
-  'public/polices/LICENCES.md', 'public/polices/OFL.txt', 'LICENSE']) {
-  fs.copyFileSync(path.join(depot, fichier), path.join(assets, path.basename(fichier)));
-}
-for (const fichier of ['derush.css', 'derush.js']) fs.copyFileSync(path.join(ici, fichier), path.join(cible, fichier));
-fs.copyFileSync(film, path.join(cible, 'Derush-Japon-en-train.mp4'));
+const images = path.join(cible, 'images');
+const assets = path.join(cible, 'film');
+for (const d of [images, assets]) fs.mkdirSync(d);
+for (const nom of actifs) fs.copyFileSync(path.join(depot, 'docs/images', nom + '.jpg'), path.join(images, nom + '.jpg'));
+fs.copyFileSync(path.join(depot, 'public/marque/japon-en-train.webp'), path.join(assets, 'japon-en-train.webp'));
+for (const n of ['LICENSE','LICENCE.md','NOTICES.md']) fs.copyFileSync(path.join(depot, n), path.join(cible, n));
 const ffmpeg = args => execFileSync('ffmpeg', ['-v', 'error', '-nostdin', ...args]);
 for (const [i, t] of [1.6, 4, 7.25, 10.6, 14.5].entries()) {
   ffmpeg(['-ss', String(t), '-i', film, '-frames:v', '1', '-vf', 'scale=400:-2', '-q:v', '3', path.join(assets, `plan-${i + 1}.jpg`)]);
@@ -53,10 +44,13 @@ for (let i = 0; i < 320; i++) {
   onde += `M${2 * i + 1} ${10 - h}v${2 * h}`;
 }
 fs.writeFileSync(path.join(assets, 'son.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 20" preserveAspectRatio="none"><path d="${onde}" stroke="#79dfbe" stroke-width="1.25"/></svg>\n`);
-for (const [, lien] of (html + source('derush.css')).matchAll(/(?:src=|poster=|href=|url\()"([^"]+)"/g)) {
-  if (lien.startsWith('#')) {
-    if (!html.includes('id="' + lien.slice(1) + '"')) throw new Error('Ancre absente ' + lien);
-  } else if (!lien.startsWith('https://') && !fs.existsSync(path.join(cible, lien))) throw new Error('Ressource absente ' + lien);
-}
-fs.writeFileSync(path.join(cible, 'index.html'), html);
-console.log('Page prête. Vérifie le lecteur et les cinq liens sur ordinateur et téléphone avant de créer le ZIP.');
+const description = {
+  titre: 'Japon en train', version: VERSION, source: `${DEPOT}/tree/v${VERSION}`,
+  video: `${DEPOT}/releases/download/v${VERSION}/Derush-Japon-en-train.mp4`,
+  sha256: createHash('sha256').update(fs.readFileSync(film)).digest('hex'),
+  largeur: video.width, hauteur: video.height, duree: 16, fps: 30,
+  poster: 'japon-en-train.webp', onde: 'son.svg',
+  plans: [0, 3, 5, 9, 12].map((debut, i) => ({debut, image: `plan-${i + 1}.jpg`})),
+};
+fs.writeFileSync(path.join(assets, 'film.json'), JSON.stringify(description, null, 2) + '\n');
+console.log('Visuels prêts. Contrôle les ' + actifs.length + ' images, les cinq vignettes et la correspondance avec le film.');

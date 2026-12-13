@@ -53,7 +53,7 @@ Dans **Connexions**, choisis **Codex avec ChatGPT**, **Claude Code** ou **Gemini
 
 ## Soutenir les jeunes de YABAÏ
 
-Les commissions aident l’association à fonctionner et à financer les projets des jeunes. Tu peux utiliser Dérush sans passer par un lien affilié. Si tu as déjà un compte, choisis directement **Brancher**.
+Les commissions aident l’association à fonctionner et à financer les projets des jeunes. Tu peux utiliser Dérush sans passer par un lien affilié. Dès la **Mise en route**, tu peux créer un compte ou cliquer sur **Brancher mon compte** si tu en as déjà un. Retrouve ces choix dans **Connexions** et **Créer**.
 
 **Publicité · Lien affilié.** YABAÏ est une affiliée indépendante d’ElevenLabs. Si tu souscris un abonnement payant via son lien, YABAÏ peut recevoir une commission.
 

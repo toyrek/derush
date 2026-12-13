@@ -14,17 +14,19 @@ Ces adresses téléchargent les fichiers de la [dernière version stable](https:
 
 Le [catalogue JSON](https://github.com/toyrek/derush/releases/latest/download/telechargements.json) indique la version, les nouveautés, les noms de fichier, les architectures, les tailles en octets, les URL de cette version et leurs empreintes SHA-256. Les liens directs fonctionnent sans récupérer le catalogue. Pour afficher les tailles sur le site, lis le JSON côté serveur ou pendant la construction de tes pages. [Empreintes des fichiers](https://github.com/toyrek/derush/releases/latest/download/SHA256SUMS.txt).
 
-## Une page prête à héberger
+## Les ressources de la page YABAÏ
 
-[Télécharge le kit du site](https://github.com/toyrek/derush/releases/latest/download/Derush-site.zip). Décompresse son contenu dans un dossier du site, par exemple `/derush/`. Garde ensemble la page, les styles, les scripts, les polices, les illustrations et le film. La démo fonctionne avec un lecteur vidéo HTML. Le téléchargement ne passe par aucun partenaire. Les boutons fonctionnent sans JavaScript.
+La page de téléchargement fait partie du site YABAÏ. Le dépôt fournit les fichiers pour cette page. Le [kit de visuels](https://github.com/toyrek/derush/releases/latest/download/Derush-visuels.zip) contient les captures de l’interface, la bannière, l’affiche du film, les cinq vignettes et la forme d’onde. Dans `film/film.json`, retrouve les repères en secondes et le lien du [MP4 de démonstration](https://github.com/toyrek/derush/releases/latest/download/Derush-Japon-en-train.mp4). Les deux fichiers sont séparés pour éviter de télécharger le film deux fois.
 
-Le kit utilise les liens permanents ci-dessus. Il inclut un lien vers le code source et les informations sur les signatures. Si tu héberges toi-même les exécutables, conserve les mentions de licence et propose le code source correspondant à chaque version distribuée, conformément à [la GPL v3](../LICENSE).
+Pour lire la démo dans la page, sers le MP4 depuis le site en `video/mp4`. Active les requêtes partielles pour permettre de changer de plan sans tout charger. Affiche les informations sur les [signatures et les systèmes pris en charge](TELECHARGER.md) près des boutons. Les liens de téléchargement sont directs et indépendants de tout partenariat.
+
+Prévois un lien vers la [source de Dérush](https://github.com/toyrek/derush). Si tu héberges toi-même les exécutables, conserve les mentions de licence et propose le code source correspondant à chaque version distribuée, conformément à [la GPL v3](../LICENSE).
 
 ## Reconstruire et contrôler une version
 
 1. Vérifie le numéro dans `package.json` et `lib/commun.mjs`, la première note de `docs/NOUVEAUTES.md`, les [licences](../NOTICES.md) et les empreintes des dépendances. Lance `node outils/essai-distribution.mjs` avec FFmpeg et FFprobe.
 2. Sur GitHub, lance manuellement **Actions → Installateurs de Dérush** sur le commit à livrer. Ce contrôle en lecture seule n’a aucun droit de publication. Les machines fabriquent les cinq installateurs puis installent et testent le programme. Une version en échec reste à corriger avant diffusion.
-3. Vérifie les empreintes des archives des tâches, puis extrais les cinq fichiers dans un dossier de livraison vide. Rends la démo dans Dérush et ajoute le MP4 sous le nom `Derush-Japon-en-train.mp4`. Assemble la page depuis [ses sources](../site/derush) et joins `Derush-site.zip`.
+3. Vérifie les empreintes des archives des tâches, puis extrais les cinq fichiers dans un dossier de livraison vide. Rends la démo dans Dérush et ajoute le MP4 sous le nom `Derush-Japon-en-train.mp4`. Lance `node outils/distribution/visuels.mjs <film.mp4> <nouveau-dossier>` avec FFmpeg et FFprobe. Relis les illustrations puis compresse le contenu de ce dossier sous le nom `Derush-visuels.zip`.
 4. Lance `node outils/distribution/catalogue.mjs <dossier-de-livraison>` sur le même commit. Le programme écrit `telechargements.json` et `SHA256SUMS.txt`. Compare les sommes avec les journaux de fabrication.
 5. Sur demande explicite, crée un brouillon GitHub pour le tag `vX.Y.Z` sur ce commit. Joins tous les fichiers, compare leurs tailles et empreintes avec le dossier local, puis publie. Vérifie les liens directs sans authentification et la mise à jour depuis la version précédente.
 

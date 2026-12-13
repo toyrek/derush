@@ -57,6 +57,10 @@ Function .onInit
     Abort
   ${EndIf}
 !if "${ARCH}" == "arm64"
+  ${IfNot} ${AtLeastBuild} 22000
+    MessageBox MB_ICONSTOP|MB_OK "Sur un PC ARM, Dérush a besoin de Windows 11 ou plus récent." /SD IDOK
+    Abort
+  ${EndIf}
   ${IfNot} ${IsNativeARM64}
 !else
   ${IfNot} ${IsNativeAMD64}

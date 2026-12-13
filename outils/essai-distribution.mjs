@@ -45,6 +45,13 @@ try {
   for (const etat of [{ok:true}, {attente:true}, {a_reconnecter:true}, {erreur:true}]) verifier.equal(afficher(etat), '');
   verifier.match(afficher({}, {}), /elevenlabs\.io\/fr/);
   verifier.doesNotMatch(afficher({}, {}), /affilié|try\./);
+  verifier.equal(inscription('inconnu', {}, partenaire, s => s), '');
+  verifier.match(inscription('treg', {}, partenaire, s => s), /data-lien="https:\/\/treg\.to"/);
+  for (const etat of [{pret: true}, {jeton: true}, {connecteur: {etat: 'connecte'}}]) {
+    verifier.equal(inscription('treg', etat, partenaire, s => s), '');
+  }
+  verifier.ok(lire('README.md').includes(lire('docs/message-d-installation.txt').trim()));
+  verifier.ok(lire('README.md').includes('(' + partenaire.elevenlabs + ')'));
   for (const id of ['claude', 'codex', 'gemini']) verifier.match(renseignements(id), /data-lien="https:\/\//);
   for (const id of ['claude', 'codex', 'claude-code']) verifier.match(telechargement(id), /data-lien="https:\/\//);
   console.log('✓ Inscription facultative, information avant le clic, accès direct et comptes existants.');
@@ -57,6 +64,9 @@ try {
   const video = objet('lib/ffmpeg-portable.json');
   verifier.equal(new Set(Object.values(NOM_INSTALLATEUR)).size, 5);
   for (const [cible, nom] of Object.entries(NOM_INSTALLATEUR)) {
+    for (const fichier of ['README.md', 'docs/TELECHARGER.md', 'docs/DISTRIBUTION.md']) {
+      verifier.ok(lire(fichier).includes('https://github.com/toyrek/derush/releases/latest/download/' + nom), fichier + ' · ' + nom);
+    }
     for (const source of [outils.node, outils.uv, video]) {
       const archive = source.archives[cible];
       verifier.match(archive.sha256, /^[0-9a-f]{64}$/);

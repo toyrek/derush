@@ -1,7 +1,8 @@
 // Dérush — deux écrans autour du créateur :
-//   cr.accueil()   la mise en route, en trois gestes : ton IA, tes réseaux (Treg, conseillé), ton profil de créateur
+//   cr.accueil()   le choix de l’IA, du son, des réseaux et du profil de créateur
 //   cr.ouvrir()    « Mon profil de créateur » : ce que l'IA a appris de tes comptes, et ce qu'elle en fait
 // Le serveur fait le travail (lib/createur.mjs) ; ici, on montre, on lance, on suit.
+import {inscription, renseignements} from './services.js';
 const RESEAUX = {youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok', linkedin: 'LinkedIn'};
 
 export function creerCreateur(o) {
@@ -137,68 +138,141 @@ export function creerCreateur(o) {
     suivre();
   }
 
-  // ——— La mise en route : ton IA, tes réseaux (conseillé), ton profil ———
+  // ——— La mise en route. L’inscription est distincte de l’autorisation donnée à Dérush. ———
   async function accueil({premiere = false} = {}) {
-    let cx;
-    let cr;
-    // l'une après l'autre : la seconde trouve en mémoire ce que la première vient de vérifier (sinon les deux relancent
-    // chacune claude, codex, agy…)
-    const lire = async (force = false) => { cx = await api('GET', `/api/connexions${force ? '?force=ia' : ''}`); cr = await api('GET', '/api/createur'); };
+    let cx, cr, suiviSon, occupe = false, ferme = false;
+    const ias = ['claude', 'codex', 'gemini'];
+    // Lire dans cet ordre pour ne pas revérifier toutes les IA en double.
+    const lire = async (force = false) => {
+      const etat = await api('GET', `/api/connexions${force ? '?force=ia' : ''}`);
+      cr = await api('GET', '/api/createur');
+      cx = etat;
+    };
     try { await lire(); } catch (e) { return note(e.message, true); }
     const f = o.feuille('', true);
     f.classList.add('accueil');
-    const vu = () => api('POST', '/api/reglages/interface', {accueil_vu: true}).catch(() => {});
-    const rendreAccueil = () => {
-      const ias = ['claude', 'codex', 'gemini'];
-      const prete = ias.find((m) => cx[m]?.ok && cx.choisi === m) ?? ias.find((m) => cx[m]?.ok);
-      const treg = cx.treg ?? {};
-      const p = cr.profil;
-      const etape = (n, fait, corps) => `<section class="ac-etape${fait ? ' faite' : ''}"><i class="ac-num">${fait ? ic('coche') : n}</i><div class="ac-corps">${corps}</div></section>`;
-      f.innerHTML = `<div class="ac-tete"><h3>${premiere ? 'Bienvenue dans Dérush' : 'Mise en route'}</h3><p class="sous-titre">Dérush restera gratuit et open source. Tu peux commencer sans compte. Pour déléguer un montage, choisis une IA. Les services externes peuvent être payants.</p></div>
-        ${etape(1, !!prete, `<div class="ac-ligne"><div class="ac-logos">${ias.map((m) => logo(m, 34)).join('')}</div><div><b>Ton IA, celle qui monte</b><p>${prete ? `${esc(o.nomIA(prete))} est branchée. Tu peux en changer à tout moment.` : 'Claude (compte Claude), Codex (compte ChatGPT) ou Gemini (compte Google) : un clic pour l’installer, un pour te connecter.'}</p></div>
-          <button class="btn ${prete ? '' : 'bleu'}" data-ac="connexions">${prete ? 'Changer' : 'Brancher mon IA'}</button></div>`)}
-        ${etape(2, !!treg.pret, `<div class="ac-ligne"><div class="ac-logos">${['tiktok', 'instagram', 'youtube', 'linkedin'].map((k) => logo(k, 34)).join('')}</div><div><b>Tes réseaux, avec Treg <em>Conseillé</em></b><p>${treg.pret ? `Reliés${treg.jeton ? ' avec ta clé' : ' par le connecteur de ton compte Claude'}. Rien ne part sans ton clic.` : 'Choisis les comptes à relier pour préparer tes publications sur TikTok, Instagram, YouTube ou LinkedIn.'}</p></div>
-          <button class="btn ${treg.pret ? '' : 'bleu'}" data-ac="relier">${logo('treg', 18)}${treg.pret ? 'Voir mes réseaux' : 'Relier mes réseaux'}</button></div>
-          <div class="ac-pouvoirs">
-            <span>${ic('publier')}<b>Publier à ta place</b>Le bon titre, la bonne légende, les bons hashtags, sur chaque réseau.</span>
-            <span>${ic('oeil')}<b>Lire tes chiffres et tes commentaires</b>Les vues, les partages, ce que ton public demande.</span>
-            <span>${ic('baguette')}<b>Monter pour toi</b>Ton IA apprend ce qui marche chez toi et s’en sert à chaque vidéo.</span>
-          </div>
-          <p class="ac-rassure">${ic('cadenas')}<span><b>Tu gardes la main.</b> Rien n’est publié sans ton accord. Tu peux retirer l’accès depuis Treg. Ta clé reste sur cet ordinateur.</span></p>`)}
-        ${etape(3, !!p, `<div class="ac-ligne"><div class="ac-logos seul">${ill('claude')}</div><div><b>Ton profil de créateur</b><p>${p ? `Dressé le ${jour(p.cree_le)} : ${esc(p.niche || p.resume.slice(0, 90))}. Ton IA le relit avant chaque vidéo.` : 'Ton IA s’appuie sur tes vidéos et les commentaires de ton public pour te proposer des titres et un montage à ton image.'}</p></div>
-          <button class="btn ${p || !cr.possible?.ok ? '' : 'claude'}" data-ac="profil"${p || cr.possible?.ok || cr.analyse ? '' : ' disabled title="Relie d’abord tes réseaux (étape 2)"'}>${p ? 'Voir mon profil' : cr.analyse?.etat === 'en_cours' ? 'Analyse en cours…' : 'Analyser mon profil'}</button></div>`)}
-        <div class="pied"><span class="dim ac-plus">Retrouve ces choix dans Menu → Mise en route.</span><span class="espace"></span><button class="btn principal" data-ac="fini">${prete ? 'C’est parti' : 'Essayer sans compte'}</button></div>`;
+    f.setAttribute('aria-labelledby', 'ac-titre');
+    const ouverte = () => !ferme && f.isConnected && f.classList.contains('accueil') && !!f.firstElementChild && (o.feuilleOuverte?.() ?? true);
+    const arreter = () => { ferme = true; clearTimeout(suiviSon); window.removeEventListener('focus', retour); };
+    const quitter = () => {
+      arreter();
+      api('POST', '/api/reglages/interface', {accueil_vu: true}).catch(() => {});
     };
-    // la Mise en route est-elle encore à l'écran ? Fermée (Échap, clic à côté, « C'est parti »), la feuille reste dans la
-    // page, vidée : sans ce test, chaque retour sur la fenêtre relançait les vérifications
-    const ouverte = () => f.isConnected && f.classList.contains('accueil') && !!f.firstElementChild && (o.feuilleOuverte?.() ?? true);
-    let enCours = false;
-    let forceeA = 0;
-    const relire = async () => {
-      if (enCours) return;
+    const choix = (id, titre, logos, texte, action, bouton, fait, suite = '', desactive = false) => `
+      <section data-service="${id}" class="ac-etape${fait ? ' faite' : ''}">
+        <div class="ac-ligne">
+          <div class="ac-logos">${logos}</div>
+          <div><b>${titre}</b>${fait ? `<span class="ac-branche">${ic('coche')}Prêt</span>` : ''}<p>${texte}</p></div>
+          <button type="button" class="btn petit${fait || desactive ? '' : ' bleu'}" data-ac="${action}"${desactive ? ' disabled' : ''}>${bouton}</button>
+        </div>${suite}
+      </section>`;
+    const rendreAccueil = () => {
+      const prete = ias.find(m => cx[m]?.ok && cx.choisi === m) ?? ias.find(m => cx[m]?.ok);
+      const treg = cx.treg ?? {};
+      const son = cx.elevenlabs ?? {};
+      const p = cr.profil;
+      const actif = document.activeElement;
+      const garder = f.contains(actif) && actif !== f;
+      const ouvert = !!f.querySelector('[data-offres][open]');
+      const position = f.scrollTop;
+      const creerSon = inscription('elevenlabs', son, cx.liensAffilies, esc);
+      const creerTreg = inscription('treg', treg, cx.liensAffilies, esc);
+      const texteSon = son.attente ? 'Autorise Dérush sur la page ElevenLabs ouverte dans ton navigateur.'
+        : son.erreur || son.a_reconnecter ? esc(son.pourquoi)
+        : son.ok ? 'Ton compte est relié. Crée des voix, de la musique et des bruitages dans Créer.'
+        : 'Crée des voix off, de la musique et des bruitages avec tes crédits ElevenLabs.';
+      const html = `<div class="ac-tete"><h3 id="ac-titre">${premiere ? 'Bienvenue dans Dérush' : 'Mise en route'}</h3>
+        <p class="sous-titre">Dérush restera gratuit et open source. Choisis les services qui te sont utiles. Ils sont facultatifs et peuvent être payants.</p></div>
+        ${choix('ia', 'Montage avec ton IA', ias.map(m => logo(m, 30)).join(''),
+          prete ? `${esc(o.nomIA(prete))} est disponible pour monter tes vidéos.` : 'Un seul compte suffit. Choisis ChatGPT, Claude ou Gemini.',
+          'connexions', prete ? 'Changer d’IA' : 'Brancher mon IA', !!prete,
+          prete ? '' : `<details data-offres${ouvert ? ' open' : ''}><summary>Pas encore de compte IA&nbsp;?</summary>
+            <div class="service-choix">${ias.map(renseignements).join('')}</div></details>`)}
+        ${choix('elevenlabs', 'Son et voix avec ElevenLabs', logo('elevenlabs', 34), texteSon,
+          son.ok ? 'connexions' : 'elevenlabs', son.ok ? 'Gérer' : son.attente ? 'En attente…' : son.erreur || son.a_reconnecter ? 'Rebrancher' : 'Brancher mon compte',
+          !!son.ok, creerSon ? `<div class="ac-inscription">${creerSon}</div>` : '', !!son.attente || occupe)}
+        ${choix('treg', 'Réseaux avec Treg', logo('treg', 34),
+          treg.pret ? `Tes réseaux sont reliés${treg.jeton ? ' avec ta clé' : ' via Claude'}. Rien n’est publié sans ton accord.`
+            : 'Relie TikTok, Instagram, YouTube ou LinkedIn pour suivre tes résultats. Tu valides chaque publication.',
+          'relier', treg.pret ? 'Voir mes réseaux' : 'Relier mes réseaux', !!treg.pret,
+          creerTreg ? `<div class="ac-inscription">${creerTreg}</div>` : '')}
+        ${choix('profil', 'Ton profil de créateur', ic('baguette'),
+          p ? `${jour(p.cree_le)} · ${esc(p.niche || p.resume.slice(0, 90))}`
+            : cr.possible?.ok ? 'Ton IA peut analyser tes vidéos et les commentaires de ton public pour te proposer un montage à ton image.'
+            : 'Branche une IA et relie tes réseaux pour adapter les montages à ton public.',
+          'profil', p ? 'Voir mon profil' : cr.analyse?.etat === 'en_cours' ? 'Analyse en cours…' : 'Analyser mon profil',
+          !!p, '', !p && !cr.possible?.ok && !cr.analyse)}
+        <div class="pied"><span class="dim ac-plus">Tu peux tout modifier dans Menu → Mise en route.</span>
+          <button type="button" class="btn principal" data-ac="fini">${prete || son.ok || treg.pret ? 'Commencer' : 'Essayer sans compte'}</button></div>`;
+      if (f.dernierAccueil === html) return;
+      f.dernierAccueil = html;
+      f.innerHTML = html;
+      f.scrollTop = position;
+      if (garder) {
+        const suivant = [...f.querySelectorAll('button:not(:disabled),summary')].find(b =>
+          actif.dataset.ac ? b.dataset.ac === actif.dataset.ac : actif.dataset.lien ? b.dataset.lien === actif.dataset.lien : b.tagName === 'SUMMARY');
+        (suivant ?? f).focus({preventScroll: true});
+      }
+    };
+    // Le suivi d’une autorisation en cours ne réveille pas les autres services.
+    const suivreSon = () => {
+      clearTimeout(suiviSon);
+      if (!ouverte() || !cx.elevenlabs?.attente) return;
+      suiviSon = setTimeout(async () => {
+        if (!ouverte()) return arreter();
+        try {
+          const etat = await api('GET', '/api/elevenlabs/etat');
+          if (ouverte() && cx.elevenlabs?.attente && !etat.attente) {
+            cx.elevenlabs = etat;
+            rendreAccueil();
+          }
+        } catch { /* La fenêtre relira l’état au retour. */ }
+        suivreSon();
+      }, 2200);
+    };
+    let enCours = false, forceeA = 0;
+    async function retour() {
+      if (!ouverte()) return arreter();
+      if (enCours || occupe) return;
       enCours = true;
-      // une vérification forcée (l'IA branchée dans un terminal) seulement tant qu'aucune IA n'est prête, et au plus
-      // toutes les 30 s ; sinon les états gardés par le serveur suffisent (Treg et le profil ne sont pas gardés)
-      const prete = ['claude', 'codex', 'gemini'].some((m) => cx[m]?.ok);
-      const force = !prete && Date.now() - forceeA > 30000;
+      const force = !ias.some(m => cx[m]?.ok) && Date.now() - forceeA > 30000;
       if (force) forceeA = Date.now();
       try { await lire(force); } catch { return; } finally { enCours = false; }
-      if (ouverte()) rendreAccueil();
-    };
+      if (ouverte() && !occupe) { rendreAccueil(); suivreSon(); }
+    }
     rendreAccueil();
-    const arreter = () => window.removeEventListener('focus', retour);
-    f.addEventListener('click', (e) => {
-      const a = e.target.closest('[data-ac]')?.dataset.ac;
-      if (!a) return;
-      if (a === 'fini') { vu(); arreter(); return o.fermerFeuille(); }
-      if (a === 'connexions') { vu(); arreter(); return o.connexions?.(); }
-      if (a === 'relier') { vu(); arreter(); return o.guideTreg?.(() => accueil()); }
-      if (a === 'profil') { vu(); arreter(); o.fermerFeuille(); return ouvrir(); }
+    suivreSon();
+    f.addEventListener('click', async e => {
+      const lien = e.target.closest('[data-lien]');
+      if (lien) {
+        try {
+          await api('POST', '/api/lien', {url: lien.dataset.lien});
+          if (ouverte() && lien.closest('[data-service="elevenlabs"]')) note('Une fois inscrit, reviens ici et clique sur « Brancher mon compte ».');
+        } catch (err) { note(err.message, true); }
+        return;
+      }
+      const bouton = e.target.closest('[data-ac]');
+      const a = bouton?.dataset.ac;
+      if (!a || bouton.disabled) return;
+      if (a === 'elevenlabs') {
+        if (occupe || cx.elevenlabs?.ok || cx.elevenlabs?.attente) return;
+        occupe = true;
+        bouton.disabled = true;
+        try {
+          const son = await api('POST', '/api/elevenlabs/brancher');
+          if (ouverte()) cx.elevenlabs = son;
+        } catch (err) { note(err.message, true); }
+        finally { occupe = false; bouton.disabled = false; }
+        if (ouverte()) { rendreAccueil(); suivreSon(); }
+        return;
+      }
+      quitter();
+      if (a === 'fini') return o.fermerFeuille();
+      if (a === 'connexions') return o.connexions?.();
+      if (a === 'relier') return o.guideTreg?.(() => accueil());
+      if (a === 'profil') { o.fermerFeuille(); return ouvrir(); }
     });
-    // un branchement fait ailleurs (page du navigateur, terminal) se voit en revenant sur Dérush
-    function retour() { if (!ouverte()) return arreter(); relire(); }
     window.addEventListener('focus', retour);
   }
-
   return {ouvrir, fermer, accueil, ouvert: () => !!el};
 }

@@ -38,7 +38,7 @@ jobs:
   essayer:
     name: Installer et lancer · ${{ matrix.machine }}
     needs: fabriquer
-    timeout-minutes: 18
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
