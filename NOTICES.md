@@ -3,6 +3,12 @@
 Dérush s'appuie sur le travail de beaucoup de monde. Voici ce qui est livré dans ce dépôt, ce qui est installé chez toi,
 et sous quelle licence.
 
+## Applications à télécharger
+
+- Les installateurs incluent [Node.js](https://nodejs.org/) avec sa licence et ses mentions tierces dans `moteur/LICENSE-Node.txt`, ainsi que npm, npx et les licences qui les accompagnent. [uv](https://github.com/astral-sh/uv) est distribué sous la licence MIT, fournie dans `moteur/LICENSE-uv.txt`. [Versions et empreintes des archives](outils/distribution/versions.json).
+- Les programmes d’installation et de lancement Windows sont construits avec [NSIS](https://nsis.sourceforge.io/License). Les paquets Debian déclarent FFmpeg comme dépendance. Pour préparer les outils vidéo manquants, Dérush peut télécharger directement les binaires GPL de [Jellyfin FFmpeg](https://github.com/jellyfin/jellyfin-ffmpeg/releases) après accord. [Archives et empreintes](lib/ffmpeg-portable.json).
+- Les illustrations, la musique et les bruitages de « Japon en train » sont originaux. Les [sources de l’exemple](modeles/demo-japon/sources) font partie du dépôt. Les [polices](public/polices/LICENCES.md) et les marques conservent leurs conditions respectives.
+
 ## Livré dans ce dépôt
 
 | Quoi | Où | Auteur | Licence |

@@ -41,6 +41,8 @@ for (const f of ['.env', '.env.local']) {
   try { process.loadEnvFile(path.join(ICI, f)); } catch { /* pas de fichier : rien à charger */ }
 }
 
+const {ouvrirFenetre, MAC, fichierJournal, DISTRIBUTION, preparerCheminsDistribution} = await import('./lib/plateforme.mjs');
+preparerCheminsDistribution();
 const {Projet} = await import('./lib/projet.mjs');
 const {FileDAttente, lancer, arreterEnfants, FFMPEG, FFPROBE, tailleLisible, lireJson} = await import('./lib/outils.mjs');
 const {ajouterMedia, preparer, etapesManquantes, isolerVoix, creerAffiche} = await import('./lib/medias.mjs');
@@ -73,20 +75,22 @@ const drapeau = (nom) => {
   return true;
 };
 
-async function verifierOutils() {
-  await Promise.all([[FFMPEG, 'ffmpeg'], [FFPROBE, 'ffprobe']].map(async ([cmd, nom]) => {
+async function verifierOutils({proposer = false} = {}) {
+  const resultats = await Promise.all([[FFMPEG, 'ffmpeg'], [FFPROBE, 'ffprobe']].map(async ([cmd, nom]) => {
     try {
       await lancer(cmd, ['-version']);
+      return true;
     } catch {
+      if (proposer) return false;
       if (modeCoque) console.log('DERUSH_ERREUR=ffmpeg'); // la fenêtre native l'explique à la personne
       console.error(`${nom} est introuvable. Installe FFmpeg (https://ffmpeg.org) ou indique son chemin avec DERUSH_${nom.toUpperCase()}.`);
       process.exit(modeCoque ? 4 : 1);
     }
   }));
+  return resultats.every(Boolean);
 }
 
 // l'interface s'ouvre dans une fenêtre d'application (Chrome, Edge, Chromium ou Brave), sinon dans le navigateur
-const {ouvrirFenetre, MAC, fichierJournal} = await import('./lib/plateforme.mjs');
 
 const COMMANDES = ['ajouter', 'transcrire', 'transcription', 'voix', 'exporter', 'rendre', 'demander', 'installer', 'construire-app', 'mettre-a-jour', 'competences', 'derusher-disque'];
 const commande = COMMANDES.includes(args[0]) ? args.shift() : 'ouvrir';
@@ -322,7 +326,7 @@ if (MAC && modeApp && !modeCoque) {
     if (await migrerVersAppNative()) process.exit(0); // l'app native vient d'être installée et s'ouvre
   } catch (e) { console.warn(`App native non installée (${e.message}) : Dérush s'ouvre dans une fenêtre de navigateur.`); }
 }
-const outilsVerifies = verifierOutils(); // en même temps que la suite : rien n'attend FFmpeg
+const outilsVerifies = verifierOutils({proposer: DISTRIBUTION}); // en même temps que la suite
 /** Un Dérush qui tourne déjà sur ce port : son jeton, et s'il travaille (rendu, IA). */
 async function dejaOuvert(base) {
   const jeton = /name="derush-jeton" content="([^"]+)"/.exec(await (await fetch(`${base}?c=${cle}`, {signal: AbortSignal.timeout(1500)})).text())?.[1];
@@ -366,7 +370,7 @@ try {
   }
 } catch { /* rien ne tourne : on démarre */ }
 
-await outilsVerifies;
+const preparation = await outilsVerifies ? null : (await import('./lib/premier-lancement.mjs')).preparationVideo(file);
 // Les projets déjà ouverts depuis le lancement, par dossier. Rouvrir un projet rend le MÊME objet : les tâches encore en
 // cours (préparation, voix claire, texte, détourage…) tiennent celui qu'elles ont reçu. Un second objet, relu sur le
 // disque, serait réécrit par l'ancien à leur fin (sans leur résultat), et chaque rush pas prêt repartirait en préparation.
@@ -374,6 +378,7 @@ const vivants = new Map();
 const ctx = {
   P: null,
   file,
+  preparation,
   app: modeApp || modeCoque,
   natif: modeCoque,
   // une fenêtre va s'ouvrir (12.2 : la porte des IA lui laisse le temps de s'afficher après un lancement)

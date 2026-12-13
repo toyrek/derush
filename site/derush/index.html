@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111213">
+  <meta name="referrer" content="no-referrer">
+  <title>Télécharger Dérush · Le montage vidéo par IABAI</title>
+  <meta name="description" content="Monte tes vidéos sur Windows, Mac ou Linux, seul ou avec ton IA. Essaie le film inclus sans compte. Dérush restera gratuit et open source.">
+  <link rel="icon" href="assets/derush-128.png">
+  <link rel="stylesheet" href="derush.css">
+  <script defer src="derush.js"></script>
+</head>
+<body>
+  <a class="passer" href="#telecharger">Aller aux téléchargements</a>
+  <header>
+    <a class="marque" href="#accueil"><img src="assets/derush-128.png" width="38" height="38" alt="">Dérush <small>par IABAI</small></a>
+    <nav aria-label="Accès rapide">
+      <a href="#decouvrir">Premier montage</a>
+      <a href="https://github.com/toyrek/derush/blob/main/docs/TELECHARGER.md">Aide</a>
+      <a href="https://github.com/toyrek/derush">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main id="accueil">
+    <section class="intro" aria-labelledby="titre">
+      <div class="accroche">
+        <p class="etiquette">Montage vidéo · Gratuit et open source</p>
+        <h1 id="titre">Tes rushes.<br>Ton <em>film.</em></h1>
+        <p class="chapeau">Dépose tes vidéos, demande une première coupe à ton IA et ajuste chaque plan. Tu peux aussi tout monter toi-même.</p>
+        <a class="action" href="#telecharger"><svg aria-hidden="true"><use href="#fleche"/></svg>Télécharger Dérush</a>
+        <p class="sous">Windows, Mac et Linux · Sans compte obligatoire</p>
+      </div>
+      <figure class="ecran">
+        <figcaption>
+          <span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v14H3z M7 5v14 M17 5v14 M3 10h4 M3 14h4 M17 10h4 M17 14h4"/></svg>Japon en train</span>
+          <span class="duree"><span id="temps">00:00</span> / 00:16</span>
+        </figcaption>
+        <div class="film">
+          <video controls preload="none" playsinline width="1920" height="1080" poster="assets/japon-en-train.webp" aria-label="Japon en train, film de 16 secondes monté avec Dérush" aria-describedby="description">
+            <source src="Derush-Japon-en-train.mp4" type="video/mp4">
+            <a href="Derush-Japon-en-train.mp4">Voir le film en MP4</a>
+          </video>
+          <button type="button" class="lire" hidden aria-label="Lire le film avec le son"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4L20 12 7 20Z"/></svg></button>
+        </div>
+        <p id="description" class="hors-champ">Une animation de Kamakura à Enoshima, du soleil levant au crépuscule. La musique accompagne les vagues et le passage du train devant le mont Fuji. Sans paroles.</p>
+        <div class="montage" hidden>
+          <div class="piste" aria-hidden="true">
+            <img src="assets/plan-1.jpg" alt=""><img src="assets/plan-2.jpg" alt=""><img src="assets/plan-3.jpg" alt=""><img src="assets/plan-4.jpg" alt=""><img src="assets/plan-5.jpg" alt="">
+          </div>
+          <img class="onde" src="assets/son.svg" alt="">
+          <div class="repere" aria-hidden="true"></div>
+          <input type="range" min="0" max="16" step="0.01" value="0" aria-label="Parcourir les cinq plans du film" aria-valuetext="0 seconde sur 16">
+        </div>
+        <p class="legende">Monté avec Dérush <span>5 plans · 2 pistes son · 1080p</span></p>
+      </figure>
+    </section>
+
+    <section id="telecharger" tabindex="-1" aria-labelledby="choisir">
+      <div class="entete"><h2 id="choisir">Choisis ton ordinateur</h2><a href="https://github.com/toyrek/derush/blob/main/docs/TELECHARGER.md">Quel fichier choisir&nbsp;? <span aria-hidden="true">↗</span></a></div>
+      <p class="conseil" hidden>Sur téléphone, regarde le film ici. Pour monter, ouvre cette page sur ton ordinateur.</p>
+      <div class="machines">
+        <article id="windows">
+          <h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 4l8-1v8H2zm10-1.3L22 1v10H12zM2 13h8v8l-8-1zm10 0h10v10l-10-1.7z"/></svg>Windows</h3>
+          <p>Windows 10 et 11 · Installateur .exe</p>
+          <p class="precision">Sans signature d’éditeur. Windows peut afficher un avertissement.</p>
+          <a href="https://github.com/toyrek/derush/releases/latest/download/Derush-Windows-x64.exe" aria-label="Télécharger Dérush pour Windows sur Intel ou AMD">Intel ou AMD <span>x64 <svg aria-hidden="true"><use href="#fleche"/></svg></span></a>
+          <a href="https://github.com/toyrek/derush/releases/latest/download/Derush-Windows-arm64.exe" aria-label="Télécharger Dérush pour Windows 11 sur ARM64">Windows 11 sur ARM <span>ARM64 <svg aria-hidden="true"><use href="#fleche"/></svg></span></a>
+        </article>
+        <article id="mac">
+          <h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h20v15H2zM7 22h10M10 18v4M14 18v4M2 14h20"/></svg>Mac</h3>
+          <p>macOS 13 et plus · Disque .dmg</p>
+          <p class="precision">Signature locale, sans notarisation Apple. macOS peut bloquer l’ouverture.</p>
+          <a href="https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.dmg" aria-label="Télécharger Dérush pour Mac, Apple Silicon et Intel">Apple Silicon et Intel <span>Mac <svg aria-hidden="true"><use href="#fleche"/></svg></span></a>
+          <p class="geste">Glisse Dérush dans Applications.</p>
+        </article>
+        <article id="linux">
+          <h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 3h20v18H2zM6 9l3 3-3 3M12 15h5"/></svg>Linux</h3>
+          <p>Debian et Ubuntu récents · Paquet .deb</p>
+          <p class="precision">Ouvre le paquet avec le gestionnaire de logiciels de ton ordinateur.</p>
+          <a href="https://github.com/toyrek/derush/releases/latest/download/Derush-Linux-amd64.deb" aria-label="Télécharger Dérush pour Linux AMD64">Intel ou AMD <span>AMD64 <svg aria-hidden="true"><use href="#fleche"/></svg></span></a>
+          <a href="https://github.com/toyrek/derush/releases/latest/download/Derush-Linux-arm64.deb" aria-label="Télécharger Dérush pour Linux ARM64">ARM 64 bits <span>ARM64 <svg aria-hidden="true"><use href="#fleche"/></svg></span></a>
+        </article>
+      </div>
+      <p class="controle">Fichiers officiels sur GitHub · <a href="https://github.com/toyrek/derush/releases/latest">Dernière version stable</a> · <a href="https://github.com/toyrek/derush/releases/latest/download/SHA256SUMS.txt">Empreintes SHA-256</a></p>
+    </section>
+
+    <section id="decouvrir" aria-labelledby="premier">
+      <a class="capture" href="assets/capture-montage.jpg"><img loading="lazy" src="assets/capture-montage.jpg" alt="Agrandir la vue du projet Japon en train dans Dérush"></a>
+      <div>
+        <p class="etiquette">Film inclus</p>
+        <h2 id="premier">À toi de monter</h2>
+        <p>Ouvre Dérush et choisis <b>Essayer sans compte</b>, puis <b>Essayer «&nbsp;Japon en train&nbsp;»</b>. Déplace la coupe au passage du train. Écoute le résultat avec et sans musique. Exporte ta version en MP4.</p>
+        <p>Pour tes propres vidéos, tu peux connecter ChatGPT, Claude Code ou Gemini dans <b>Connexions</b>. Les services que tu choisis peuvent être payants.</p>
+        <a href="https://github.com/toyrek/derush/blob/main/docs/PREMIER-MONTAGE.md">Le premier montage en images <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+    <section class="asso" aria-labelledby="engagement">
+      <div>
+        <p class="etiquette">Un projet de l’association YABAÏ</p>
+        <h2 id="engagement">Gratuit pour toujours</h2>
+        <p>Les jeunes de YABAÏ ont imaginé Dérush pour que chacun puisse raconter ses histoires en vidéo. Dérush restera gratuit et open source. Aucun achat ni don n’est nécessaire pour l’utiliser.</p>
+        <a href="https://www.yabai.fr">Découvrir YABAÏ <span aria-hidden="true">↗</span></a>
+      </div>
+      <!-- affiliation -->
+      <div class="partenaire">
+        <strong>Publicité · Lien affilié ElevenLabs</strong>
+        <p>Tu veux créer des voix, de la musique ou des bruitages&nbsp;? YABAÏ est une affiliée indépendante d’ElevenLabs. Si tu prends un abonnement payant via son lien, l’association peut recevoir une commission. Elle aide à faire vivre YABAÏ et à financer les projets des jeunes.</p>
+        <a rel="sponsored nofollow noopener noreferrer" href="{{elevenlabs}}">Découvrir ElevenLabs via YABAÏ <span aria-hidden="true">↗</span></a>
+        <a href="https://elevenlabs.io/fr">Accéder au site sans affiliation</a>
+      </div>
+      <!-- fin affiliation -->
+    </section>
+  </main>
+  <footer>
+    <span>Dérush par IABAI · YABAÏ</span>
+    <a href="https://github.com/toyrek/derush/blob/main/LICENCE.md">Licence GPL v3</a>
+    <a href="https://github.com/toyrek/derush/issues">Signaler un problème</a>
+    <a href="#accueil">Haut de page ↑</a>
+  </footer>
+  <svg class="symboles" aria-hidden="true" width="0" height="0"><symbol id="fleche" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol></svg>
+</body>
+</html>

@@ -5,13 +5,11 @@
 Dérush est un **logiciel libre**, publié sous la **licence publique générale GNU, version 3** (GPL-3.0). Le texte
 complet de la licence, qui seul fait foi, est dans [LICENSE](LICENSE) (en anglais).
 
-En clair :
+Les versions officielles de Dérush proposées par YABAÏ resteront gratuites et open source. La GPL protège les libertés des utilisateurs, y compris si quelqu’un redistribue le logiciel contre paiement.
 
-- tu peux utiliser Dérush pour ce que tu veux, y compris pour des vidéos payées : il est gratuit ;
-- tu peux lire son code, le modifier et le redistribuer ;
-- si tu distribues Dérush, ou une version que tu as modifiée, elle reste sous cette même licence, avec son code
-  source et cette mention : ce qui a été fait pour tous reste à tous ;
-- les vidéos que tu fais avec Dérush sont à toi : la licence parle du logiciel, pas de ce que tu crées avec.
+- Tu peux utiliser Dérush, y compris pour des prestations rémunérées, lire son code et le modifier.
+- Si tu distribues Dérush, respecte les conditions de la GPL v3. Une version modifiée distribuée doit notamment rester sous GPL v3, conserver les mentions requises et signaler les modifications. La distribution d’un exécutable doit donner accès au code source correspondant dans les conditions de la section 6.
+- La GPL de Dérush ne s’applique pas automatiquement à tes vidéos. Vérifie les droits attachés aux images, sons et services utilisés.
 
 Dérush est fourni tel quel, sans aucune garantie (sections 15 et 16 de la licence). Garde une copie de tes rushes.
 
@@ -28,5 +26,6 @@ Dérush est fourni tel quel, sans aucune garantie (sections 15 et 16 de la licen
 
 ## Soutenir, écrire
 
-Dérush est fait avec l'association YABAÏ, par et pour des jeunes qui créent. Pour la soutenir : le cœur, dans Dérush,
-ou https://www.helloasso.com/associations/yabai. Une question : contact@yabai.fr.
+Les liens affiliés identifiés dans l’application sont facultatifs. Quand un partenaire verse une commission à YABAÏ, elle aide à faire vivre l’association et à financer les projets des jeunes. L’inscription directe reste possible.
+
+Tu peux aussi passer par le cœur dans Dérush ou [soutenir YABAÏ sur HelloAsso](https://www.helloasso.com/associations/yabai). Pour toute question, écris à contact@yabai.fr.

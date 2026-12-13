@@ -1,5 +1,7 @@
 # Installer Dérush — le guide pour l'IA (Claude Code, Codex ou Gemini)
 
+**Pour télécharger l’application directement**, utilise [le guide Windows, Mac et Linux](docs/TELECHARGER.md). Les installateurs incluent Node, npm et uv. Si la personne a déjà installé l’application par ce moyen, garde ce parcours et vérifie les mises à jour dans **Connexions → Version**. Le guide ci-dessous concerne l’installation depuis les sources.
+
 Ce fichier s'adresse à l'IA à qui quelqu'un a demandé d'installer Dérush sur son ordinateur. Suis-le dans l'ordre. Ton but : que la personne puisse double-cliquer sur « Dérush », brancher son IA dans « Connexions » et monter sa première vidéo, sans avoir rien eu à comprendre.
 
 ## Les règles
@@ -111,9 +113,9 @@ Sur Windows, les moteurs supplémentaires sont rangés sous `%APPDATA%\Dérush\m
 
 ## 4. L'IA qui monte
 
-Dérush a besoin d'au moins une IA : **Claude Code** (compte Claude Pro ou Max), **Codex** (compte ChatGPT Plus, Pro ou Business) ou **Gemini** (la commande `agy` d'Antigravity, compte Google ; son installateur officiel ajoute `~/.local/bin` au PATH dans `~/.zshrc` et `~/.profile`). Tu es toi-même l'une d'elles : elle est donc sans doute déjà installée et connectée, et le bilan le dit.
+La démo et le montage manuel fonctionnent sans compte. Pour déléguer le montage, une seule IA suffit. La personne choisit **Claude Code**, **Codex** avec ChatGPT ou **Gemini** avec Antigravity (commande `agy`). Les modèles et les quotas varient selon le compte. Consulte le bilan avant toute nouvelle installation.
 
-Pour l'autre, ou si le bilan dit « pas connecté » : dans Dérush, **Connexions** → *Installer* puis *Me connecter* (une page s'ouvre dans le navigateur, la personne s'y connecte elle-même). Ne te connecte jamais à sa place.
+Dans **Connexions**, les boutons **Installer** et **Me connecter** utilisent les services officiels. Laisse la personne se connecter elle-même. N’ouvre aucun lien d’affiliation à sa place. L’inscription facultative à ElevenLabs propose le choix entre un lien affilié à YABAÏ et un accès direct. Si elle a déjà un compte, indique **Brancher**.
 
 ## 5. Vérifie
 

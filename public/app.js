@@ -2,7 +2,7 @@
 import {
   FORMATS, CADENCES, GENRES_BLOC, GENRES_INDICATION, EXT_MEDIAS, LANGUES, tc, lireTemps, versImage, surGrille, sequence, segmentA,
   motsEntre, texteDesMots, dureeLisible, nouvelId, borner, arrondi, fpsSource, fenetreCadrage, pointCadrage, debordements,
-  TYPES_VIDEO, MODES, formatProche,
+  VERSION, TYPES_VIDEO, MODES, formatProche,
   REGLAGES_COULEUR, couleurPropre, couleurVersApercu, couleurAuto,
   parleDuDrive, cleProjetFenetre, rushDuProjet,
   vitesseDe, sourceDe, montageDe, nomVitesse as nomVitessePlan, VITESSES, VITESSE_MIN, VITESSE_MAX, fonduPropre, COURBES_FONDU, QUOI_FONDU,
@@ -13,6 +13,7 @@ import {
   niveauFondu, valeurCle,
 } from '/moteur.js';
 import {creerPublication, couleurNote, motScore} from '/publication.js';
+import {inscription, renseignements, telechargement} from '/services.js';
 import {creerAtelierMiniatures, souhaitMiniature} from '/miniatures.js';
 import {panneauRegie, suivreRegie} from '/regie.js';
 import {creerTutoriel} from '/tuto.js';
@@ -374,7 +375,8 @@ async function afficherBibliotheque(auDemarrage = false) {
           <div class="outils-liste">
             <button data-b="profil">${ic('profil')}Mon profil</button>
             <button data-b="accueil">${ic('drapeau')}Mise en route</button><button data-b="tutoriel">${ic('aide')}Tutoriel</button>
-            <button data-b="demonstration">${ic('film')}Essayer une interview · 28 Mo</button>
+            <button data-b="japon">${ic('film')}Essayer « Japon en train »</button>
+            <button data-b="demonstration">${ic('micro')}Essayer une interview · 28 Mo</button>
             <button data-don="ouvrir">${ic('coeur')}Soutenir l’association</button>
             <button data-b="reglages">${ic('reglages')}Réglages et moteurs</button><button data-b="quitter">${ic('quitter')}Quitter Dérush</button>
           </div></details>
@@ -398,7 +400,7 @@ async function afficherBibliotheque(auDemarrage = false) {
     </main>
     ${d.projets.length < 3 ? `<details class="biblio-guide"><summary>Les premiers gestes du montage</summary>${guideGestes()}</details>` : ''}
     ${ASSO.htmlBanniere(don)}
-    <div class="biblio-pied">${ic('dossier')}<span class="biblio-chemin" title="${esc(d.racine)}">Projets dans <b>${esc(cheminCourt(d.racine))}</b></span><span class="espace"></span><span>Dérush · Bêta</span></div>
+    <div class="biblio-pied">${ic('dossier')}<details class="biblio-chemin"><summary>Où sont mes projets ?</summary><b title="${esc(d.racine)}">${esc(cheminCourt(d.racine))}</b></details><span class="espace"></span><span>Dérush ${VERSION} · Bêta</span></div>
     ${ASSO.htmlPied()}
   </div>`;
   if (!B.dataset.asso) { B.dataset.asso = '1'; ASSO.ecouter(B); }
@@ -496,7 +498,17 @@ function rendreProjetsBiblio() {
     </div>` : '';
   zone.innerHTML = `${filtres}${projets.length ? '' : d.projets.length
     ? `<div class="biblio-vide"><b>Aucun projet trouvé</b><p>Essaie un autre nom ou change de filtre.</p><button class="btn" data-b="effacer-recherche">Effacer la recherche</button></div>`
-    : `<div class="biblio-vide premier-projet">${ill('rushes')}<div><b>Ton premier montage</b><p>Crée un projet pour importer tes fichiers et choisir ton style. Tu peux aussi essayer Dérush avec une interview déjà montée.</p><button class="btn" data-b="demonstration">${ic('lire', 'plein')}Essayer l’interview · 28 Mo</button></div></div>`}
+    : `<div class="biblio-vide premier-projet">
+        <img src="/marque/japon-en-train.webp" alt="" width="380" height="214">
+        <div><b>Ton premier montage</b>
+          <p>Crée un projet avec tes vidéos ou commence avec « Japon en train ». Tu peux recouper les cinq plans, ajuster la musique et écouter les bruits du voyage.</p>
+          <div class="essais-biblio">
+            <button class="btn claude" data-b="japon">${ic('lire', 'plein')}Essayer « Japon en train »</button>
+            <button class="btn lien" data-b="demonstration">Interview · 28 Mo</button>
+          </div>
+          <small>Exemple inclus · 16 secondes · Sans compte</small>
+        </div>
+      </div>`}
     <div class="grille-projets${liste?' bi-liste':''}">
       ${projets.map((p,i) => {
         const e = de(p);
@@ -563,10 +575,18 @@ $('#ecran-biblio').addEventListener('click', async (e) => {
     menu.open = false;
     menu.querySelector('summary').focus({preventScroll:true});
   }
-  if (b === 'demonstration') {
-    const bouton=e.target.closest('[data-b]');bouton.disabled=true;note('Préparation de ta copie de l’interview…');
-    try {await api('POST','/api/demonstration',{});await demarrerEditeur();note('Deux extraits et un montage de douze secondes sont prêts.');}
-    catch(err){note(err.message,true);}finally{bouton.disabled=false;}return;
+  if (b === 'demonstration' || b === 'japon') {
+    const japon = b === 'japon';
+    const boutons = document.querySelectorAll('[data-b="japon"], [data-b="demonstration"]');
+    for (const bouton of boutons) bouton.disabled = true;
+    note(japon ? 'Préparation de ta copie de « Japon en train »…' : 'Préparation de ta copie de l’interview…');
+    try {
+      await api('POST', '/api/demonstration', {exemple: japon ? 'japon' : 'interview'});
+      await demarrerEditeur();
+      note(japon ? 'Appuie sur Espace pour lire les 16 secondes de ton montage.' : 'Deux extraits et un montage de douze secondes sont prêts.');
+    } catch (err) { note(err.message, true); }
+    finally { for (const bouton of boutons) bouton.disabled = false; }
+    return;
   }
   const carte = e.target.closest('.projet');
   if (b === 'disposition') {
@@ -5123,12 +5143,13 @@ async function feuilleReglages() {
   try { mo = await api('GET', '/api/moteurs'); SRV.moteurs = mo; } catch { /* état connu */ }
   const ligne = (cle, icone, couleur, titre) => {
     const x = mo[cle] ?? {ok: false, pourquoi: 'Indisponible.'};
-    return `<div class="moteur"><div class="rond" style="background:${couleur}22;color:${couleur}">${ic(icone)}</div><div class="desc"><b>${titre}</b><small>${esc(x.ok ? (x.detail ?? x.nom) : x.pourquoi)}</small></div>${x.ok && x.accelerer ? `<button class="btn petit" data-installer="${cle}">${esc(x.accelerer)}</button>` : x.ok ? `<span class="etiq ok">${ic('coche')}prêt</span>` : x.installable ? `<button class="btn bleu petit" data-installer="${cle}">Installer · ${esc(x.taille)}</button>` : '<span class="etiq">indisponible</span>'}</div>`;
+    return `<div class="moteur"><div class="rond" style="background:${couleur}22;color:${couleur}">${ic(icone)}</div><div class="desc"><b>${titre}</b><small>${esc(x.ok ? (x.detail ?? x.nom) : x.pourquoi)}</small></div>${x.ok && x.accelerer ? `<button class="btn petit" data-installer="${cle}">${esc(x.accelerer)}</button>` : x.ok ? `<span class="etiq ok">${ic('coche')}prêt</span>` : x.installable ? `<button class="btn bleu petit" data-installer="${cle}">Installer${x.taille ? ' · ' + esc(x.taille) : ''}</button>` : '<span class="etiq">indisponible</span>'}</div>`;
   };
-  const f = feuille(`<h3>Réglages</h3><p class="sous-titre">Les moteurs tournent sur ton ordinateur. Seule ton IA travaille en ligne, avec ton compte.</p>
+  const f = feuille(`<h3>Réglages</h3><p class="sous-titre">Les moteurs ci-dessous s’installent sur ton ordinateur. Les IA et services en ligne utilisent les comptes que tu as choisis.</p>
     <div class="moteur">${logo('claude', 30)}<div class="desc"><b>Connexions</b><small>Ton IA (Claude, Codex ou Gemini), ElevenLabs, Google Drive, Treg pour publier, Blender, les mises à jour.</small></div><button class="btn bleu petit" data-connexions>Ouvrir</button></div>
     <div class="moteur"><div class="rond" style="background:#64d2ff22;color:#64d2ff">${ic('mallette')}</div><div class="desc"><b>Mes espaces</b><small>Moi, chacun de tes clients, et « Personne » : leur métier, leur kit de marque, leur carnet, leurs séries. Un montage pour un client ne reprend jamais ton style à toi.</small></div><button class="btn bleu petit" data-espaces>Ouvrir</button></div>
     <div class="moteur"><div class="rond" style="background:#bf5af222;color:#bf5af2">${ic('texte')}</div><div class="desc"><b>Carnet du monteur</b><small>Ce que ton IA a appris d’un montage à l’autre, pour toi et pour chaque client : les rushes, les goûts, les pièges. Elle relit celui du projet.</small></div><button class="btn bleu petit" data-carnet>Ouvrir</button></div>
+    ${mo.outils ? ligne('outils', 'reglages', '#98baff', 'Outils d’image de l’IA — Python') : ''}
     ${ligne('whisper', 'texte', '#0a84ff', 'Texte mot à mot — Whisper')}
     ${ligne('voix', 'voix', '#30d158', 'Séparer la voix — Demucs')}
     ${SRV.systeme === 'mac' || mo.vision?.ok || mo.vision?.installable ? ligne('vision', 'cadre', '#ff9f0a', `Recadrage qui suit les visages — ${SRV.systeme === 'mac' ? 'Apple Vision' : 'Vision PC'}`) : ''}
@@ -6666,8 +6687,8 @@ const logo = (cle, taille = 22, cls = '') => {
 };
 const moteurIA = () => ui.claude?.ia?.choisi ?? SRV.moteurs?.ia_choisie ?? 'claude';
 const NOMS_IA = {claude: 'Claude', codex: 'Codex', gemini: 'Gemini'};
-const COMPTES_IA = {claude: {compte: 'Avec ton compte Claude (Pro ou Max).', relie: 'connecté à Claude'}, codex: {compte: 'Avec ton compte ChatGPT (Plus, Pro ou Business).', relie: 'connecté à ChatGPT'},
-  gemini: {compte: 'Avec ton compte Google (Gemini 4 Argon, Gemini 3.8 Flash, et Carbon si ton compte le propose), par la commande agy d’Antigravity.', relie: 'connecté à Google'}};
+const COMPTES_IA = {claude: {compte: 'Utilise un compte avec accès à Claude Code.', relie: 'connecté à Claude'}, codex: {compte: 'Utilise ton compte ChatGPT. Les limites dépendent de ton offre.', relie: 'connecté à ChatGPT'},
+  gemini: {compte: 'Utilise ton compte Google avec Antigravity (agy). Les modèles dépendent de ton compte.', relie: 'connecté à Google'}};
 const nomIA = (m = moteurIA()) => NOMS_IA[m] ?? 'Claude';
 const iaPrete = (m = moteurIA()) => !!ui.claude?.[m]?.ok;
 const qualiteIA = () => ui.claude?.ia?.qualite ?? 'max';
@@ -8570,7 +8591,8 @@ function carteVersion(d) {
   } else if (maj.le) {
     sous = `Dérush est à jour. ${maj.prevenir === false ? 'Il ne te prévient plus des nouvelles versions.' : 'Il te prévient quand une nouvelle version sort.'}`;
   }
-  const actions = `<button class="btn ${action === 'verifier' ? '' : 'principal '}petit" data-cx="maj/${action}">${bouton}</button><label class="interrupteur" title="Me prévenir quand une nouvelle version sort"><input type="checkbox" data-cx-bascule="maj/prevenir"${maj.prevenir === false ? '' : ' checked'}><i></i></label>`;
+  const offre = maj.telechargement ? `<button class="btn principal petit" data-lien="${esc(maj.telechargement)}">Télécharger</button>` : `<button class="btn ${action === 'verifier' ? '' : 'principal '}petit" data-cx="maj/${action}">${bouton}</button>`;
+  const actions = `${offre}<label class="interrupteur" title="Me prévenir quand une nouvelle version sort"><input type="checkbox" data-cx-bascule="maj/prevenir"${maj.prevenir === false ? '' : ' checked'}><i></i></label>`;
   return carteCx({etat: etatCarte(maj.possible !== false && !maj.en_retard, enCours(maj.action)), lg: logo('maj', 42), titre: `Version ${esc(d.version)}`, sous: esc(sous), actions});
 }
 /** Une IA : installée et connectée ? Sinon, un bouton pour l'une ou l'autre étape. */
@@ -8591,7 +8613,8 @@ function carteIA(d, m) {
   const court = liste.length > 3 ? `${liste.slice(0, 3).join(', ')} et ${liste.length - 3} autre${liste.length - 3 > 1 ? 's' : ''}` : familles;
   const sous = x.ok ? `${esc(x.nom ?? '')} · ${COMPTES_IA[m].relie}${compte}${familles ? ` · <span title="${esc(familles)}">${esc(court)}</span>` : ''}` : `${esc(x.pourquoi ?? '')} ${COMPTES_IA[m].compte}`;
   const aide = m === 'gemini' ? 'Une fenêtre de terminal s’ouvre : connecte-toi avec ton compte Google dans la page qui suit, ferme le terminal, puis reviens ici.' : 'Une page s’ouvre dans ton navigateur : connecte-toi, puis reviens ici.';
-  return carteCx({etat: etatCarte(x.ok, occupe), lg: logo(m, 42), titre: nomIA(m), sous, actions, plus: erreurAction(x.action) + (x.connectable && !x.ok ? `<small class="dim">${aide}</small>` : '') + (x.ok ? blocQuota(d.quotas?.[m], m, {verifier: true}) : ''), bas: blocComptes(d, m)});
+  const infos = x.ok ? blocQuota(d.quotas?.[m], m, {verifier: true}) : occupe ? '' : renseignements(m);
+  return carteCx({etat: etatCarte(x.ok, occupe), lg: logo(m, 42), titre: nomIA(m), sous, actions, plus: erreurAction(x.action) + (x.connectable && !x.ok ? `<small class="dim">${aide}</small>` : '') + infos, bas: blocComptes(d, m)});
 }
 /** Les vrais sons : la bibliothèque (remplie avec Openverse), Real SFX pour les poser, Earshot pour écouter. */
 function sectionSons(d) {
@@ -8659,10 +8682,11 @@ function sectionPorte(d) {
     const sous = a.branchee ? (id === 'claude' ? 'Branchée : demande un montage à Claude, il le fait dans Dérush.' : id === 'codex' ? 'Branché : demande un montage à ChatGPT (Codex), il le fait dans Dérush.' : 'Branché : une nouvelle session de Claude Code le voit (/mcp).')
       : attente ? 'Dans l’app Claude, clique sur « Installer » : l’extension Dérush arrive.'
         : !a.possible ? 'Pas d’app Claude pour ce système : branche Claude Code, ou copie la configuration plus bas.'
-          : !a.presente ? (id === 'claude' ? 'L’app Claude n’est pas sur cet ordinateur (claude.ai/download).' : id === 'codex' ? 'Ni l’app ChatGPT ni Codex sur cet ordinateur.' : 'Claude Code n’est pas sur cet ordinateur.') : a.aide;
+          : !a.presente ? (id === 'claude' ? 'L’app Claude n’est pas sur cet ordinateur.' : id === 'codex' ? 'Ni l’app ChatGPT ni Codex sur cet ordinateur.' : 'Claude Code n’est pas sur cet ordinateur.') : a.aide;
     const actions = a.branchee ? `<span class="etiq ok">${ic('coche')}Branché${id === 'claude' ? 'e' : ''}</span><button class="btn lien petit" data-porte-app="debrancher" data-app="${id}">Débrancher</button>`
       : attente ? `<span class="etiq">${anneau(0.5)}Dans Claude…</span>` : a.presente && a.possible ? `<button class="btn bleu petit" data-porte-app="brancher" data-app="${id}">Brancher</button>` : '';
-    return carteCx({etat: etatCarte(a.branchee, attente), lg: logo(a.logo ?? id, 42), titre: esc(a.nom ?? id), sous: esc(sous), actions});
+    const plus = a.possible && !a.presente && !a.branchee && !attente ? telechargement(id) : '';
+    return carteCx({etat: etatCarte(a.branchee, attente), lg: logo(a.logo ?? id, 42), titre: esc(a.nom ?? id), sous: esc(sous), actions, plus});
   };
   const recentes = (p.ia ?? []).filter((x) => Date.now() - x.vu < 10 * 60000);
   const gestes = (p.journal ?? []).filter((j) => Date.now() - j.le < 10 * 60000);
@@ -8784,7 +8808,7 @@ async function feuilleConnexions() {
     const dr = d.drive ?? {};
     const bl = d.blender ?? {};
     const reseaux = `<div class="cx-reseaux">${['tiktok', 'youtube', 'instagram', 'linkedin'].map((k) => logo(k, 22)).join('')}</div>`;
-    f.innerHTML = `<div class="cx-tete"><div><h3>Connexions</h3><p class="sous-titre">Tout ce dont Dérush a besoin, branché ici en un clic. Rien n’est partagé sans toi.</p></div><span class="marque-iabai"><span>Dérush</span><small>par</small><img src="/marque/iabai.png" alt="IABAI"></span></div>
+    f.innerHTML = `<div class="cx-tete"><div><h3>Connexions</h3><p class="sous-titre">Dérush restera gratuit et open source. Une seule IA suffit pour déléguer le montage. Les services externes peuvent être payants.</p></div><span class="marque-iabai"><span>Dérush</span><small>par</small><img src="/marque/iabai.png" alt="IABAI"></span></div>
     <section class="cx-section"><h4>${ic('etincelle', 'plein')}Ton IA, celle qui monte</h4><div class="cx-grille trois">${carteIA(d, 'claude')}${carteIA(d, 'codex')}${carteIA(d, 'gemini')}</div>
       <div class="cx-qualite"><span>Qualité</span><div class="segmente">${Object.entries(d.qualites ?? {}).map(([k, q]) => `<button data-cx="ia/choisir" data-qualite="${k}"${k === d.qualite ? ' class="actif"' : ''} title="${esc(q.aide)}">${esc(q.nom)}</button>`).join('')}</div><small>${esc(d.qualites?.[d.qualite]?.aide ?? '')}</small></div>
       ${d[d.choisi]?.ok ? rangeeModele(d.choisi, d.modeles_ia?.[d.choisi], d.modele_ia?.[d.choisi], true) : ''}
@@ -8793,7 +8817,7 @@ async function feuilleConnexions() {
     ${sectionCreditApi(d)}
     ${sectionHollywood(d)}
     <section class="cx-section"><h4>${ic('onde')}Créer le son, les images, les plans</h4><div class="cx-grille">
-      ${carteCx({etat: etatCarte(el.ok, el.attente), lg: logo('elevenlabs', 42), titre: 'ElevenLabs', sous: esc(el.ok ? 'Branché : musiques, voix, bruitages, images et plans vidéo.' : el.attente ? 'Autorise Dérush dans la page ElevenLabs ouverte dans ton navigateur.' : 'Musiques, voix off, bruitages, doublage, images et plans vidéo (crédits ElevenLabs).'), actions: el.ok ? `<span class="etiq ok">${ic('coche')}Branché</span>` : el.attente ? `<span class="etiq">${anneau(0.5)}En attente…</span>` : '<button class="btn bleu petit" data-cx="elevenlabs/brancher">Brancher</button>'})}</div></section>
+      ${carteCx({etat: etatCarte(el.ok, el.attente), lg: logo('elevenlabs', 42), titre: 'ElevenLabs', bas: inscription('elevenlabs', el, d.liensAffilies, esc), sous: esc(el.ok ? 'Branché : musiques, voix, bruitages, images et plans vidéo.' : el.attente ? 'Autorise Dérush dans la page ElevenLabs ouverte dans ton navigateur.' : el.erreur || el.a_reconnecter ? el.pourquoi : 'Voix off, musique, bruitages, doublage, images et vidéos. Si tu as déjà un compte, clique sur « Brancher ». Les créations utilisent tes crédits ElevenLabs.'), actions: el.ok ? `<span class="etiq ok">${ic('coche')}Branché</span>` : el.attente ? `<span class="etiq">${anneau(0.5)}En attente…</span>` : '<button class="btn bleu petit" data-cx="elevenlabs/brancher">Brancher</button>'})}</div></section>
     ${sectionSons(d)}
     <section class="cx-section"><h4>${ic('nuage')}Tes fichiers</h4><div class="cx-grille">
       ${carteCx({etat: etatCarte(dr.actif && (dr.synchronise || dr.connecteur?.etat === 'connecte')), lg: logo('drive', 42), titre: 'Google Drive', sous: esc(!dr.actif ? 'L’IA ne voit pas ton Drive.' : `${dr.synchronise ? `Dossier « ${dr.dossier} » synchronisé sur cet ordinateur.` : 'Le dossier Drive n’est pas synchronisé sur cet ordinateur (app Google Drive pour ordinateur).'} ${dr.connecteur?.etat === 'connecte' ? 'Le connecteur de ton compte Claude répond.' : 'Avec Claude, ajoute aussi le connecteur Google Drive dans claude.ai (Réglages › Connecteurs).'}`),
@@ -9782,12 +9806,18 @@ function rendreStudio(force = false) {
   const s = ui.studio;
   if (!s) { if (!box.innerHTML) box.innerHTML = `<div class="st-tete"><h2>Créer <em>avec ElevenLabs</em></h2></div><p class="st-aide">Chargement…</p>`; return; }
   const type = s.studio[ui.studioType] ? ui.studioType : 'musique';
-  const cle = JSON.stringify([s.elevenlabs.ok, s.elevenlabs.attente, type, s.sources.map((x) => x.cle), !!ui.voix]);
+  const cle = JSON.stringify([s.elevenlabs.ok, s.elevenlabs.attente, s.elevenlabs.pourquoi, s.liensAffilies?.elevenlabs, type, s.sources.map((x) => x.cle), !!ui.voix]);
   if (box.dataset.cle !== cle || force) {
     box.dataset.cle = cle;
     const tete = `<div class="st-tete"><h2>Créer <em>avec ElevenLabs</em></h2><span class="st-credits" id="st-credits">${ui.credits ? `${ic('onde')}${creditsLisibles(ui.credits.restants)} crédits` : ''}</span></div>`;
     if (!s.elevenlabs.ok) {
-      box.innerHTML = `${tete}<div class="st-brancher">${ic('onde')}<b>Branche ElevenLabs</b><p>Musiques, voix off, dialogues, bruitages, voix nettoyées, doublages, images et vidéos : tout se crée ici, et ton IA s’en sert pour monter.</p><p class="dim">${esc(s.elevenlabs.pourquoi ?? '')}</p>${s.elevenlabs.attente ? '<span class="etiq">En attente de ton accord dans le navigateur…</span>' : '<button class="btn principal" data-st="brancher">Brancher</button>'}</div>`;
+      const el = s.elevenlabs;
+      const probleme = el.erreur || el.a_reconnecter ? `<p>${esc(el.pourquoi)}</p>` : '';
+      box.innerHTML = `${tete}<div class="st-brancher">
+        <p>Crée des voix off, de la musique, des bruitages, des images et des vidéos avec tes crédits ElevenLabs.</p>
+        ${probleme}${el.attente ? '<span class="etiq">En attente de ton accord dans le navigateur…</span>' : '<button class="btn principal" data-st="brancher">Brancher mon compte</button>'}
+        ${inscription('elevenlabs', el, s.liensAffilies, esc)}
+      </div>`;
       return;
     }
     const types = Object.entries(s.studio).map(([k, x]) => `<button type="button" data-type="${k}"${k === type ? ' class="actif"' : ''} style="--c:${COULEURS_STUDIO[k]}" title="${esc(x.aide)}"><span>${ic(ICONES_STUDIO[k] ?? 'onde')}</span><b>${esc(x.nom)}</b></button>`).join('');
@@ -9800,6 +9830,8 @@ function rendreStudio(force = false) {
   majListeStudio();
 }
 $('#p-creer').addEventListener('click', async (e) => {
+  const lien = e.target.closest('[data-lien]')?.dataset.lien;
+  if (lien) return api('POST', '/api/lien', {url: lien}).catch((err) => note(err.message, true));
   // seulement les boutons de la rangée des types : le formulaire porte lui aussi data-type (lu par input et submit)
   const t = e.target.closest('.st-types [data-type]');
   if (t) { ui.studioType = t.dataset.type; prefs.ecrire('studio.type', ui.studioType); return rendreStudio(true); }
@@ -10213,7 +10245,12 @@ function completerMoteurs() {
 }
 async function demarrer() {
   await prendreLaMain();
-  const e = await api('GET', '/api/etat');
+  let e = await api('GET', '/api/etat');
+  if (e.preparation) {
+    const {preparerVideo} = await import('/premier-lancement.js');
+    await preparerVideo(e.preparation, api);
+    e = await api('GET', '/api/etat');
+  }
   SRV = e;
   // la disposition de l'éditeur réglée la dernière fois (colonnes, timeline)
   ui.dispo = e.reglages?.disposition ?? {};

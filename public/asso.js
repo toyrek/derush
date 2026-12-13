@@ -38,7 +38,7 @@ export function creerAsso(o) {
     </div>`;
   }
   /** Les liens du bas de l'accueil : soutenir, écrire, signaler un bug, les réseaux. */
-  const htmlPied = () => `<div class="asso-pied"><span>Dérush est gratuit et open source (GPL-3.0), fait avec l’association YABAÏ.</span>
+  const htmlPied = () => `<div class="asso-pied"><span>Dérush restera gratuit et open source (GPLv3). Imaginé par les jeunes de YABAÏ.</span>
     <button class="btn lien" data-don="ouvrir">${COEUR}Soutenir</button><button class="btn lien" data-don="contact">${ENVELOPPE}Nous écrire</button><button class="btn lien" data-don="bug">${INSECTE}Signaler un bug</button></div>`;
 
   /** Les clics de la bannière et du pied (posé une fois sur l'écran d'accueil). */

@@ -1,0 +1,185 @@
+// Fabrique un téléchargement du site. Jamais de copie récursive du dossier de développement.
+// Sur Linux : node outils/distribution/assembler.mjs windows-x64|windows-arm64|linux-x64|linux-arm64 <sortie>
+// Sur Mac : node outils/distribution/assembler.mjs mac <sortie>
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import {fileURLToPath} from 'node:url';
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {Readable} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
+import {NOM_INSTALLATEUR, MAC, SYSTEME} from '../../lib/plateforme.mjs';
+import {VERSION} from '../../lib/commun.mjs';
+import {fabriquer} from '../construire-app.mjs';
+
+const ici = path.dirname(fileURLToPath(import.meta.url));
+const depot = path.resolve(ici, '../..');
+const versions = JSON.parse(fs.readFileSync(path.join(ici, 'versions.json')));
+const [cible, sortie] = process.argv.slice(2);
+const mac = cible === 'mac', windows = cible?.startsWith('windows-');
+const nom = NOM_INSTALLATEUR[mac ? 'mac-arm64' : cible];
+if (!sortie || !nom || (mac ? !MAC : SYSTEME !== 'linux' || cible.startsWith('mac-'))) {
+  throw new Error('Choisis mac sur macOS ou windows-x64, windows-arm64, linux-x64, linux-arm64 sur Linux. Indique un dossier de sortie.');
+}
+const git = (...argumentsGit) => execFileSync('git', ['-C', depot, ...argumentsGit], {encoding: 'utf8'});
+const sha = git('rev-parse', 'HEAD').trim();
+if (git('status', '--porcelain', '--untracked-files=no').trim() && !process.argv.includes('--essai')) throw new Error('Valide les fichiers avant de fabriquer une version.');
+if (JSON.parse(fs.readFileSync(path.join(depot, 'package.json'))).version !== VERSION) throw new Error('Versions différentes.');
+const temporaire = fs.mkdtempSync(path.join(os.tmpdir(), 'derush-livraison-'));
+const contenu = path.join(temporaire, 'contenu');
+const app = path.join(contenu, 'app');
+const moteur = path.join(contenu, 'moteur');
+const position = path.resolve(sortie, nom);
+const cache = path.resolve(process.env.DERUSH_CACHE_DISTRIBUTION || path.join(temporaire, 'archives'));
+const executer = (commande, args, cwd = temporaire) => execFileSync(commande, args, {cwd, stdio: 'inherit'});
+const copier = (source, dest) => fs.cpSync(source, dest, {recursive: true, verbatimSymlinks: true});
+const empreinte = fichier => createHash('sha256').update(fs.readFileSync(fichier)).digest('hex');
+
+function copierProgramme() {
+  const fichiers = git('ls-files', '-z', '--', 'derush.mjs', 'package.json', 'asso.json', 'README.md', 'INSTALLER.md',
+    'LICENCE.md', 'LICENSE', 'NOTICES.md', 'AGENTS.md', 'CLAUDE.md', 'lib', 'public', 'outils', 'modeles', 'bin', 'competences', 'docs');
+  for (const f of fichiers.split('\0').filter(Boolean)) {
+    const source = path.join(depot, f);
+    if (!fs.lstatSync(source).isFile() || /(^|\/)(\.env($|\.)|\.git\/|node_modules\/|__pycache__\/)|\.(key|pem|local|log|pyc)$/i.test(f)) throw new Error('Fichier inattendu dans le paquet : ' + f);
+    fs.mkdirSync(path.dirname(path.join(app, f)), {recursive: true});
+    fs.copyFileSync(source, path.join(app, f));
+  }
+  fs.writeFileSync(path.join(app, 'distribution.json'), JSON.stringify({version: VERSION, source: sha, cible}) + '\n');
+}
+
+async function obtenir(nom, adresse, somme) {
+  const f = path.join(cache, nom);
+  if (!fs.existsSync(f)) {
+    console.log('Réception de ' + nom);
+    const reponse = await fetch(adresse, {signal: AbortSignal.timeout(240000)});
+    if (!reponse.ok || !reponse.body) throw new Error(nom + ' indisponible (' + reponse.status + ')');
+    const part = f + '.' + process.pid + '.part';
+    await pipeline(Readable.fromWeb(reponse.body), fs.createWriteStream(part, {flags: 'wx'}));
+    if (empreinte(part) !== somme) { fs.unlinkSync(part); throw new Error('Empreinte invalide pour ' + nom); }
+    fs.renameSync(part, f);
+  }
+  if (empreinte(f) !== somme) throw new Error('Vérifie le cache de ' + nom);
+  return f;
+}
+
+async function environnement(plateforme) {
+  const node = versions.node.archives[plateforme], uv = versions.uv.archives[plateforme];
+  const [a, b] = await Promise.all([
+    obtenir(node.fichier, `https://nodejs.org/dist/v${versions.node.version}/${node.fichier}`, node.sha256),
+    obtenir(uv.fichier, `https://github.com/astral-sh/uv/releases/download/${versions.uv.version}/${uv.fichier}`, uv.sha256),
+  ]);
+  const d = path.join(temporaire, plateforme);
+  fs.mkdirSync(d);
+  for (const f of [a, b]) {
+    if (windows) executer('unzip', ['-q', f, '-d', d]);
+    else executer('tar', ['-xf', f, '-C', d]);
+  }
+  const nn = path.join(d, node.fichier.replace(/(\.tar\.gz|\.zip)$/, ''));
+  const executables = windows ? nn : path.join(nn, 'bin');
+  const npm = path.join(windows ? nn : path.join(nn, 'lib'), 'node_modules', 'npm');
+  return {
+    node: path.join(executables, windows ? 'node.exe' : 'node'),
+    uv: windows ? path.join(d, 'uv.exe') : path.join(d, uv.fichier.replace(/\.tar\.gz$/, ''), 'uv'),
+    nn, npm, executables,
+  };
+}
+
+async function preparerMoteur() {
+  const [a, b] = await Promise.all((mac ? ['mac-arm64', 'mac-x64'] : [cible]).map(environnement));
+  const bin = windows ? moteur : path.join(moteur, 'bin');
+  const lib = windows ? moteur : path.join(moteur, 'lib');
+  fs.mkdirSync(bin, {recursive: true});
+  copier(path.join(a.nn, 'LICENSE'), path.join(moteur, 'LICENSE-Node.txt'));
+  const licence = await obtenir('licence-uv', `https://raw.githubusercontent.com/astral-sh/uv/${versions.uv.version}/LICENSE-MIT`, versions.uv.licence);
+  copier(licence, path.join(moteur, 'LICENSE-uv.txt'));
+  copier(a.npm, path.join(lib, 'node_modules', 'npm'));
+  for (const cmd of ['npm', 'npx']) {
+    if (windows) for (const suffixe of ['', '.cmd']) copier(path.join(a.nn, cmd + suffixe), path.join(bin, cmd + suffixe));
+    else fs.symlinkSync(`../lib/node_modules/npm/bin/${cmd}-cli.js`, path.join(bin, cmd));
+  }
+  for (const outil of ['node', 'uv']) {
+    const fichier = path.join(bin, outil + (windows ? '.exe' : ''));
+    if (mac) {
+      executer('lipo', ['-create', a[outil], b[outil], '-output', fichier]);
+      executer('lipo', ['-verify_arch', 'arm64', 'x86_64', fichier]);
+      executer('codesign', ['--force', '--sign', '-', fichier]);
+    } else copier(a[outil], fichier);
+    fs.chmodSync(fichier, 0o755);
+  }
+}
+
+function construireMac() {
+  const image = path.join(temporaire, 'image');
+  fs.mkdirSync(image);
+  const macApp = fabriquer(image, temporaire, {distribution: contenu});
+  executer('lipo', ['-verify_arch', 'arm64', 'x86_64', path.join(macApp, 'Contents/MacOS/Derush')]);
+  fs.symlinkSync('/Applications', path.join(image, 'Applications'));
+  executer('hdiutil', ['create', '-volname', 'Dérush ' + VERSION, '-srcfolder', image, '-format', 'UDZO', '-ov', position]);
+  executer('hdiutil', ['verify', position]);
+}
+
+function construireWindows() {
+  const parametres = [`-DVERSION=${VERSION}`, '-DARCH=' + cible.split('-')[1], '-DTRAVAIL=' + temporaire];
+  executer('makensis', ['-V2', ...parametres, path.join(ici, 'lanceur.nsi')]);
+  // La désinstallation n’efface que les fichiers du programme. Elle laisse les autres fichiers et les projets en place.
+  const chemins = fs.readdirSync(contenu, {recursive: true}).map(String);
+  const lignes = chemins.sort((a, b) => b.length - a.length).map(f => {
+    if (/["\r\n]/.test(f)) throw new Error('Nom de fichier inattendu.');
+    const commande = fs.statSync(path.join(contenu, f)).isDirectory() ? 'RMDir' : 'Delete';
+    return `${commande} "$INSTDIR\\${f.replaceAll('/', '\\').replaceAll('$', '$$$$')}"`;
+  });
+  fs.writeFileSync(path.join(temporaire, 'retirer.nsh'), '\ufeff' + lignes.join('\r\n') + '\r\n');
+  executer('makensis', ['-V2', ...parametres, '-DSORTIE=' + position, path.join(ici, 'installer.nsi')]);
+}
+
+function construireLinux() {
+  const d = path.join(temporaire, 'deb');
+  const architecture = cible === 'linux-x64' ? 'amd64' : 'arm64';
+  const ecrire = (chemin, texte, mode = 0o644) => {
+    const fichier = path.join(d, chemin);
+    fs.mkdirSync(path.dirname(fichier), {recursive: true});
+    fs.writeFileSync(fichier, texte + '\n', {mode});
+  };
+  ecrire('DEBIAN/control', `Package: derush
+Version: ${VERSION}
+Section: video
+Priority: optional
+Architecture: ${architecture}
+Maintainer: IABAI - YABAÏ <contact@yabai.fr>
+Depends: libc6 (>= 2.28), libstdc++6, ca-certificates, ffmpeg, xdg-utils, tar, xz-utils,
+ libnss3, libdbus-1-3, libatk1.0-0t64 | libatk1.0-0, libgbm1, libasound2t64 | libasound2,
+ libxrandr2, libxkbcommon0, libxfixes3, libxcomposite1, libxdamage1,
+ libatk-bridge2.0-0t64 | libatk-bridge2.0-0, libpango-1.0-0, libcairo2, libcups2t64 | libcups2
+Recommends: fonts-dejavu-core, www-browser
+Homepage: https://github.com/toyrek/derush
+Description: Dérush par IABAI
+ Montage vidéo assisté par IA, voix off, sous-titres et export MP4.`);
+  ecrire('usr/bin/derush', `#!/bin/sh
+export PATH="/opt/derush/moteur/bin:$PATH"
+exec /opt/derush/moteur/bin/node /opt/derush/app/derush.mjs "$@"`, 0o755);
+  ecrire('usr/share/applications/fr.yabai.derush.desktop', `[Desktop Entry]
+Name=Dérush
+Comment=Montage vidéo avec ton IA
+Exec=/usr/bin/derush --app
+Icon=derush
+Terminal=false
+Type=Application
+Categories=AudioVideo;Video;AudioVideoEditing;`);
+  copier(path.join(app, 'public/marque/derush-512.png'), path.join(d, 'usr/share/icons/hicolor/512x512/apps/derush.png'));
+  copier(path.join(app, 'LICENCE.md'), path.join(d, 'usr/share/doc/derush/copyright'));
+  fs.mkdirSync(path.join(d, 'opt'));
+  fs.renameSync(contenu, path.join(d, 'opt/derush'));
+  executer('dpkg-deb', ['--root-owner-group', '-Zxz', '-z5', '--build', d, position]);
+}
+
+try {
+  fs.mkdirSync(path.dirname(position), {recursive: true});
+  fs.mkdirSync(cache, {recursive: true});
+  copierProgramme();
+  await preparerMoteur();
+  if (mac) construireMac();
+  else if (windows) construireWindows();
+  else construireLinux();
+  console.log(empreinte(position), nom);
+} finally { fs.rmSync(temporaire, {recursive: true, force: true, maxRetries: 3}); }

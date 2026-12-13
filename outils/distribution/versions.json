@@ -1,0 +1,61 @@
+{
+  "node": {
+    "version": "22.24.0",
+    "archives": {
+      "mac-arm64": {
+        "fichier": "node-v22.24.0-darwin-arm64.tar.gz",
+        "sha256": "3c50870c74752340f1413be9b5005f1b1d71dbbe8e1a890a9425568614a75b5b"
+      },
+      "mac-x64": {
+        "fichier": "node-v22.24.0-darwin-x64.tar.gz",
+        "sha256": "c31d8e8e0312aa534472f9bbc08745cc00df11ec32038a29a52c34a486478741"
+      },
+      "linux-arm64": {
+        "fichier": "node-v22.24.0-linux-arm64.tar.gz",
+        "sha256": "c43161714546e5d65752727747aa2cec49248b03429bc26d406a8c1b097cee85"
+      },
+      "linux-x64": {
+        "fichier": "node-v22.24.0-linux-x64.tar.gz",
+        "sha256": "041b90ba23e6cdf953295aa9eb437e4eba1e161eb492d52b63c1860ae428a463"
+      },
+      "windows-arm64": {
+        "fichier": "node-v22.24.0-win-arm64.zip",
+        "sha256": "05f458a6f16a9f035b1ee8e007416892b081fc3e3ce89f8f60feba99a8efae61"
+      },
+      "windows-x64": {
+        "fichier": "node-v22.24.0-win-x64.zip",
+        "sha256": "4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366"
+      }
+    }
+  },
+  "uv": {
+    "version": "0.13.15",
+    "licence": "1cc45f0d9906624c92d834f7890c75f1f6fc6e5216743a8a26cb089dd0ca72b3",
+    "archives": {
+      "mac-arm64": {
+        "fichier": "uv-aarch64-apple-darwin.tar.gz",
+        "sha256": "fd5de59c5e2bb987ee79ecfc4176973a0ad0befa8a8833e2dbf09a17678a6c21"
+      },
+      "windows-arm64": {
+        "fichier": "uv-aarch64-pc-windows-msvc.zip",
+        "sha256": "3992b7145b046670430ef0b7797c6df30072f934c944cc3cd0ef67630eef2055"
+      },
+      "linux-arm64": {
+        "fichier": "uv-aarch64-unknown-linux-gnu.tar.gz",
+        "sha256": "9c7ffc5ef480251577f6388ef1c09b5d717a61df5b23bdbd03ebf63ee9102767"
+      },
+      "mac-x64": {
+        "fichier": "uv-x86_64-apple-darwin.tar.gz",
+        "sha256": "75e3ab5a3697d6dcc63c1a164d22e1737b7f3d14f81ee0a139eae6727f95def5"
+      },
+      "windows-x64": {
+        "fichier": "uv-x86_64-pc-windows-msvc.zip",
+        "sha256": "acd56d3aa1f34368c52f7f5d3230abdf3e17f43247c396c0096821f5219b5c6c"
+      },
+      "linux-x64": {
+        "fichier": "uv-x86_64-unknown-linux-gnu.tar.gz",
+        "sha256": "0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab"
+      }
+    }
+  }
+}

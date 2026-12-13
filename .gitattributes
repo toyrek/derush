@@ -8,5 +8,6 @@
 *.wav binary
 *.gif binary
 *.mp4 binary
+*.m4a binary
 bin/derush-vision binary
 outils/lanceur-mac binary

@@ -1,16 +1,15 @@
-Installe Dérush sur cet ordinateur. C'est un logiciel de montage vidéo qui travaille avec une IA
-(bêta test, par IABAI). Son dépôt : https://github.com/toyrek/derush
+Installe Dérush par IABAI sur cet ordinateur depuis son code source.
+Le dépôt officiel est https://github.com/toyrek/derush
 
-1. Il faut Git et Node.js 20.12 ou plus (git --version, node --version). S'il en manque un,
-   installe-le avec l'outil de ce système (Homebrew sur Mac, winget sur Windows, le gestionnaire
-   de paquets sur Linux).
-2. Clone le dépôt dans un dossier « Derush » de mon dossier personnel. S'il existe déjà, mets-le
-   à jour (node derush.mjs mettre-a-jour).
-3. Lis INSTALLER.md, à la racine du dépôt, et suis-le pas à pas. Lance d'abord
-   « node derush.mjs installer --bilan » : il décrit cette machine et conseille la formule
-   d'installation qui lui va. Suis ce conseil.
-4. À la fin, montre-moi le bilan, et dis-moi en trois lignes comment ouvrir Dérush et brancher
-   mon IA dans « Connexions ».
+1. Vérifie si Dérush est déjà installé. Si une application téléchargée est présente,
+   évite un doublon et montre-moi son option de mise à jour dans Connexions.
+2. Pour une installation depuis le code, vérifie Git et Node.js 20.12 ou plus.
+   Installe seulement ce qui manque avec le gestionnaire de paquets du système.
+3. Clone le dépôt dans un dossier Derush de mon dossier personnel. Si c’est déjà
+   un clone de ce dépôt, préserve mes fichiers et lance node derush.mjs mettre-a-jour.
+4. Lis INSTALLER.md et suis-le dans l’ordre. Commence par node derush.mjs installer --bilan.
+   Montre-moi les options et la place nécessaire avant les téléchargements facultatifs.
+5. Ouvre Dérush et dis-moi où essayer « Japon en train » et où connecter mon IA.
 
-Règles : ne lance aucune commande en administrateur (sudo) sans me la montrer d'abord. Ne me
-demande ni mot de passe ni clé dans cette conversation. Ne modifie pas le code de Dérush.
+Montre-moi toute commande qui demande les droits administrateur et attends mon accord.
+Ne me demande ni clé ni mot de passe dans le chat. Ne modifie pas le code de Dérush.

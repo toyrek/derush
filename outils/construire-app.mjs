@@ -140,7 +140,7 @@ export function raccourciBureau(app, bureau = path.join(os.homedir(), 'Desktop')
 }
 
 /** Fabrique Dérush.app dans `dossier`. */
-function fabriquer(dossier, tmp, {surPlace = false} = {}) {
+export function fabriquer(dossier, tmp, {surPlace = false, distribution = null} = {}) {
   const app = path.join(dossier, 'Dérush.app');
   const contents = path.join(app, 'Contents');
   const resources = path.join(contents, 'Resources');
@@ -151,7 +151,11 @@ function fabriquer(dossier, tmp, {surPlace = false} = {}) {
   fs.mkdirSync(path.join(contents, 'MacOS'), {recursive: true});
   fs.mkdirSync(resources, {recursive: true}); // même quand le programme reste à sa place (--sur-place) : l'icône et le lanceur y vont
   // le programme : copié dans l'app (app à partager), ou laissé à sa place (copie GitHub, mise à jour par git pull)
-  if (!surPlace) {
+  if (distribution) {
+    // L’image du site est préparée à partir des seuls fichiers suivis, avec son propre Node universel.
+    fs.cpSync(path.join(distribution, 'app'), prog, {recursive: true});
+    fs.cpSync(path.join(distribution, 'moteur'), path.join(resources, 'moteur'), {recursive: true, verbatimSymlinks: true});
+  } else if (!surPlace) {
     fs.mkdirSync(prog, {recursive: true});
     for (const f of ['derush.mjs', 'package.json', 'asso.json', 'README.md', 'INSTALLER.md', 'LICENCE.md', 'LICENSE', 'NOTICES.md', 'AGENTS.md', 'CLAUDE.md']) if (fs.existsSync(path.join(RACINE, f))) fs.copyFileSync(path.join(RACINE, f), path.join(prog, f));
     for (const d of ['lib', 'public', 'outils', 'modeles', 'bin', 'competences', 'docs']) if (fs.existsSync(path.join(RACINE, d))) fs.cpSync(path.join(RACINE, d), path.join(prog, d), {recursive: true, filter: (src) => path.basename(src) !== '__pycache__'});
@@ -163,7 +167,10 @@ function fabriquer(dossier, tmp, {surPlace = false} = {}) {
   // l'app partagée ne porte pas le nom de la personne qui l'a fabriquée, et le chemin reste bon chez une autre
   const dossierNode = path.dirname(node);
   const cheminNode = dossierNode.startsWith(os.homedir() + path.sep) ? `$HOME${dossierNode.slice(os.homedir().length)}` : dossierNode;
-  const chemins = `export PATH="${cheminNode}:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+  const chemins = distribution ? `APP="\${0:A:h}/app"
+NODE="\${0:A:h}/moteur/bin/node"
+export PATH="\${NODE:h}:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+[[ -x "$NODE" ]] || NODE=""` : `export PATH="${cheminNode}:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 APP="${surPlace ? path.resolve(RACINE).replace(/"/g, '\\"') : '\${0:A:h}/app'}"
 NODE="$(command -v node)"
 if [[ -z "$NODE" ]]; then
@@ -175,6 +182,7 @@ fi`;
   // l'exécutable de l'app : la fenêtre native, sinon l'ancien lanceur (fenêtre de navigateur)
   const executable = path.join(contents, 'MacOS', 'Derush');
   const native = coqueNative(executable, tmp);
+  if (distribution && !native) throw new Error('La fenêtre native universelle est absente.');
   // l'empreinte de la fenêtre posée (avant la signature, qui modifie le binaire) : rafraichirApp() s'en sert
   if (native && fs.existsSync(path.join(ICI, 'coque-mac'))) fs.writeFileSync(path.join(resources, 'coque.sha256'), empreinteCoque(path.join(ICI, 'coque-mac')));
   const lanceur = native ? `#!/bin/zsh
@@ -252,7 +260,9 @@ ${native ? `  <key>NSPrincipalClass</key><string>NSApplication</string>
   // signature locale (« ad hoc ») de toute l'app
   try {
     execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], {stdio: 'ignore'});
+    if (distribution) execFileSync('codesign', ['--verify', '--deep', '--strict', app]);
   } catch (e) {
+    if (distribution) throw e;
     console.warn(`Signature impossible (${e.message}) : macOS pourrait refuser d'ouvrir Dérush.`);
   }
   return app;

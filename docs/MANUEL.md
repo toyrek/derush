@@ -1,5 +1,24 @@
 # Dérush — le manuel
 
+## Première ouverture
+
+[Télécharger pour Windows, Mac ou Linux](TELECHARGER.md) · [Faire ton premier montage en images](PREMIER-MONTAGE.md) · [Guide du montage assisté et du MCP](MONTAGE-AUTOMATISE.md)
+
+Tu peux essayer Dérush sans compte. Dans la bibliothèque, clique sur **Essayer « Japon en train »** ou retrouve l’exemple sous **Menu**. Dérush crée une copie avec cinq plans illustrés et deux pistes audio. Essaie **Espace**, **Couper ici** et **Exporter**. L’autre exemple, **Essayer une interview**, télécharge deux extraits à partir d’une interview de Wikimedia Commons.
+
+## Connecter seulement ce dont tu as besoin
+
+| Pour… | Ouvre… | Ce que tu choisis |
+| --- | --- | --- |
+| Confier ton montage à une IA | **Connexions → Ton IA** | Claude Code, Codex avec ChatGPT ou Gemini avec Antigravity. Choisis un modèle disponible sur ton compte et le niveau de réflexion. |
+| Piloter Dérush depuis ton assistant | **Connexions → Ouvre Dérush à tes IA** | L’application à brancher et les dossiers autorisés pour les rushes du PC. |
+| Publier ou consulter tes statistiques | **Treg** dans Connexions | Les réseaux que tu veux relier. La publication demande ton accord. |
+| Partager un fichier | **Google Drive** | Les fichiers que tu veux importer ou copier. |
+| Créer une voix, une musique ou un bruitage | **Créer** | Ton propre compte ElevenLabs et ses crédits. Tu peux aussi importer tes sons et enregistrer ta voix. |
+| Transcrire, analyser et monter localement | **Menu → Réglages et moteurs** | Les outils facultatifs, dont Whisper pour la parole et Python pour les compétences de traitement d’image. |
+
+Dérush restera gratuit et open source. Les services tiers peuvent avoir leurs propres tarifs. Le lien d’inscription affilié à ElevenLabs est indiqué avant le clic dans **Connexions** et **Créer**. Les commissions éventuelles soutiennent YABAÏ et les projets des jeunes. Tu peux choisir **Continuer sans affiliation**, ou **Brancher** si tu as déjà un compte. [Détails et liens](../README.md#soutenir-les-jeunes-de-yabaï).
+
 ## Préparer une coupe automatique
 
 Dans **Médias**, clique sur **Dérusher**. Essaie **Récit**, **Chronologie** ou **Images**. En mode Récit, **Tester le début** permet de comparer des accroches quand plusieurs répliques s’y prêtent. **Planche** montre trois instants de chaque extrait. Clique sur une image pour vérifier ce qui se passe à cet instant. **Voir autour** lit aussi les secondes voisines. **Finition** réunit le son, les sous-titres et les illustrations. **Lire la coupe** donne un aperçu avant de créer une vidéo à part. Pour comparer les montages entiers, coche **Garder A et B** ou **Garder A, B et C**. Un onglet s’ouvre pour chaque début. Tu peux aussi garder la proposition dans un message à l’IA.

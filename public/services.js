@@ -1,0 +1,32 @@
+// Les adresses de présentation et d’inscription restent séparées de la connexion et de l’installation.
+const offres = {
+  claude: ['Voir les offres Claude', 'https://claude.com/pricing'],
+  codex: ['Voir les offres ChatGPT', 'https://chatgpt.com/pricing/'],
+  gemini: ['Découvrir Antigravity', 'https://antigravity.google/pricing/'],
+};
+const applications = {
+  claude: ['Télécharger Claude', 'https://claude.com/download'],
+  codex: ['Télécharger ChatGPT', 'https://developers.openai.com/codex/app'],
+  'claude-code': ['Installer Claude Code', 'https://code.claude.com/docs/en/setup'],
+};
+const sites = {
+  elevenlabs: {nom: 'ElevenLabs', lien: 'https://elevenlabs.io/fr', service: 'd’ElevenLabs', condition: 'un abonnement payant'},
+};
+const bouton = ([libelle, url]) => `<button type="button" class="btn lien petit service-lien" data-lien="${url}">${libelle} <span aria-hidden="true">↗</span></button>`;
+export const renseignements = (id) => bouton(offres[id]);
+export const telechargement = (id) => bouton(applications[id]);
+
+/** Rien à charger ni à ouvrir avant un clic. Le lien direct reste disponible au même endroit. */
+export function inscription(id, etat, liens, esc) {
+  if (etat?.ok || etat?.attente || etat?.a_reconnecter || etat?.erreur || etat?.pret || etat?.jeton || etat?.connecteur?.etat === 'connecte') return '';
+  const site = sites[id];
+  const lien = liens?.[id];
+  if (!lien) return bouton([`Créer un compte ${site.nom}`, site.lien]);
+  return `<div class="service-inscription">
+    <div><strong>Publicité · Lien affilié</strong> YABAÏ, affiliée indépendante ${site.service}, peut recevoir une commission sur ${site.condition}. Elle sert à faire vivre l’association et à financer les projets des jeunes.</div>
+    <div class="service-choix">
+      <button type="button" class="btn petit" data-lien="${esc(lien)}" aria-label="Créer un compte ${site.nom} via le lien affilié de YABAÏ">Créer un compte via YABAÏ <span aria-hidden="true">↗</span></button>
+      ${bouton(['Continuer sans affiliation', site.lien])}
+    </div>
+  </div>`;
+}

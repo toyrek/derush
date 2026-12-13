@@ -1,6 +1,9 @@
 {
   "v": 3,
   "nom": "YABAÏ",
+  "liensAffilies": {
+    "elevenlabs": "https://try.elevenlabs.io/ztg1rb45sny8"
+  },
   "devise": "Culture, Création, Connexion",
   "accroche": "Rendre possible l’impossible",
   "lieu": "Persan, Val-d’Oise",

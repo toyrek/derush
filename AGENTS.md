@@ -201,6 +201,10 @@ La timeline du montage a deux vues. **Suivi** garde le montage, les pistes occup
 
 ## Publier une version
 
+Pour les installateurs, suis [le guide de distribution](docs/DISTRIBUTION.md). Les copies avec `distribution.json` lisent le catalogue des versions publiées et proposent le bon fichier pour la machine. Un clone conserve la mise à jour par Git. Les téléchargements d’outils au premier lancement ne démarrent qu’après un clic. Le projet « Japon en train » vient de `modeles/demo-japon/`. Ses originaux restent dans le programme, chaque essai en copie les sept médias dans un nouveau projet. Vérifie ces parcours avec `node outils/essai-distribution.mjs`.
+
+Les liens d’affiliation publics validés sont dans `asso.json`. Garde la mention publicitaire et le choix direct au même endroit, avec les clés, la connexion et les téléchargements techniques séparés. Les tests ne doivent jamais déclencher de clic rémunéré.
+
 1. Monte le numéro dans `lib/commun.mjs` (`VERSION`) et dans `package.json`.
 2. Ajoute en tête de `docs/NOUVEAUTES.md` un paragraphe qui commence par « `**10.5 — Son titre.**` » suivi d'une première phrase courte : c'est exactement ce que la petite fenêtre des mises à jour affiche chez les gens (le titre en gras, puis cette phrase).
 3. Relance les essais, cherche les secrets et les chemins personnels, puis `git commit` et `git push origin main`.

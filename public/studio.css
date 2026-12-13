@@ -63,7 +63,9 @@
 .biblio-vide b { font: 600 22px/1.3 var(--titre); }
 .biblio-vide p { margin: 6px 0 16px; max-width: 430px; line-height: 1.6; }
 .premier-projet { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; justify-content: center; }
-.premier-projet > svg { width: 160px; }
+.premier-projet img { width: min(100%, 380px); height: auto; border-radius: 12px; }
+.premier-projet small { display: block; color: var(--dim); margin-top: 10px; }
+.essais-biblio { display: flex; flex-wrap: wrap; gap: 8px; }
 .premier-projet .btn { height: 36px; }
 .grille-projets { grid-template-columns: repeat(auto-fill, minmax(min(100%, 248px), 1fr)); gap: 18px; }
 .grille-projets:empty { display: none; }
