@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cible: [windows-x64, windows-arm64, linux-x64, linux-arm64, mac]
+        cible: [windows, linux-x64, linux-arm64, mac]
     runs-on: ${{ matrix.cible == 'mac' && 'macos-15' || 'ubuntu-24.04' }}
     timeout-minutes: 25
     steps:
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.24.0'
-      - if: startsWith(matrix.cible, 'windows-')
+      - if: matrix.cible == 'windows'
         name: Préparer le compilateur NSIS
         run: |
           sudo apt-get -q update
@@ -43,8 +43,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {cible: windows-x64, machine: windows-2025}
-          - {cible: windows-arm64, machine: windows-11-arm}
+          # Le même fichier Windows, essayé sur les deux processeurs : il doit reconnaître le sien.
+          - {cible: windows, machine: windows-2025}
+          - {cible: windows, machine: windows-11-arm}
           - {cible: mac, machine: macos-15}
           - {cible: mac, machine: macos-15-intel}
           - {cible: linux-x64, machine: ubuntu-24.04}

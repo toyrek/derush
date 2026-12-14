@@ -6,7 +6,7 @@ import {strict as verifier} from 'node:assert';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {VERSION, sequence} from '../lib/commun.mjs';
-import {CIBLE, NOM_INSTALLATEUR} from '../lib/plateforme.mjs';
+import {CIBLE, NOM_INSTALLATEUR, ANCIENS_NOMS, SCRIPT_LINUX} from '../lib/plateforme.mjs';
 import {inscription, renseignements, telechargement} from '../public/services.js';
 
 const depot = fileURLToPath(new URL('../', import.meta.url));
@@ -27,6 +27,7 @@ const {Projet} = await import('../lib/projet.mjs');
 const {sourcesJapon, preparerJapon} = await import('../lib/demonstration.mjs');
 const {preparationVideo, installerVideo} = await import('../lib/premier-lancement.mjs');
 const {accompagnement} = await import('../public/pistes-texte.js');
+const {machine, lignesMachine, commandeDerush, optionsMachine, lignesOptions} = await import('../lib/installation.mjs');
 try {
   const partenaire = liensAffilies();
   verifier.deepEqual(partenaire, objet('asso.json').liensAffilies);
@@ -62,11 +63,15 @@ try {
   verifier.ok(note.titre && note.resume);
   const outils = objet('outils/distribution/versions.json');
   const video = objet('lib/ffmpeg-portable.json');
-  verifier.equal(new Set(Object.values(NOM_INSTALLATEUR)).size, 5);
+  // Un fichier par système : le même installateur pour tous les PC, la même image pour tous les Mac.
+  verifier.equal(new Set(Object.values(NOM_INSTALLATEUR)).size, 4);
+  verifier.equal(NOM_INSTALLATEUR['windows-x64'], NOM_INSTALLATEUR['windows-arm64']);
+  verifier.equal(NOM_INSTALLATEUR['mac-arm64'], NOM_INSTALLATEUR['mac-x64']);
+  const pages = ['README.md', 'docs/TELECHARGER.md', 'docs/DISTRIBUTION.md'];
+  const lien = nom => 'https://github.com/toyrek/derush/releases/latest/download/' + nom;
+  for (const fichier of pages) verifier.ok(lire(fichier).includes(lien(SCRIPT_LINUX)), fichier + ' · ' + SCRIPT_LINUX);
   for (const [cible, nom] of Object.entries(NOM_INSTALLATEUR)) {
-    for (const fichier of ['README.md', 'docs/TELECHARGER.md', 'docs/DISTRIBUTION.md']) {
-      verifier.ok(lire(fichier).includes('https://github.com/toyrek/derush/releases/latest/download/' + nom), fichier + ' · ' + nom);
-    }
+    for (const fichier of pages) verifier.ok(lire(fichier).includes(lien(nom)), fichier + ' · ' + nom);
     for (const source of [outils.node, outils.uv, video]) {
       const archive = source.archives[cible];
       verifier.match(archive.sha256, /^[0-9a-f]{64}$/);
@@ -81,7 +86,92 @@ try {
       verifier.equal(versionTelechargeable({...index, fichiers}, nom), null);
     }
   }
-  console.log('✓ Versions, empreintes et sélection des cinq installateurs sur six machines.');
+  console.log('✓ Versions, empreintes et sélection des quatre installateurs sur six machines.');
+
+  // Les noms d’avant l’installateur commun restent publiés : une copie déjà installée cherche le sien.
+  for (const [ancien, cible] of Object.entries(ANCIENS_NOMS)) {
+    verifier.equal(NOM_INSTALLATEUR[cible], 'Derush-Windows.exe');
+    for (const fichier of ['README.md', 'docs/TELECHARGER.md', 'docs/message-d-installation.txt', 'INSTALLER.md']) verifier.ok(!lire(fichier).includes(ancien), fichier + ' propose encore ' + ancien);
+    verifier.ok(lire('docs/DISTRIBUTION.md').includes(ancien));
+    const commun = {nom: 'Derush-Windows.exe', octets: 2048, sha256: 'a'.repeat(64)};
+    verifier.equal(versionTelechargeable({version: VERSION, fichiers: [commun, {...commun, nom: ancien, copie_de: commun.nom}]}, ancien), VERSION);
+  }
+  const catalogue = lire('outils/distribution/catalogue.mjs');
+  verifier.ok(catalogue.includes('ANCIENS_NOMS') && catalogue.includes('copie_de') && catalogue.includes('SCRIPT_LINUX'));
+  // L’installateur de Windows porte les deux fichiers d’un PC ARM et choisit d’après le vrai processeur.
+  const nsis = lire('outils/distribution/installer.nsi');
+  for (const repere of ['${IsNativeARM64}', '${IsNativeAMD64}', 'arm64/uv.exe', 'arm64/distribution.json']) verifier.ok(nsis.includes(repere), repere);
+  verifier.ok(!nsis.includes('${ARCH}'));
+  const assembleur = lire('outils/distribution/assembler.mjs');
+  verifier.ok(assembleur.includes("marque('windows-arm64')") && assembleur.includes("versions.uv.archives['windows-arm64']"));
+  // Le script de Debian et Ubuntu : entier, sans fin de ligne de Windows, avec les deux paquets à leur nom publié.
+  const script = lire('outils/distribution/installer-linux.sh');
+  verifier.ok(script.startsWith('#!/bin/sh\n') && !script.includes('\r'));
+  verifier.equal(script.trimEnd().split('\n').pop(), 'installer_derush "$@"');
+  for (const repere of [NOM_INSTALLATEUR['linux-x64'], NOM_INSTALLATEUR['linux-arm64'], 'dpkg --print-architecture', 'SHA256SUMS.txt', 'sha256sum', '--telecharger']) verifier.ok(script.includes(repere), repere);
+  verifier.ok(!/\bsudo\b[^\n]*\brm\b|curl[^\n]*\|\s*(sudo\s+)?(ba)?sh/.test(script.split('\n').filter(l => !l.startsWith('#')).join('\n')));
+  // Le message à coller à son IA et son guide nomment les trois fichiers et le bilan.
+  for (const fichier of ['docs/message-d-installation.txt', 'INSTALLER.md']) {
+    for (const repere of ['Derush-Windows.exe', 'Derush-macOS.dmg', SCRIPT_LINUX, 'SHA256SUMS.txt', 'installer --bilan']) verifier.ok(lire(fichier).includes(repere), fichier + ' · ' + repere);
+  }
+  verifier.ok(lire('docs/message-d-installation.txt').includes('https://raw.githubusercontent.com/toyrek/derush/main/INSTALLER.md'));
+  verifier.ok(lire('docs/DISTRIBUTION.md').includes('message-d-installation.txt'));
+  console.log('✓ Un fichier par système, anciens noms gardés, script Linux et message pour l’IA.');
+
+  // Le bilan réglé pour la machine : la formule selon la place et la mémoire, la carte graphique, les options.
+  const Go = 1024 ** 3;
+  verifier.equal(commandeDerush({telechargee: false}), 'node derush.mjs');
+  const complete = commandeDerush({telechargee: true, programme: '/opt/x/node', racine: '/opt/x/app'});
+  verifier.ok(complete === 'derush' || complete === '"/opt/x/node" "' + path.join('/opt/x/app', 'derush.mjs') + '"');
+  const pc = machine({memoire: 32 * Go, libre: 400 * Go, arch: 'x64', mac: false, windows: false, telechargee: true, commande: 'derush', carte: {nom: 'NVIDIA GeForce RTX 4070', memoire_mo: 12282}});
+  verifier.equal(pc.formule, 'derush installer');
+  verifier.equal(pc.carte, 'carte NVIDIA GeForce RTX 4070 (12 Go)');
+  verifier.equal(pc.puce, 'processeur Intel ou AMD (x64)');
+  verifier.ok(pc.confortable && !pc.leger && !pc.bloque);
+  verifier.ok(pc.conseils.some(c => c.startsWith('Carte NVIDIA')));
+  const lignes = lignesMachine(pc);
+  verifier.match(lignes[0], /^Cette machine : .+ · processeur Intel ou AMD \(x64\) · 32 Go de mémoire · 400 Go libres · carte NVIDIA GeForce RTX 4070 \(12 Go\)$/);
+  verifier.ok(lignes[1].includes('l’application téléchargée') && lignes[1].endsWith('derush'));
+  verifier.equal(lignes[2], 'Formule conseillée : derush installer');
+  // Sous Windows, la commande de l’application commence par un guillemet : PowerShell veut « & » devant.
+  const guillemets = '"C:\\x\\node.exe" "C:\\x\\app\\derush.mjs"';
+  const surPc = machine({memoire: 16 * Go, libre: 100 * Go, arch: 'x64', mac: false, windows: true, telechargee: true, commande: guillemets, carte: null});
+  verifier.equal(surPc.formule, guillemets + ' installer');
+  verifier.ok(surPc.conseils[0].includes('PowerShell') && surPc.conseils[0].includes('&'));
+  verifier.ok(!pc.conseils.some(c => c.includes('PowerShell')));
+  verifier.ok(!machine({memoire: 16 * Go, libre: 100 * Go, arch: 'x64', mac: false, windows: true, telechargee: false, commande: 'node derush.mjs', carte: null}).conseils.some(c => c.includes('PowerShell')));
+  const portable = machine({memoire: 8 * Go, libre: 100 * Go, arch: 'arm64', mac: false, windows: false, telechargee: false, commande: 'node derush.mjs', carte: null});
+  verifier.equal(portable.formule, 'node derush.mjs installer --leger');
+  verifier.equal(portable.puce, 'processeur ARM (arm64)');
+  verifier.equal(portable.carte, null);
+  verifier.ok(portable.leger && portable.conseils.some(c => c.startsWith('Pas de carte NVIDIA')));
+  verifier.ok(!lignesMachine(portable)[0].includes('carte'));
+  const plein = machine({memoire: 16 * Go, libre: 1.6 * Go, arch: 'arm64', mac: true, windows: false, telechargee: true, commande: 'derush', carte: null});
+  verifier.ok(plein.bloque && plein.formule === null && plein.puce === 'puce Apple');
+  verifier.ok(!plein.conseils.some(c => /NVIDIA/.test(c)), 'Un Mac n’a pas de conseil sur la carte NVIDIA.');
+  verifier.match(lignesMachine(plein)[2], /aucune pour l’instant/);
+  const etat = {
+    outils: {ok: false, installable: true, nom: 'Python de Dérush'},
+    whisper: {ok: false, installable: true, taille: '1,7 Go', nom: 'Whisper'},
+    voix: {ok: true, nom: 'Demucs (htdemucs)', detail: 'Sur ton processeur.', accelerer: 'Utiliser la carte · 2,1 Go'},
+    detourage: {ok: false, installable: true, taille: '2,2 Go', nom: 'Détourage', pourquoi: 'Pas encore installé.'},
+    alignement: null,
+    lourd: {ok: false, installable: true, taille: '44 Go', nom: 'Le plus lourd', pourquoi: 'Sur demande.'},
+    sanscarte: {ok: false, installable: false, nom: 'Il faut une carte', pourquoi: 'Pas ici.'},
+    pret: {ok: true, nom: 'Déjà là', detail: 'Prêt.'},
+    vision: {ok: false, installable: true, taille: '2,2 Go', nom: 'Vision PC', pourquoi: 'Recadre au centre sans lui.'},
+  };
+  const options = await optionsMachine({etat, commande: 'derush', mac: false});
+  verifier.deepEqual(options.map(o => o.cle), ['vision', 'voix', 'lourd']);
+  verifier.deepEqual(options[0], {cle: 'vision', nom: 'Vision PC', poids: '2,2 Go', pourquoi: 'Recadre au centre sans lui.', commande: 'derush installer vision'});
+  verifier.equal(options[1].poids, 'Utiliser la carte · 2,1 Go');
+  verifier.deepEqual((await optionsMachine({etat, commande: 'derush', mac: true})).map(o => o.cle), ['vision', 'detourage', 'voix', 'lourd']);
+  verifier.deepEqual((await optionsMachine({etat: {...etat, whisper: {ok: true, nom: 'Whisper', detail: 'Sur ton processeur.', accelerer: 'Utiliser la carte · 630 Mo'}}, commande: 'derush', mac: false})).map(o => o.cle), ['whisper', 'vision', 'voix', 'lourd']);
+  const dites = lignesOptions(options);
+  verifier.equal(dites.length, 1 + 2 * options.length);
+  verifier.equal(dites[1], '· Vision PC — 2,2 Go : derush installer vision');
+  verifier.deepEqual(lignesOptions([]), []);
+  console.log('✓ Bilan réglé pour la machine : formule, carte graphique et options avec leur poids.');
 
   const file = new FileDAttente();
   const copie = path.join(t, 'incomplete');

@@ -2,19 +2,29 @@
 
 Dérush restera gratuit et open source. Commence avec la démo incluse, sans compte ni carte bancaire. Tu n’as besoin de Git que pour [installer depuis le code source](../INSTALLER.md).
 
-## Choisis le bon fichier
+## Un fichier par système
+
+Tu n’as pas à connaître ton processeur. Prends le fichier de ton système : il reconnaît ta machine tout seul.
 
 | Ordinateur | Fichier de la dernière version | Premier lancement |
 | --- | --- | --- |
-| Windows 10 ou 11, processeur Intel ou AMD 64 bits | [Télécharger le .exe x64](https://github.com/toyrek/derush/releases/latest/download/Derush-Windows-x64.exe) | Ouvre le fichier et clique sur **Installer**. Un raccourci apparaît dans **Démarrer**. Le raccourci sur le Bureau est facultatif. |
-| Windows 11 sur ARM, dont les PC Snapdragon | [Télécharger le .exe ARM64](https://github.com/toyrek/derush/releases/latest/download/Derush-Windows-arm64.exe) | FFmpeg et uv sont natifs. Pour le rendu, Dérush utilise Node x64 avec [l’émulation intégrée à Windows 11](https://learn.microsoft.com/fr-fr/windows/arm/apps-on-arm-x86-emulation). |
-| Mac sous macOS 13 ou plus récent | [Télécharger le .dmg universel](https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.dmg) | Ouvre le disque, glisse **Dérush** dans **Applications**, éjecte le disque, puis ouvre l’app depuis **Applications**. |
-| Debian ou Ubuntu récents, Intel ou AMD 64 bits | [Télécharger le .deb AMD64](https://github.com/toyrek/derush/releases/latest/download/Derush-Linux-amd64.deb) | Ouvre le paquet avec le gestionnaire de logiciels. Valide les dépendances, puis ouvre **Dérush** dans le menu des applications. |
-| Debian ou Ubuntu récents sur ARM 64 bits | [Télécharger le .deb ARM64](https://github.com/toyrek/derush/releases/latest/download/Derush-Linux-arm64.deb) | Même installation que pour le .deb AMD64. |
+| Windows 10 ou 11 | [Télécharger Dérush pour Windows · .exe](https://github.com/toyrek/derush/releases/latest/download/Derush-Windows.exe) | Ouvre le fichier et clique sur **Installer**. Il reconnaît ton PC (Intel, AMD ou ARM) et pose ce qui lui va. Un raccourci apparaît dans **Démarrer**. Le raccourci sur le Bureau est facultatif. |
+| Mac sous macOS 13 ou plus récent | [Télécharger Dérush pour Mac · .dmg](https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.dmg) | Ouvre le disque, glisse **Dérush** dans **Applications**, éjecte le disque, puis ouvre l’app depuis **Applications**. La même app sert aux puces Apple et Intel. |
+| Debian ou Ubuntu récents | [Télécharger le script d’installation · .sh](https://github.com/toyrek/derush/releases/latest/download/Derush-Linux.sh) | Dans un terminal, lance la commande ci-dessous. Le script choisit le paquet de ton processeur, vérifie son empreinte, puis demande à `apt` de l’installer. Ouvre ensuite **Dérush** dans le menu des applications. |
 
-Sur Windows, regarde **Paramètres → Système → Informations système → Type du système**. Sur Debian ou Ubuntu, la commande `dpkg --print-architecture` indique `amd64` ou `arm64`. Sur Mac, les puces Apple et Intel utilisent le même téléchargement.
+```bash
+curl -fsSL https://github.com/toyrek/derush/releases/latest/download/Derush-Linux.sh | sh
+```
+
+Le mot de passe est demandé par `sudo`, au moment d’installer. Pour lire le script avant, télécharge-le, puis lance `sh Derush-Linux.sh` ; avec `--telecharger`, il reçoit et vérifie le paquet sans l’installer. Tu préfères le paquet lui-même ? [.deb pour Intel ou AMD](https://github.com/toyrek/derush/releases/latest/download/Derush-Linux-amd64.deb) · [.deb pour ARM 64 bits](https://github.com/toyrek/derush/releases/latest/download/Derush-Linux-arm64.deb) (`dpkg --print-architecture` indique `amd64` ou `arm64`).
+
+Sur un PC ARM (Snapdragon), il faut Windows 11. FFmpeg et uv y sont natifs ; pour le rendu, Dérush utilise Node x64 avec [l’émulation intégrée à Windows 11](https://learn.microsoft.com/fr-fr/windows/arm/apps-on-arm-x86-emulation).
 
 Prévois au moins 8 Go de mémoire et 2 Go de place libre pour une installation légère, en plus de la place pour tes vidéos. La transcription, les modèles locaux et d’autres outils peuvent demander beaucoup plus de place. Sur Windows et Linux, l’interface utilise une fenêtre de navigateur. Sur Mac, Dérush a sa propre fenêtre.
+
+## Ou laisse ton IA l’installer
+
+Tu utilises Claude Code, Codex ou Gemini ? Colle-lui [ce message](message-d-installation.txt). Elle regarde ta machine, prend le bon fichier, vérifie son empreinte, installe Dérush, puis te propose les moteurs qui vont à ton ordinateur (ta mémoire, ta place libre, ta carte graphique), avec leur poids. Elle suit [le guide écrit pour elle](../INSTALLER.md) et te montre toute commande qui demande ton mot de passe.
 
 ## Si le système affiche un avertissement
 
@@ -24,7 +34,7 @@ Télécharge uniquement depuis le [dépôt officiel](https://github.com/toyrek/d
 
 | Système | Commande de vérification |
 | --- | --- |
-| Windows, PowerShell | `Get-FileHash -Algorithm SHA256 -LiteralPath .\Derush-Windows-x64.exe` |
+| Windows, PowerShell | `Get-FileHash -Algorithm SHA256 -LiteralPath .\Derush-Windows.exe` |
 | macOS | `shasum -a 256 Derush-macOS.dmg` |
 | Linux | `sha256sum Derush-Linux-amd64.deb` |
 
@@ -63,7 +73,7 @@ Le montage manuel et les fichiers de projet restent sur ton ordinateur. Les vér
 
 ## Mettre à jour ou retirer Dérush
 
-**Mise à jour.** Ouvre **Connexions → Version → Vérifier**. Si une nouvelle version est proposée, télécharge-la, attends la fin des rendus, quitte Dérush et réinstalle par-dessus. Sur Mac, remplace l’app dans **Applications**. Si tu utilises un clone Git, garde le [parcours de mise à jour du dépôt](../README.md#mettre-à-jour).
+**Mise à jour.** Ouvre **Connexions → Version → Vérifier**. Si une nouvelle version est proposée, télécharge-la, attends la fin des rendus, quitte Dérush et réinstalle par-dessus. Dérush propose le fichier de ta machine. Sur Mac, remplace l’app dans **Applications**. Si tu utilises un clone Git, garde le [parcours de mise à jour du dépôt](../README.md#mettre-à-jour).
 
 **Désinstallation.** Utilise **Applications installées** dans Windows ou le gestionnaire de logiciels sous Linux. Sur Mac, mets l’app à la corbeille. Les projets et les réglages sont séparés du programme. Le dossier des réglages peut contenir des clés et des moteurs volumineux. Vérifie son contenu avant de le retirer.
 

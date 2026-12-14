@@ -198,12 +198,16 @@ if (commande === 'installer') {
     for (const l of I.lignesMachine()) console.log(l);
     console.log('');
     for (const x of await I.bilan()) console.log(`${x.ok ? '✓' : x.requis ? '✗' : '·'} ${x.nom} — ${x.detail}`);
+    // les moteurs en option, avec leur poids sur cette machine et la commande qui les ajoute
+    const options = I.lignesOptions(await I.optionsMachine().catch(() => []));
+    if (options.length) console.log('');
+    for (const l of options) console.log(l);
     process.exit(0);
   }
   if (!nom) {
     const r = await I.installerTout({leger, blender: avecBlender, earshot: avecEarshot});
     if (r.reste.length) { console.log('\nÀ faire :'); for (const x of r.reste) console.log(`  - ${x}`); }
-    else console.log('\nTout est prêt. Ouvre « Dérush » (raccourci sur le Bureau), puis Connexions pour brancher ton IA.');
+    else console.log(`\nTout est prêt. Ouvre « Dérush »${DISTRIBUTION ? '' : ' (raccourci sur le Bureau)'}, puis Connexions pour brancher ton IA.`);
     process.exit(r.bilan.some((x) => x.requis && !x.ok) ? 1 : 0);
   }
   try {

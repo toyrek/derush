@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {NOM_INSTALLATEUR} from '../../lib/plateforme.mjs';
+import {NOM_INSTALLATEUR, ANCIENS_NOMS, SCRIPT_LINUX} from '../../lib/plateforme.mjs';
 import {VERSION} from '../../lib/commun.mjs';
 import {DEPOT, versionTelechargeable, lireNouveautes} from '../../lib/maj.mjs';
 
@@ -26,16 +26,31 @@ const fichier = nom => {
   const etat = fs.lstatSync(origine);
   if (!etat.isFile() || !etat.size) throw new Error(nom + ' incomplet.');
   const octets = fs.readFileSync(origine);
-  const signature = {'.exe': [0, 'MZ'], '.deb': [0, '!<arch>\n'], '.dmg': [octets.length - 512, 'koly'], '.mp4': [4, 'ftyp'], '.zip': [0, 'PK']};
+  const signature = {'.exe': [0, 'MZ'], '.deb': [0, '!<arch>\n'], '.dmg': [octets.length - 512, 'koly'], '.mp4': [4, 'ftyp'], '.zip': [0, 'PK'], '.sh': [0, '#!/bin/sh\n']};
   const attendu = signature[path.extname(nom)];
   if (attendu) {
     const [debut, texte] = attendu;
-    if (octets.length < 65536 || octets.subarray(debut, debut + texte.length).toString('ascii') !== texte) throw new Error('Format inattendu pour ' + nom);
+    // Un script est court. Tous les autres fichiers pèsent des mégaoctets.
+    const minimum = path.extname(nom) === '.sh' ? 1024 : 65536;
+    if (octets.length < minimum || octets.subarray(debut, debut + texte.length).toString('ascii') !== texte) throw new Error('Format inattendu pour ' + nom);
   }
   return {nom, octets: octets.length, sha256: createHash('sha256').update(octets).digest('hex'), url: base + '/' + nom};
 };
+const poser = (source, nom) => {
+  const dest = path.join(dossier, nom);
+  if (fs.lstatSync(dest, {throwIfNoEntry: false})?.isSymbolicLink()) throw new Error('Choisis un dossier sans liens symboliques.');
+  fs.copyFileSync(source, dest);
+};
 const fichiers = [...correspondance].map(([nom, cibles]) => ({...fichier(nom), cibles}));
-const autres = ['Derush-Japon-en-train.mp4', 'Derush-visuels.zip'].filter(n => fs.existsSync(path.join(dossier, n))).map(fichier);
+// Les noms d’avant l’installateur commun de Windows : le même fichier, recopié. Une copie installée avec l’un d’eux
+// le cherche ici pour se mettre à jour. « copie_de » dit à un site de ne pas en faire un bouton.
+for (const [ancien, cible] of Object.entries(ANCIENS_NOMS)) {
+  poser(path.join(dossier, NOM_INSTALLATEUR[cible]), ancien);
+  fichiers.push({...fichier(ancien), cibles: [cible], copie_de: NOM_INSTALLATEUR[cible]});
+}
+// Le script qui prend le bon paquet sous Debian et Ubuntu part du dépôt, au même commit que les installateurs.
+poser(path.join(depot, 'outils/distribution/installer-linux.sh'), SCRIPT_LINUX);
+const autres = [SCRIPT_LINUX, 'Derush-Japon-en-train.mp4', 'Derush-visuels.zip'].filter(n => fs.existsSync(path.join(dossier, n))).map(fichier);
 const index = {version: VERSION, source: `${DEPOT}/tree/v${VERSION}`, nouveautes, fichiers, autres};
 for (const f of fichiers) if (versionTelechargeable(index, f.nom) !== VERSION) throw new Error('Index inutilisable pour ' + f.nom);
 const ecrire = (nom, texte) => {

@@ -1,5 +1,11 @@
 # Dérush — ce qui est nouveau, version après version
 
+**14.2.0 — Un seul fichier par système.** Tu n’as plus à connaître ton processeur pour installer Dérush.
+- Sous Windows, le même installateur sert à tous les PC : il reconnaît un processeur Intel, AMD ou ARM au moment d’installer. Sous Debian et Ubuntu, une commande choisit le bon paquet et vérifie son empreinte. Le Mac garde son fichier unique.
+- Tu as une IA sur ton ordinateur ? Colle-lui le message d’installation. Elle prend le bon fichier, vérifie son empreinte, installe Dérush, puis te propose les moteurs qui vont à ta machine, avec leur poids : ta mémoire, ta place libre et ta carte graphique comptent.
+- Le bilan d’installation décrit ta machine et donne la formule conseillée. Dans l’application téléchargée, la formule prépare les outils vidéo dans le dossier de Dérush, sans rien installer sur le système.
+- Les anciens liens de téléchargement continuent de fonctionner. Un Dérush déjà installé trouve sa mise à jour comme avant.
+
 **14.1.0 — Installe Dérush et monte ton premier film.** Essaie « Japon en train » sans compte, avec cinq plans, la musique et les bruitages.
 - Télécharge l’application pour Windows, macOS ou Linux. Elle inclut Node et uv. Si les outils vidéo manquent, Dérush te propose de les préparer au premier lancement. Les copies installées avec Git gardent leur bouton de mise à jour.
 - La bibliothèque ouvre une copie de la démo de 16 secondes. Tu peux modifier les coupes, ajuster les deux pistes audio et exporter ton MP4. Les illustrations gardent leurs mesures d’image sans conseils de réglage de caméra.

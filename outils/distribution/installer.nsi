@@ -19,12 +19,12 @@ ShowInstDetails nevershow
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "Dérush"
 VIAddVersionKey "CompanyName" "IABAI · YABAÏ"
-VIAddVersionKey "FileDescription" "Installer Dérush (${ARCH})"
+VIAddVersionKey "FileDescription" "Installer Dérush"
 VIAddVersionKey "LegalCopyright" "© IABAI · YABAÏ"
 VIAddVersionKey "FileVersion" "${VERSION}"
 
 !define MUI_WELCOMEPAGE_TITLE "Bienvenue dans Dérush"
-!define MUI_WELCOMEPAGE_TEXT "Monte tes vidéos avec ton IA. Dérush restera gratuit et open source.$\r$\n$\r$\nTu installes la version ${VERSION} pour ton compte Windows, avec un raccourci dans Démarrer. Les projets et les réglages restent dans ton dossier personnel.$\r$\n$\r$\nAu premier lancement, une connexion Internet peut être nécessaire pour préparer les outils vidéo."
+!define MUI_WELCOMEPAGE_TEXT "Monte tes vidéos avec ton IA. Dérush restera gratuit et open source.$\r$\n$\r$\nCet installateur reconnaît ton PC (Intel, AMD ou ARM) et pose la version ${VERSION} qui lui convient, pour ton compte Windows, avec un raccourci dans Démarrer. Tes projets et tes réglages restent dans ton dossier personnel.$\r$\n$\r$\nAu premier lancement, une connexion Internet peut être nécessaire pour préparer les outils vidéo."
 !define MUI_WELCOMEPAGE_NEXTBUTTON "Installer"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
@@ -56,17 +56,17 @@ Function .onInit
     MessageBox MB_ICONSTOP|MB_OK "Dérush a besoin de Windows 10 ou plus récent." /SD IDOK
     Abort
   ${EndIf}
-!if "${ARCH}" == "arm64"
-  ${IfNot} ${AtLeastBuild} 22000
-    MessageBox MB_ICONSTOP|MB_OK "Sur un PC ARM, Dérush a besoin de Windows 11 ou plus récent." /SD IDOK
-    Abort
-  ${EndIf}
-  ${IfNot} ${IsNativeARM64}
-!else
-  ${IfNot} ${IsNativeAMD64}
-!endif
-    MessageBox MB_ICONSTOP|MB_OK "Ce fichier est pour Windows ${ARCH}. Télécharge la version de Dérush adaptée à ton processeur." /SD IDOK
-    Abort
+  ; Le même fichier pour tous les PC. Il regarde le vrai processeur, pas celui que Windows imite pour ce programme.
+  ${If} ${IsNativeARM64}
+    ${IfNot} ${AtLeastBuild} 22000
+      MessageBox MB_ICONSTOP|MB_OK "Sur un PC ARM, Dérush a besoin de Windows 11 ou plus récent." /SD IDOK
+      Abort
+    ${EndIf}
+  ${Else}
+    ${IfNot} ${IsNativeAMD64}
+      MessageBox MB_ICONSTOP|MB_OK "Dérush a besoin d’un Windows 64 bits (Intel, AMD ou ARM)." /SD IDOK
+      Abort
+    ${EndIf}
   ${EndIf}
   !insertmacro verifierFerme
   IfFileExists "$INSTDIR\*.*" 0 libre
@@ -85,6 +85,15 @@ Section "Dérush"
   SetShellVarContext current
   SetOutPath "$INSTDIR"
   File /r "${TRAVAIL}/contenu/*"
+  ; Sur un PC ARM : le uv de ce processeur, et la marque qui fait prendre à Dérush ses outils vidéo natifs.
+  ; Les deux fichiers remplacent ceux du PC x64, aux mêmes endroits : la désinstallation n’a rien de plus à retirer.
+  ${If} ${IsNativeARM64}
+    SetOutPath "$INSTDIR\moteur"
+    File "${TRAVAIL}/arm64/uv.exe"
+    SetOutPath "$INSTDIR\app"
+    File "${TRAVAIL}/arm64/distribution.json"
+    SetOutPath "$INSTDIR"
+  ${EndIf}
   WriteUninstaller "$INSTDIR\Desinstaller.exe"
   CreateShortcut "$SMPROGRAMS\Dérush par IABAI.lnk" "$INSTDIR\Derush.exe"
   WriteRegStr HKCU "${CLE}" "DisplayName" "Dérush par IABAI"

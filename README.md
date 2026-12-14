@@ -8,17 +8,25 @@ Imaginé par les jeunes de [YABAÏ](https://www.yabai.fr), **Dérush restera gra
 
 ## Télécharger Dérush
 
-Choisis ton ordinateur. Le lien télécharge le fichier directement, sans compte GitHub, sans Git et sans commande à copier.
+Un fichier par système : il reconnaît ta machine tout seul. Le lien télécharge le fichier directement, sans compte GitHub et sans Git.
 
 | Ton ordinateur | Téléchargement | Ensuite |
 | --- | --- | --- |
-| Windows 10 ou 11 | [Intel ou AMD · .exe](https://github.com/toyrek/derush/releases/latest/download/Derush-Windows-x64.exe) · [ARM64 · .exe](https://github.com/toyrek/derush/releases/latest/download/Derush-Windows-arm64.exe) | Ouvre le fichier et clique sur **Installer**. |
-| Mac | [Apple Silicon et Intel · .dmg](https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.dmg) | Glisse **Dérush** dans **Applications**. |
-| Debian ou Ubuntu | [AMD64 · .deb](https://github.com/toyrek/derush/releases/latest/download/Derush-Linux-amd64.deb) · [ARM64 · .deb](https://github.com/toyrek/derush/releases/latest/download/Derush-Linux-arm64.deb) | Ouvre le paquet avec le gestionnaire de logiciels. |
+| Windows 10 ou 11 | [Dérush pour Windows · .exe](https://github.com/toyrek/derush/releases/latest/download/Derush-Windows.exe) | Ouvre le fichier et clique sur **Installer**. Il reconnaît ton PC : Intel, AMD ou ARM. |
+| Mac | [Dérush pour Mac · .dmg](https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.dmg) | Glisse **Dérush** dans **Applications**. Puces Apple et Intel. |
+| Debian ou Ubuntu | [Script d’installation · .sh](https://github.com/toyrek/derush/releases/latest/download/Derush-Linux.sh) | Lance la commande ci-dessous dans un terminal : le script choisit le paquet de ton processeur. |
 
-> Les fichiers Windows n’ont pas de signature d’éditeur. L’app Mac porte une signature locale et n’est pas notariée par Apple. Ton système peut afficher un avertissement ou bloquer l’ouverture. [Choisir le bon fichier, vérifier le téléchargement et résoudre un blocage](docs/TELECHARGER.md).
+```bash
+curl -fsSL https://github.com/toyrek/derush/releases/latest/download/Derush-Linux.sh | sh
+```
 
-**Version 14.1.0** · [Nouveautés](docs/NOUVEAUTES.md) · [Fichiers et empreintes](https://github.com/toyrek/derush/releases/latest) · [Mettre à jour](#mettre-à-jour) · [Signaler un problème](https://github.com/toyrek/derush/issues)
+Les paquets Debian eux-mêmes : [AMD64 · .deb](https://github.com/toyrek/derush/releases/latest/download/Derush-Linux-amd64.deb) · [ARM64 · .deb](https://github.com/toyrek/derush/releases/latest/download/Derush-Linux-arm64.deb).
+
+**Tu as une IA sur ton ordinateur ?** Claude Code, Codex ou Gemini peut tout faire : [colle-lui ce message](#installer-avec-ton-ia). Elle prend le bon fichier et règle Dérush pour ta machine.
+
+> Les fichiers Windows n’ont pas de signature d’éditeur. L’app Mac porte une signature locale et n’est pas notariée par Apple. Ton système peut afficher un avertissement ou bloquer l’ouverture. [Vérifier le téléchargement et résoudre un blocage](docs/TELECHARGER.md).
+
+**Version 14.2.0** · [Nouveautés](docs/NOUVEAUTES.md) · [Fichiers et empreintes](https://github.com/toyrek/derush/releases/latest) · [Mettre à jour](#mettre-à-jour) · [Signaler un problème](https://github.com/toyrek/derush/issues)
 
 [![Aperçu animé du trailer de lancement de Dérush](.github/medias/trailer-derush-apercu.gif)](.github/medias/trailer-derush.mp4?raw=true)
 
@@ -64,30 +72,34 @@ Les commissions aident l’association à fonctionner et à financer les projets
 - **Application téléchargée** — ouvre **Connexions → Version → Vérifier**. Si une version est disponible, télécharge le fichier proposé, quitte Dérush et installe-le. Tes projets restent à leur place.
 - **Installation avec Git** — clique sur **Mettre à jour** ou lance `node derush.mjs mettre-a-jour` dans le dossier du dépôt.
 
-<details>
-<summary><b>Installer depuis les sources avec ton IA</b></summary>
+## Installer avec ton IA
 
-Ce message est aussi disponible [en texte brut](docs/message-d-installation.txt). Pour le faire toi-même, suis le [guide d’installation](INSTALLER.md).
+Colle ce message à Claude Code, Codex ou Gemini. Ton IA regarde ta machine (système, processeur, mémoire, place libre, carte graphique), prend le fichier fait pour elle, vérifie son empreinte, installe Dérush, puis te propose les moteurs qui lui vont, avec leur poids. Elle te montre toute commande qui demande ton mot de passe.
 
 ```text
-Installe Dérush par IABAI sur cet ordinateur depuis son code source.
-Le dépôt officiel est https://github.com/toyrek/derush
+Installe Dérush par IABAI sur cet ordinateur, avec le fichier fait pour lui, puis règle-le pour ma machine.
+Dépôt officiel : https://github.com/toyrek/derush
+Son guide est écrit pour toi : https://raw.githubusercontent.com/toyrek/derush/main/INSTALLER.md
+Lis-le d’abord et suis-le dans l’ordre.
 
-1. Vérifie si Dérush est déjà installé. Si une application téléchargée est présente,
-   évite un doublon et montre-moi son option de mise à jour dans Connexions.
-2. Pour une installation depuis le code, vérifie Git et Node.js 20.12 ou plus.
-   Installe seulement ce qui manque avec le gestionnaire de paquets du système.
-3. Clone le dépôt dans un dossier Derush de mon dossier personnel. Si c’est déjà
-   un clone de ce dépôt, préserve mes fichiers et lance node derush.mjs mettre-a-jour.
-4. Lis INSTALLER.md et suis-le dans l’ordre. Commence par node derush.mjs installer --bilan.
-   Montre-moi les options et la place nécessaire avant les téléchargements facultatifs.
+1. Regarde ma machine : système, processeur, mémoire, place libre, carte graphique.
+   Si Dérush est déjà installé, ne fais pas de doublon : montre-moi Connexions → Version.
+2. Prends le fichier de la dernière version, à l’adresse
+   https://github.com/toyrek/derush/releases/latest/download/ suivie de son nom :
+   - Windows 10 ou 11 : Derush-Windows.exe (il reconnaît seul un PC Intel, AMD ou ARM)
+   - Mac : Derush-macOS.dmg (puce Apple ou Intel)
+   - Debian ou Ubuntu : Derush-Linux.sh (il choisit le paquet de mon processeur)
+   - un autre système : installe depuis les sources, comme le dit le guide.
+3. Avant d’ouvrir le fichier, compare son empreinte SHA-256 à celle de SHA256SUMS.txt (même adresse).
+4. Installe Dérush, puis lance son bilan (installer --bilan) : il décrit ma machine et donne la formule
+   et les options qui lui vont, avec leur poids. Dis-moi ce que tu conseilles, puis installe ce que je choisis.
 5. Ouvre Dérush et dis-moi où essayer « Japon en train » et où connecter mon IA.
 
 Montre-moi toute commande qui demande les droits administrateur et attends mon accord.
 Ne me demande ni clé ni mot de passe dans le chat. Ne modifie pas le code de Dérush.
 ```
 
-</details>
+Ce message est aussi disponible [en texte brut](docs/message-d-installation.txt). Ton IA suit le [guide d’installation](INSTALLER.md), qui couvre aussi l’installation depuis les sources.
 
 ## Code et licence
 

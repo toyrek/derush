@@ -1,6 +1,7 @@
 // Fabrique un téléchargement du site. Jamais de copie récursive du dossier de développement.
-// Sur Linux : node outils/distribution/assembler.mjs windows-x64|windows-arm64|linux-x64|linux-arm64 <sortie>
+// Sur Linux : node outils/distribution/assembler.mjs windows|linux-x64|linux-arm64 <sortie>
 // Sur Mac : node outils/distribution/assembler.mjs mac <sortie>
+// Un seul fichier pour Windows, comme pour le Mac : l’installateur regarde le processeur du PC au moment d’installer.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -17,10 +18,10 @@ const ici = path.dirname(fileURLToPath(import.meta.url));
 const depot = path.resolve(ici, '../..');
 const versions = JSON.parse(fs.readFileSync(path.join(ici, 'versions.json')));
 const [cible, sortie] = process.argv.slice(2);
-const mac = cible === 'mac', windows = cible?.startsWith('windows-');
-const nom = NOM_INSTALLATEUR[mac ? 'mac-arm64' : cible];
-if (!sortie || !nom || (mac ? !MAC : SYSTEME !== 'linux' || cible.startsWith('mac-'))) {
-  throw new Error('Choisis mac sur macOS ou windows-x64, windows-arm64, linux-x64, linux-arm64 sur Linux. Indique un dossier de sortie.');
+const mac = cible === 'mac', windows = cible === 'windows';
+const nom = mac ? NOM_INSTALLATEUR['mac-arm64'] : windows ? NOM_INSTALLATEUR['windows-x64'] : /^linux-/.test(cible ?? '') ? NOM_INSTALLATEUR[cible] : null;
+if (!sortie || !nom || (mac ? !MAC : SYSTEME !== 'linux')) {
+  throw new Error('Choisis mac sur macOS ou windows, linux-x64, linux-arm64 sur Linux. Indique un dossier de sortie.');
 }
 const git = (...argumentsGit) => execFileSync('git', ['-C', depot, ...argumentsGit], {encoding: 'utf8'});
 const sha = git('rev-parse', 'HEAD').trim();
@@ -35,6 +36,10 @@ const cache = path.resolve(process.env.DERUSH_CACHE_DISTRIBUTION || path.join(te
 const executer = (commande, args, cwd = temporaire) => execFileSync(commande, args, {cwd, stdio: 'inherit'});
 const copier = (source, dest) => fs.cpSync(source, dest, {recursive: true, verbatimSymlinks: true});
 const empreinte = fichier => createHash('sha256').update(fs.readFileSync(fichier)).digest('hex');
+// La marque d’une application téléchargée. Sous Windows, le paquet porte celle du PC x64 ; l’installateur pose
+// celle du PC ARM à sa place quand il en trouve un (lib/plateforme.mjs la lit pour choisir les outils natifs).
+const marque = c => JSON.stringify({version: VERSION, source: sha, cible: c}) + '\n';
+const adresseUv = fichier => `https://github.com/astral-sh/uv/releases/download/${versions.uv.version}/${fichier}`;
 
 function copierProgramme() {
   const fichiers = git('ls-files', '-z', '--', 'derush.mjs', 'package.json', 'asso.json', 'README.md', 'INSTALLER.md',
@@ -45,7 +50,7 @@ function copierProgramme() {
     fs.mkdirSync(path.dirname(path.join(app, f)), {recursive: true});
     fs.copyFileSync(source, path.join(app, f));
   }
-  fs.writeFileSync(path.join(app, 'distribution.json'), JSON.stringify({version: VERSION, source: sha, cible}) + '\n');
+  fs.writeFileSync(path.join(app, 'distribution.json'), marque(windows ? 'windows-x64' : cible));
 }
 
 async function obtenir(nom, adresse, somme) {
@@ -64,13 +69,11 @@ async function obtenir(nom, adresse, somme) {
 }
 
 async function environnement(plateforme) {
-  // Le moteur de rendu propose son navigateur et son compositeur pour Windows x64.
-  // Windows 11 ARM64 prend en charge Node x64. uv et FFmpeg gardent leur version native.
-  const node = versions.node.archives[plateforme === 'windows-arm64' ? 'windows-x64' : plateforme];
+  const node = versions.node.archives[plateforme];
   const uv = versions.uv.archives[plateforme];
   const [a, b] = await Promise.all([
     obtenir(node.fichier, `https://nodejs.org/dist/v${versions.node.version}/${node.fichier}`, node.sha256),
-    obtenir(uv.fichier, `https://github.com/astral-sh/uv/releases/download/${versions.uv.version}/${uv.fichier}`, uv.sha256),
+    obtenir(uv.fichier, adresseUv(uv.fichier), uv.sha256),
   ]);
   const d = path.join(temporaire, plateforme);
   fs.mkdirSync(d);
@@ -89,7 +92,9 @@ async function environnement(plateforme) {
 }
 
 async function preparerMoteur() {
-  const [a, b] = await Promise.all((mac ? ['mac-arm64', 'mac-x64'] : [cible]).map(environnement));
+  // Le moteur de rendu propose son navigateur et son compositeur pour Windows x64, et Windows 11 ARM64 sait
+  // lancer Node x64 : le même Node sert donc à tous les PC. uv et FFmpeg, eux, gardent leur version native.
+  const [a, b] = await Promise.all((mac ? ['mac-arm64', 'mac-x64'] : [windows ? 'windows-x64' : cible]).map(environnement));
   const bin = windows ? moteur : path.join(moteur, 'bin');
   const lib = windows ? moteur : path.join(moteur, 'lib');
   fs.mkdirSync(bin, {recursive: true});
@@ -110,6 +115,14 @@ async function preparerMoteur() {
     } else copier(a[outil], fichier);
     fs.chmodSync(fichier, 0o755);
   }
+  if (windows) {
+    // Ce que l’installateur pose à la place sur un PC ARM : le uv de ce processeur et sa marque.
+    const arm = versions.uv.archives['windows-arm64'];
+    const d = path.join(temporaire, 'arm64');
+    fs.mkdirSync(d);
+    executer('unzip', ['-q', await obtenir(arm.fichier, adresseUv(arm.fichier), arm.sha256), 'uv.exe', '-d', d]);
+    fs.writeFileSync(path.join(d, 'distribution.json'), marque('windows-arm64'));
+  }
 }
 
 function construireMac() {
@@ -123,7 +136,7 @@ function construireMac() {
 }
 
 function construireWindows() {
-  const parametres = [`-DVERSION=${VERSION}`, '-DARCH=' + cible.split('-')[1], '-DTRAVAIL=' + temporaire];
+  const parametres = [`-DVERSION=${VERSION}`, '-DTRAVAIL=' + temporaire];
   executer('makensis', ['-V2', ...parametres, path.join(ici, 'lanceur.nsi')]);
   // La désinstallation n’efface que les fichiers du programme. Elle laisse les autres fichiers et les projets en place.
   const chemins = fs.readdirSync(contenu, {recursive: true}).map(String);

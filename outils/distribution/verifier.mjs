@@ -71,6 +71,14 @@ try {
   assert.ok(!(await fetch(url + '/api/ping').catch(() => null)), 'Un autre serveur écoute déjà sur ce port.');
   const architecture = run(node, ['-p', 'process.arch']);
   if (CIBLE === 'windows-arm64') assert.equal(architecture, 'x64');
+  if (WINDOWS) {
+    // Le même installateur sert à tous les PC : il doit avoir posé le uv du processeur de celui-ci (en-tête du programme).
+    const debut = Buffer.alloc(4096);
+    const f = fs.openSync(uv, 'r');
+    try { fs.readSync(f, debut, 0, debut.length, 0); } finally { fs.closeSync(f); }
+    const processeur = debut.readUInt16LE(debut.readUInt32LE(0x3c) + 4);
+    assert.equal(processeur, CIBLE === 'windows-arm64' ? 0xaa64 : 0x8664, 'Le uv installé ne correspond pas au processeur de ce PC.');
+  }
   console.log(CIBLE, '· Node', run(node, ['--version']), architecture, '· npm', run(node, [npm, '--version']), '·', run(uv, ['--version']));
   fils = spawn(cmd, args, {cwd: t, env, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe']});
   let erreurs = '';

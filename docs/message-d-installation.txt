@@ -1,14 +1,19 @@
-Installe Dérush par IABAI sur cet ordinateur depuis son code source.
-Le dépôt officiel est https://github.com/toyrek/derush
+Installe Dérush par IABAI sur cet ordinateur, avec le fichier fait pour lui, puis règle-le pour ma machine.
+Dépôt officiel : https://github.com/toyrek/derush
+Son guide est écrit pour toi : https://raw.githubusercontent.com/toyrek/derush/main/INSTALLER.md
+Lis-le d’abord et suis-le dans l’ordre.
 
-1. Vérifie si Dérush est déjà installé. Si une application téléchargée est présente,
-   évite un doublon et montre-moi son option de mise à jour dans Connexions.
-2. Pour une installation depuis le code, vérifie Git et Node.js 20.12 ou plus.
-   Installe seulement ce qui manque avec le gestionnaire de paquets du système.
-3. Clone le dépôt dans un dossier Derush de mon dossier personnel. Si c’est déjà
-   un clone de ce dépôt, préserve mes fichiers et lance node derush.mjs mettre-a-jour.
-4. Lis INSTALLER.md et suis-le dans l’ordre. Commence par node derush.mjs installer --bilan.
-   Montre-moi les options et la place nécessaire avant les téléchargements facultatifs.
+1. Regarde ma machine : système, processeur, mémoire, place libre, carte graphique.
+   Si Dérush est déjà installé, ne fais pas de doublon : montre-moi Connexions → Version.
+2. Prends le fichier de la dernière version, à l’adresse
+   https://github.com/toyrek/derush/releases/latest/download/ suivie de son nom :
+   - Windows 10 ou 11 : Derush-Windows.exe (il reconnaît seul un PC Intel, AMD ou ARM)
+   - Mac : Derush-macOS.dmg (puce Apple ou Intel)
+   - Debian ou Ubuntu : Derush-Linux.sh (il choisit le paquet de mon processeur)
+   - un autre système : installe depuis les sources, comme le dit le guide.
+3. Avant d’ouvrir le fichier, compare son empreinte SHA-256 à celle de SHA256SUMS.txt (même adresse).
+4. Installe Dérush, puis lance son bilan (installer --bilan) : il décrit ma machine et donne la formule
+   et les options qui lui vont, avec leur poids. Dis-moi ce que tu conseilles, puis installe ce que je choisis.
 5. Ouvre Dérush et dis-moi où essayer « Japon en train » et où connecter mon IA.
 
 Montre-moi toute commande qui demande les droits administrateur et attends mon accord.
