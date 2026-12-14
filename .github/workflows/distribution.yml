@@ -92,10 +92,23 @@ jobs:
           node outils/distribution/verifier.mjs "$app/Contents/Resources" --outils --rendu
           node outils/distribution/verifier.mjs "$app/Contents/Resources" --lanceur
       - if: runner.os == 'Linux'
-        name: Installer le paquet, lancer le programme, vérifier le menu
+        name: Installer par la commande du site, lancer le programme, vérifier le menu
         run: |
           sudo apt-get -q update
-          sudo apt-get install -y --no-install-recommends ./livraison/*.deb
+          # La commande que donne la page de téléchargement : le script arrive par un tube, choisit le paquet
+          # du processeur, vérifie son empreinte, puis l'installe avec apt. Les fichiers à l'essai sont servis
+          # par cette machine. Les paquets seulement recommandés ne sont pas installés ici.
+          echo 'APT::Install-Recommends "false";' | sudo tee /etc/apt/apt.conf.d/99-essai-derush > /dev/null
+          cp outils/distribution/installer-linux.sh livraison/Derush-Linux.sh
+          (cd livraison && sha256sum *.deb > SHA256SUMS.txt)
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory livraison > /dev/null 2>&1 &
+          serveur=$!
+          for essai in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -fs -o /dev/null http://127.0.0.1:8765/SHA256SUMS.txt; then break; fi
+            sleep 1
+          done
+          curl -fsSL http://127.0.0.1:8765/Derush-Linux.sh | DERUSH_SOURCE=http://127.0.0.1:8765 sh
+          kill "$serveur"
           test -f /usr/share/applications/fr.yabai.derush.desktop
           node outils/distribution/verifier.mjs /opt/derush --lanceur --outils --rendu
           sudo apt-get remove -y derush
