@@ -1,18 +1,30 @@
 name: Installateurs de Dérush
 # Lancement manuel uniquement. Cette opération ne publie rien et ne reçoit aucune clé de signature.
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      machine_mac:
+        # Quand GitHub n'a pas de Mac à puce Apple libre, la fabrication attend un quart d'heure puis s'annule,
+        # et aucun essai ne part. Le Mac Intel assemble la même app universelle : rien de ce qu'elle contient
+        # ne dépend de la machine qui l'assemble, et elle est essayée ensuite sur les deux puces.
+        description: Mac qui fabrique le .dmg (macos-15-intel quand GitHub manque de Mac à puce Apple)
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-15-intel
 
 permissions:
   contents: read
 
 jobs:
   fabriquer:
-    name: Fabriquer · ${{ matrix.cible }}
+    name: Fabriquer · ${{ matrix.cible }}${{ matrix.cible == 'mac' && format(' sur {0}', inputs.machine_mac) || '' }}
     strategy:
       fail-fast: false
       matrix:
         cible: [windows, linux-x64, linux-arm64, mac]
-    runs-on: ${{ matrix.cible == 'mac' && 'macos-15' || 'ubuntu-24.04' }}
+    runs-on: ${{ matrix.cible == 'mac' && inputs.machine_mac || 'ubuntu-24.04' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,8 +58,12 @@ jobs:
           # Le même fichier Windows, essayé sur les deux processeurs : il doit reconnaître le sien.
           - {cible: windows, machine: windows-2025}
           - {cible: windows, machine: windows-11-arm}
+          # Le même fichier Mac, essayé sur les deux puces (Apple, Intel) et sous les deux macOS que GitHub prête :
+          # il doit s'ouvrir sur chacun, quel que soit le Mac qui l'a fabriqué.
           - {cible: mac, machine: macos-15}
           - {cible: mac, machine: macos-15-intel}
+          - {cible: mac, machine: macos-26}
+          - {cible: mac, machine: macos-26-intel}
           - {cible: linux-x64, machine: ubuntu-24.04}
           - {cible: linux-arm64, machine: ubuntu-24.04-arm}
     runs-on: ${{ matrix.machine }}
