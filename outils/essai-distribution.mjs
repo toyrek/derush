@@ -6,7 +6,7 @@ import {strict as verifier} from 'node:assert';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {VERSION, sequence} from '../lib/commun.mjs';
-import {CIBLE, NOM_INSTALLATEUR, ANCIENS_NOMS, SCRIPT_LINUX} from '../lib/plateforme.mjs';
+import {CIBLE, NOM_INSTALLATEUR, ANCIENS_NOMS, SCRIPT_LINUX, SCRIPT_MAC} from '../lib/plateforme.mjs';
 import {inscription, renseignements, telechargement} from '../public/services.js';
 
 const depot = fileURLToPath(new URL('../', import.meta.url));
@@ -70,6 +70,7 @@ try {
   const pages = ['README.md', 'docs/TELECHARGER.md', 'docs/DISTRIBUTION.md'];
   const lien = nom => 'https://github.com/toyrek/derush/releases/latest/download/' + nom;
   for (const fichier of pages) verifier.ok(lire(fichier).includes(lien(SCRIPT_LINUX)), fichier + ' · ' + SCRIPT_LINUX);
+  for (const fichier of pages) verifier.ok(lire(fichier).includes(lien(SCRIPT_MAC)), fichier + ' · ' + SCRIPT_MAC);
   for (const [cible, nom] of Object.entries(NOM_INSTALLATEUR)) {
     for (const fichier of pages) verifier.ok(lire(fichier).includes(lien(nom)), fichier + ' · ' + nom);
     for (const source of [outils.node, outils.uv, video]) {
@@ -117,6 +118,70 @@ try {
   verifier.ok(lire('docs/message-d-installation.txt').includes('https://raw.githubusercontent.com/toyrek/derush/main/INSTALLER.md'));
   verifier.ok(lire('docs/DISTRIBUTION.md').includes('message-d-installation.txt'));
   console.log('✓ Un fichier par système, anciens noms gardés, script Linux et message pour l’IA.');
+
+  // Le Mac. Tant qu’Apple n’a pas notarisé l’app, macOS refuse sa première ouverture après un téléchargement par
+  // navigateur : la page, le guide et l’image disque disent quoi faire, et un script installe sans cette alerte.
+  verifier.ok(catalogue.includes('SCRIPT_MAC') && catalogue.includes('installer-mac.sh'));
+  const scriptMac = lire('outils/distribution/installer-mac.sh');
+  verifier.ok(scriptMac.startsWith('#!/bin/sh\n') && !scriptMac.includes('\r'));
+  verifier.equal(scriptMac.trimEnd().split('\n').pop(), 'installer_derush "$@"');
+  for (const repere of [NOM_INSTALLATEUR['mac-arm64'], 'SHA256SUMS.txt', 'shasum -a 256', 'hdiutil attach', 'ditto ', 'distribution.json', '--telecharger', '--sans-ouvrir']) verifier.ok(scriptMac.includes(repere), repere);
+  // Sur Mac, « sh » est un bash de 2007 : il prend le « … » collé à une variable pour la suite de son nom (vu sur
+  // un Mac de contrôle : « destination… : unbound variable »). Devant un caractère accentué, le nom se met entre accolades.
+  verifier.doesNotMatch(scriptMac, /\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7f]/);
+  // Il ne demande aucun droit et ne touche à aucune protection du Mac : ni mot de passe, ni marque retirée, ni Gatekeeper.
+  const gestes = scriptMac.split('\n').filter(l => !l.trimStart().startsWith('#')).join('\n');
+  verifier.ok(!/\bsudo\b|\bxattr\b|\bspctl\b|\bcsrutil\b|\bdefaults\s+write\b|curl[^\n]*\|\s*(ba)?sh/.test(gestes));
+  const rappel = lire('outils/distribution/premiere-ouverture-mac.html');
+  for (const fichier of ['docs/TELECHARGER.md', 'docs/DISTRIBUTION.md', 'INSTALLER.md']) {
+    for (const repere of ['Confidentialité et sécurité', 'Ouvrir quand même']) verifier.ok(lire(fichier).includes(repere), fichier + ' · ' + repere);
+  }
+  for (const repere of ['Confidentialité et sécurité', 'Ouvrir quand même', 'Terminé', lien(SCRIPT_MAC)]) verifier.ok(rappel.includes(repere), repere);
+  verifier.ok(lire('docs/TELECHARGER.md').includes('https://support.apple.com/fr-fr/102445'));
+  // Aucun texte lu par une personne ne lui fait retirer la marque d’un fichier ni couper Gatekeeper.
+  for (const texte of [rappel, ...['README.md', 'docs/TELECHARGER.md', 'docs/NOUVEAUTES.md', 'docs/message-d-installation.txt'].map(lire)]) {
+    verifier.doesNotMatch(texte, /xattr\s+-|spctl\s+--(master|global)-disable|csrutil/);
+  }
+  verifier.ok(assembleur.includes('premiere-ouverture-mac.html') && assembleur.includes('notariserImage') && assembleur.includes('-repetition.dmg'));
+  // La signature : locale sans réglage, répétition sans certificat, et jamais de certificat sans notarisation.
+  const {reglageSignature, estProgrammeMac, programmesNatifs} = await import('./distribution/signature-mac.mjs');
+  const identite = 'Developer ID Application: Association (ABCDE12345)';
+  verifier.deepEqual(reglageSignature({}), {mode: 'locale'});
+  verifier.deepEqual(reglageSignature({DERUSH_SIGNATURE_MAC: ' repetition '}), {mode: 'repetition', identite: '-'});
+  verifier.throws(() => reglageSignature({DERUSH_SIGNATURE_MAC: 'Apple Development: quelqu’un'}), /Developer ID Application/);
+  verifier.throws(() => reglageSignature({DERUSH_SIGNATURE_MAC: '-'}), /Developer ID Application/);
+  verifier.throws(() => reglageSignature({DERUSH_SIGNATURE_MAC: identite}), /notarisée/);
+  verifier.throws(() => reglageSignature({DERUSH_SIGNATURE_MAC: identite, DERUSH_NOTARISATION_CLE: 'cle.p8', DERUSH_NOTARISATION_ID_CLE: 'K'}), /notarisée/);
+  verifier.throws(() => reglageSignature({DERUSH_SIGNATURE_MAC: identite, DERUSH_NOTARISATION_CLE: path.join(t, 'absente.p8'), DERUSH_NOTARISATION_ID_CLE: 'K', DERUSH_NOTARISATION_EMETTEUR: 'E'}), /introuvable/);
+  verifier.deepEqual(reglageSignature({DERUSH_SIGNATURE_MAC: identite, DERUSH_NOTARISATION_PROFIL: 'derush'}), {mode: 'apple', identite, acces: ['--keychain-profile', 'derush']});
+  const cleApi = path.join(t, 'cle.p8');
+  fs.writeFileSync(cleApi, 'clé de test');
+  verifier.deepEqual(reglageSignature({DERUSH_SIGNATURE_MAC: identite, DERUSH_NOTARISATION_CLE: cleApi, DERUSH_NOTARISATION_ID_CLE: 'K', DERUSH_NOTARISATION_EMETTEUR: 'E'}),
+    {mode: 'apple', identite, acces: ['--key', cleApi, '--key-id', 'K', '--issuer', 'E']});
+  const octets = (marque, suite = 0) => { const b = Buffer.alloc(8); b.writeUInt32BE(marque, 0); b.writeUInt32BE(suite, 4); return b; };
+  for (const marque of [0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe]) verifier.ok(estProgrammeMac(octets(marque)));
+  verifier.ok(estProgrammeMac(octets(0xcafebabe, 2)), 'Un programme universel, pour les deux puces.');
+  verifier.ok(!estProgrammeMac(octets(0xcafebabe, 52)), 'Un fichier .class de Java n’est pas un programme du Mac.');
+  verifier.ok(!estProgrammeMac(Buffer.from('#!/bin/sh\n')) && !estProgrammeMac(Buffer.alloc(4)) && !estProgrammeMac(octets(0x7f454c46)));
+  // Les programmes natifs que le dépôt livre : chacun doit être signé à son tour. Un lien n’est jamais suivi.
+  const natifs = [...programmesNatifs(path.join(depot, 'outils')), ...programmesNatifs(path.join(depot, 'bin'))].map(f => path.basename(f));
+  verifier.deepEqual(natifs.sort(), ['coque-mac', 'derush-vision', 'lanceur-mac']);
+  // Les droits demandés au runtime renforcé : du XML en ASCII (Apple refuse le reste), et jamais le droit de débogage.
+  const droits = {app: lire('outils/distribution/droits-mac-app.plist'), node: lire('outils/distribution/droits-mac-node.plist')};
+  for (const texte of Object.values(droits)) {
+    verifier.ok(texte.startsWith('<?xml') && /^[\x09\x0a\x20-\x7e]+$/.test(texte) && !texte.includes('get-task-allow'));
+  }
+  verifier.deepEqual([...droits.app.matchAll(/<key>([^<]+)<\/key>/g)].map(m => m[1]), ['com.apple.security.device.audio-input', 'com.apple.security.device.camera']);
+  verifier.deepEqual([...droits.node.matchAll(/<key>([^<]+)<\/key>/g)].map(m => m[1]),
+    ['com.apple.security.cs.allow-jit', 'com.apple.security.cs.allow-unsigned-executable-memory', 'com.apple.security.cs.disable-library-validation']);
+  // Le contrôle : une seule étape lit les secrets, celle qui pose le certificat sur le Mac de fabrication.
+  const controle = lire('.github/workflows/distribution.yml');
+  const etapes = controle.split(/\n {6}- /);
+  const avecSecrets = etapes.filter(e => e.includes('secrets.'));
+  verifier.equal(avecSecrets.length, 1);
+  verifier.ok(avecSecrets[0].startsWith("if: matrix.cible == 'mac' && inputs.signature_mac == 'automatique'"));
+  for (const repere of ['Derush-macOS.sh', '--lanceur --ouvrir', 'com.apple.quarantine', 'spctl --assess', 'stapler validate']) verifier.ok(controle.includes(repere), repere);
+  console.log('✓ Mac : première ouverture expliquée, installation par commande, signature Apple prête et gardée.');
 
   // Le bilan réglé pour la machine : la formule selon la place et la mémoire, la carte graphique, les options.
   const Go = 1024 ** 3;

@@ -13,7 +13,7 @@ Un fichier par système : il reconnaît ta machine tout seul. Le lien téléchar
 | Ton ordinateur | Téléchargement | Ensuite |
 | --- | --- | --- |
 | Windows 10 ou 11 | [Dérush pour Windows · .exe](https://github.com/toyrek/derush/releases/latest/download/Derush-Windows.exe) | Ouvre le fichier et clique sur **Installer**. Il reconnaît ton PC : Intel, AMD ou ARM. |
-| Mac | [Dérush pour Mac · .dmg](https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.dmg) | Glisse **Dérush** dans **Applications**. Puces Apple et Intel. |
+| Mac | [Dérush pour Mac · .dmg](https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.dmg) | Glisse **Dérush** dans **Applications**. La première fois, macOS te demande de [l’autoriser](docs/TELECHARGER.md#première-ouverture-sur-mac). Puces Apple et Intel. |
 | Debian ou Ubuntu | [Script d’installation · .sh](https://github.com/toyrek/derush/releases/latest/download/Derush-Linux.sh) | Lance la commande ci-dessous dans un terminal : le script choisit le paquet de ton processeur. |
 
 ```bash
@@ -24,9 +24,15 @@ Les paquets Debian eux-mêmes : [AMD64 · .deb](https://github.com/toyrek/derush
 
 **Tu as une IA sur ton ordinateur ?** Claude Code, Codex ou Gemini peut tout faire : [colle-lui ce message](#installer-avec-ton-ia). Elle prend le bon fichier et règle Dérush pour ta machine.
 
-> Les fichiers Windows n’ont pas de signature d’éditeur. L’app Mac porte une signature locale et n’est pas notariée par Apple. Ton système peut afficher un avertissement ou bloquer l’ouverture. [Vérifier le téléchargement et résoudre un blocage](docs/TELECHARGER.md).
+> Les fichiers Windows n’ont pas de signature d’éditeur. L’app Mac porte une signature locale et n’est pas encore notarisée par Apple. Ton système peut afficher un avertissement ou bloquer l’ouverture. [Vérifier le téléchargement et résoudre un blocage](docs/TELECHARGER.md).
+>
+> **Sur Mac, macOS affiche « Élément “Dérush” non ouvert » ?** Clique sur **Terminé**, puis ouvre **Réglages Système → Confidentialité et sécurité** et clique sur **Ouvrir quand même** : [les étapes](docs/TELECHARGER.md#première-ouverture-sur-mac). Ou installe Dérush sans cette alerte, par une commande à coller dans le Terminal :
+>
+> ```bash
+> curl -fsSL https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.sh | sh
+> ```
 
-**Version 14.2.0** · [Nouveautés](docs/NOUVEAUTES.md) · [Fichiers et empreintes](https://github.com/toyrek/derush/releases/latest) · [Mettre à jour](#mettre-à-jour) · [Signaler un problème](https://github.com/toyrek/derush/issues)
+**Version 14.2.1** · [Nouveautés](docs/NOUVEAUTES.md) · [Fichiers et empreintes](https://github.com/toyrek/derush/releases/latest) · [Mettre à jour](#mettre-à-jour) · [Signaler un problème](https://github.com/toyrek/derush/issues)
 
 [![Aperçu animé du trailer de lancement de Dérush](.github/medias/trailer-derush-apercu.gif)](.github/medias/trailer-derush.mp4?raw=true)
 

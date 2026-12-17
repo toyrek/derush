@@ -1,5 +1,6 @@
 // Essai après installation dans une machine de construction propre. Aucune IA réelle, aucun projet existant.
-// Arguments : dossier contenant « app » et « moteur » ; --lanceur teste aussi le démarrage natif.
+// Arguments : dossier contenant « app » et « moteur » ; --lanceur teste aussi le démarrage natif ; sur Mac, avec
+// --ouvrir, c’est macOS qui ouvre l’app (« open »), comme un double-clic dans Applications.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -12,6 +13,7 @@ import {VERSION} from '../../lib/commun.mjs';
 
 const racine = path.resolve(process.argv[2]);
 const natif = process.argv.includes('--lanceur');
+const ouvert = natif && MAC && process.argv.includes('--ouvrir');
 const app = path.join(racine, 'app');
 const bin = path.join(racine, 'moteur', WINDOWS ? '' : 'bin');
 const node = path.join(bin, WINDOWS ? 'node.exe' : 'node');
@@ -34,12 +36,13 @@ const site = http.createServer((req, res) => {
     nouveautes: '**99.0.0 — Un exemple.** Une seule mise à jour.'}));
 });
 await new Promise(r => site.listen(0, '127.0.0.1', r));
-const env = pathAvec([bin], {
-  ...process.env, HOME: profil, USERPROFILE: profil, DERUSH_SUPPORT: support, DERUSH_BIBLIOTHEQUE: biblio,
+const reglages = {
+  HOME: profil, USERPROFILE: profil, DERUSH_SUPPORT: support, DERUSH_BIBLIOTHEQUE: biblio,
   DERUSH_SANS_MAJ: '1', DERUSH_SANS_NAVIGATEUR: '1', DERUSH_DRIVE: path.join(t, 'drive'), DERUSH_SONS: path.join(t, 'sons'),
   DERUSH_CLAUDE: 'sans-claude', DERUSH_CODEX: 'sans-codex', DERUSH_AGY: 'sans-gemini', DERUSH_COQUE_PILOTE: pilote,
   DERUSH_MAJ_SOURCE: 'http://127.0.0.1:' + site.address().port,
-});
+};
+const env = pathAvec([bin], {...process.env, ...reglages});
 for (const k of Object.keys(env)) if (/TOKEN|PASSWORD|PRIVATE_KEY|OPENAI_|ELEVENLABS_|TREG_|ANTHROPIC_|DERUSH_FFMPEG|DERUSH_FFPROBE/i.test(k)) delete env[k];
 if (WINDOWS) {
   env.LOCALAPPDATA = path.join(profil, 'AppData/Local');
@@ -55,8 +58,12 @@ env.UV_MANAGED_PYTHON = '1';
 const run = (cmd, args) => execFileSync(cmd, args, {cwd: t, encoding: 'utf8', windowsHide: true, timeout: 60000, env}).trim();
 const port = natif && WINDOWS ? 4321 : 24300 + Math.floor(Math.random() * 9000);
 const url = 'http://127.0.0.1:' + port;
-const cmd = natif ? (MAC ? path.join(racine, '../MacOS/Derush') : WINDOWS ? path.join(racine, 'Derush.exe') : '/usr/bin/derush') : node;
-const args = natif && WINDOWS ? [] : [...(natif ? [] : [path.join(app, 'derush.mjs')]), '--port', String(port), '--sans-navigateur'];
+const cmd = ouvert ? '/usr/bin/open' : natif ? (MAC ? path.join(racine, '../MacOS/Derush') : WINDOWS ? path.join(racine, 'Derush.exe') : '/usr/bin/derush') : node;
+const options = ['--port', String(port), '--sans-navigateur'];
+// Ouverte par macOS, l’app ne reçoit pas l’environnement de cet essai : ses réglages lui sont donnés un par un.
+// « open -W » rend la main quand l’app se ferme ; un refus de macOS (Gatekeeper) le fait échouer tout de suite.
+const args = ouvert ? ['-n', '-g', '-W', ...Object.entries(reglages).flatMap(([k, v]) => ['--env', k + '=' + v]), path.resolve(racine, '../..'), '--args', ...options]
+  : natif && WINDOWS ? [] : [...(natif ? [] : [path.join(app, 'derush.mjs')]), ...options];
 let fils;
 const jusqua = async (essayer, delai = 60000) => {
   const fin = Date.now() + delai;
@@ -101,7 +108,7 @@ try {
     fs.writeFileSync(f, JSON.stringify({id: 1, js: 'return document.title'}));
     const r = await jusqua(() => fs.existsSync(path.join(pilote,'reponse-1.json')));
     assert.ok(r && JSON.parse(fs.readFileSync(path.join(pilote,'reponse-1.json'))).fenetre.visible);
-    console.log('Fenêtre WebKit visible et page chargée.');
+    console.log(ouvert ? 'App ouverte par macOS comme un double-clic : fenêtre WebKit visible et page chargée.' : 'Fenêtre WebKit visible et page chargée.');
     fs.writeFileSync(f, JSON.stringify({id: 2, fermer: true}));
   } else {
     const etat = await api('etat');

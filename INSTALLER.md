@@ -102,7 +102,9 @@ ditto "$dossier/disque/Dérush.app" "/Applications/Dérush.app"
 hdiutil detach "$dossier/disque"
 ```
 
-Si `/Applications` refuse l'écriture (un compte sans droits d'administrateur), prends `~/Applications` (crée le dossier) et garde ce chemin pour la suite. Au premier lancement, macOS peut dire qu'il ne peut pas vérifier le développeur : *Réglages Système → Confidentialité et sécurité → Ouvrir quand même*, une seule fois, par la personne.
+Si `/Applications` refuse l'écriture (un compte sans droits d'administrateur), prends `~/Applications` (crée le dossier) et garde ce chemin pour la suite.
+
+Dérush n'est pas encore notarisé par Apple. Reçue par `curl`, l'app ne porte pas la marque « téléchargé d'internet » : elle s'ouvre sans alerte. Une copie que la personne a reçue par son navigateur, elle, est refusée à sa première ouverture (« Élément “Dérush” non ouvert ») : c'est à la personne de l'autoriser, une seule fois, dans *Réglages Système → Confidentialité et sécurité → Ouvrir quand même* ([les étapes](docs/TELECHARGER.md#première-ouverture-sur-mac)). Ne retire jamais toi-même cette marque d'un fichier (`xattr`), et ne change aucun réglage de Gatekeeper.
 
 **Debian, Ubuntu.** Le script a écrit une commande de ce genre : `sudo apt-get install -y /tmp/derush-installation.XXXXXX/Derush-Linux-amd64.deb`. Montre-la à la personne ; avec son accord, elle la lance (son mot de passe est demandé par `sudo`, jamais par toi). `apt` installe aussi FFmpeg et les bibliothèques du navigateur de rendu.
 

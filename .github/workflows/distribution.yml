@@ -1,5 +1,7 @@
 name: Installateurs de Dérush
-# Lancement manuel uniquement. Cette opération ne publie rien et ne reçoit aucune clé de signature.
+# Lancement manuel uniquement. Cette opération ne publie rien. Une seule étape reçoit des secrets : celle qui pose
+# le certificat Apple de l'association sur le Mac qui fabrique le .dmg, quand le dépôt en a un (docs/DISTRIBUTION.md,
+# « Signer le fichier Mac »). Les autres fabrications et tous les essais n'en reçoivent aucun.
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +15,17 @@ on:
         options:
           - macos-15
           - macos-15-intel
+      signature_mac:
+        # automatique : le certificat Apple du dépôt s'il y en a un (signature, notarisation), sinon la signature locale.
+        # locale : la signature locale, même avec un certificat. repetition : le runtime renforcé et ses droits, sans
+        # certificat, pour l'essayer sur les quatre Mac ; ce fichier porte un autre nom et ne se publie pas.
+        description: Signature du fichier Mac (repetition = essayer le runtime renforcé sans certificat, jamais à publier)
+        type: choice
+        default: automatique
+        options:
+          - automatique
+          - locale
+          - repetition
 
 permissions:
   contents: read
@@ -25,7 +38,8 @@ jobs:
       matrix:
         cible: [windows, linux-x64, linux-arm64, mac]
     runs-on: ${{ matrix.cible == 'mac' && inputs.machine_mac || 'ubuntu-24.04' }}
-    timeout-minutes: 25
+    # Apple répond le plus souvent en quelques minutes ; l'app puis l'image disque lui sont envoyées l'une après l'autre.
+    timeout-minutes: ${{ matrix.cible == 'mac' && 70 || 25 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,7 +52,52 @@ jobs:
         run: |
           sudo apt-get -q update
           sudo apt-get install -y --no-install-recommends nsis unzip
+      - if: matrix.cible == 'mac' && inputs.signature_mac == 'repetition'
+        name: Répéter la signature Apple sans certificat
+        run: echo "DERUSH_SIGNATURE_MAC=repetition" >> "$GITHUB_ENV"
+      - if: matrix.cible == 'mac' && inputs.signature_mac == 'automatique'
+        name: Poser le certificat Apple de l'association, si le dépôt en a un
+        env:
+          CERTIFICAT: ${{ secrets.APPLE_CERTIFICAT_P12 }}
+          MOT_DE_PASSE: ${{ secrets.APPLE_CERTIFICAT_MOT_DE_PASSE }}
+          CLE: ${{ secrets.APPLE_CLE_API }}
+          ID_CLE: ${{ secrets.APPLE_CLE_API_ID }}
+          EMETTEUR: ${{ secrets.APPLE_CLE_API_EMETTEUR }}
+        run: |
+          if [ -z "$CERTIFICAT" ]; then
+            echo "::notice title=Fichier Mac sans certificat Apple::Signature locale. Reçue par un navigateur, l'app est refusée à sa première ouverture : la page doit dire « Ouvrir quand même » et donner la commande."
+            exit 0
+          fi
+          for valeur in "$MOT_DE_PASSE" "$CLE" "$ID_CLE" "$EMETTEUR"; do
+            if [ -z "$valeur" ]; then echo "::error::Le certificat Apple est là, mais un secret manque pour signer ou notariser (docs/DISTRIBUTION.md)."; exit 1; fi
+          done
+          # Un trousseau à part, sur cette machine jetable, avec un mot de passe tiré au hasard.
+          trousseau="$RUNNER_TEMP/signature.keychain-db"
+          passe="$(openssl rand -hex 24)"
+          security create-keychain -p "$passe" "$trousseau"
+          security set-keychain-settings -lut 7200 "$trousseau"
+          security unlock-keychain -p "$passe" "$trousseau"
+          printf '%s' "$CERTIFICAT" | base64 --decode > "$RUNNER_TEMP/certificat.p12"
+          security import "$RUNNER_TEMP/certificat.p12" -k "$trousseau" -P "$MOT_DE_PASSE" -T /usr/bin/codesign > /dev/null
+          rm -f "$RUNNER_TEMP/certificat.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$passe" "$trousseau" > /dev/null
+          security list-keychains -d user -s "$trousseau" $(security list-keychains -d user | tr -d '"')
+          identite="$(security find-identity -v -p codesigning "$trousseau" | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -n 1)"
+          if [ -z "$identite" ]; then echo "::error::Le certificat du dépôt n'est pas un « Developer ID Application »."; exit 1; fi
+          printf '%s\n' "$CLE" > "$RUNNER_TEMP/cle-notarisation.p8"
+          chmod 600 "$RUNNER_TEMP/cle-notarisation.p8"
+          {
+            echo "DERUSH_SIGNATURE_MAC=$identite"
+            echo "DERUSH_NOTARISATION_CLE=$RUNNER_TEMP/cle-notarisation.p8"
+            echo "DERUSH_NOTARISATION_ID_CLE=$ID_CLE"
+            echo "DERUSH_NOTARISATION_EMETTEUR=$EMETTEUR"
+          } >> "$GITHUB_ENV"
       - run: node outils/distribution/assembler.mjs ${{ matrix.cible }} livraison
+      - if: always() && matrix.cible == 'mac'
+        name: Retirer le certificat de la machine
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signature.keychain-db" 2> /dev/null || true
+          rm -f "$RUNNER_TEMP/cle-notarisation.p8" "$RUNNER_TEMP/certificat.p12"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: derush-${{ matrix.cible }}
@@ -97,16 +156,69 @@ jobs:
           $desinst = Start-Process -FilePath (Join-Path $app 'Desinstaller.exe') -ArgumentList '/S' -Wait -WindowStyle Hidden -PassThru
           if ($desinst.ExitCode -ne 0 -or (Test-Path -LiteralPath $lien) -or (Test-Path -LiteralPath (Join-Path $app 'Derush.exe')) -or !(Test-Path -LiteralPath $sentinelle)) { throw 'Désinstallation incorrecte' }
       - if: runner.os == 'macOS'
-        name: Vérifier le disque, la signature locale et la fenêtre native
+        name: Ouvrir le disque, installer par la commande du site, ouvrir l'app comme un double-clic
         run: |
+          image="$(ls livraison/*.dmg)"
+          # 1. Le disque, comme la personne le voit : l'app, le raccourci vers Applications et, tant qu'Apple n'a
+          #    pas notarisé l'app, l'aide de première ouverture.
           disque="$RUNNER_TEMP/Disque"
-          hdiutil attach livraison/Derush-macOS.dmg -mountpoint "$disque" -nobrowse -readonly
-          app="$RUNNER_TEMP/Dérush.app"
-          ditto "$disque/Dérush.app" "$app"
+          hdiutil attach "$image" -mountpoint "$disque" -nobrowse -readonly
+          test -d "$disque/Dérush.app"
+          test -L "$disque/Applications"
+          if codesign -dv --verbose=2 "$disque/Dérush.app" 2>&1 | grep -q '^Authority=Developer ID Application'; then notarisee=oui; else notarisee=non; fi
+          if [ "$notarisee" = non ]; then grep -q 'Ouvrir quand même' "$disque/Première ouverture.html"; fi
           hdiutil detach "$disque"
+          # 2. La commande que donne la page de téléchargement : le script arrive par un tube, reçoit l'image disque,
+          #    compare son empreinte, puis pose l'app dans Applications. Les fichiers à l'essai sont servis par cette machine.
+          site="$RUNNER_TEMP/site"
+          mkdir "$site"
+          cp "$image" "$site/Derush-macOS.dmg"
+          cp outils/distribution/installer-mac.sh "$site/Derush-macOS.sh"
+          (cd "$site" && shasum -a 256 Derush-macOS.dmg > SHA256SUMS.txt)
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$site" > /dev/null 2>&1 &
+          serveur=$!
+          for essai in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -fs -o /dev/null http://127.0.0.1:8765/SHA256SUMS.txt; then break; fi
+            sleep 1
+          done
+          export DERUSH_SOURCE=http://127.0.0.1:8765
+          curl -fsSL "$DERUSH_SOURCE/Derush-macOS.sh" | sh -s -- --sans-ouvrir
+          app="/Applications/Dérush.app"
+          test -f "$app/Contents/Resources/app/distribution.json"
+          # Reçue par curl, l'app ne porte pas la marque « téléchargé d'internet » qui fait refuser la première ouverture.
+          if xattr -p com.apple.quarantine "$app" > /dev/null 2>&1; then echo "::error::L'app installée par la commande porte la marque de quarantaine."; exit 1; fi
           codesign --verify --deep --strict --verbose=2 "$app"
           node outils/distribution/verifier.mjs "$app/Contents/Resources" --outils --rendu
           node outils/distribution/verifier.mjs "$app/Contents/Resources" --lanceur
+          # 3. L'ouverture par macOS lui-même, comme un double-clic dans Applications.
+          node outils/distribution/verifier.mjs "$app/Contents/Resources" --lanceur --ouvrir
+          # Dérush n'écrit rien dans sa propre app : sa signature est restée entière après les essais.
+          codesign --verify --deep --strict "$app"
+          # 4. La même commande remplace une app déjà installée, et laisse une app faite depuis les sources.
+          for essai in 1 2 3 4 5 6 7 8 9 10; do
+            if ! pgrep -f "$app/Contents/" > /dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsSL "$DERUSH_SOURCE/Derush-macOS.sh" | sh -s -- --sans-ouvrir
+          codesign --verify --deep --strict "$app"
+          mkdir -p "$RUNNER_TEMP/sources/Dérush.app/Contents"
+          if curl -fsSL "$DERUSH_SOURCE/Derush-macOS.sh" | DERUSH_DESTINATION="$RUNNER_TEMP/sources" sh -s -- --sans-ouvrir; then
+            echo "::error::La commande a remplacé une app qui ne vient pas d'un téléchargement."; exit 1
+          fi
+          test ! -e "$RUNNER_TEMP/sources/Dérush.app/Contents/Resources"
+          kill "$serveur"
+          # 5. Ce que macOS dira à la personne qui reçoit l'image disque par son navigateur.
+          spctl --status || true
+          if [ "$notarisee" = oui ]; then
+            xcrun stapler validate "$image"
+            xcrun stapler validate "$app"
+            spctl --assess --type open --context context:primary-signature --verbose=4 "$image"
+            spctl --assess --type execute --verbose=4 "$app"
+            echo "::notice title=Fichier Mac notarisé::Signé par le certificat de l'association et notarisé par Apple : il s'ouvre sans alerte."
+          else
+            if spctl --assess --type execute --verbose=4 "$app"; then avis="l'accepte sur cette machine"; else avis="le refuse"; fi
+            echo "::notice title=Fichier Mac sans notarisation::Gatekeeper $avis. Reçue par un navigateur, l'app est refusée à sa première ouverture : la page doit dire « Ouvrir quand même » et donner la commande."
+          fi
       - if: runner.os == 'Linux'
         name: Installer par la commande du site, lancer le programme, vérifier le menu
         run: |

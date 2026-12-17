@@ -72,7 +72,7 @@ export function creerMaj(o) {
     poser(`<button class="maj-x" data-maj="plus-tard" aria-label="Plus tard" title="Plus tard">${ic('fermer')}</button>
       <div class="maj-tete" data-maj="deplier"><span class="maj-rond">${FLECHE}</span><div><small>Mise à jour</small><b>Dérush ${esc(etat.version_distante)} est disponible</b></div></div>
       <div class="maj-corps">${liste ? `<ul class="maj-liste">${liste}</ul>` : ''}
-      <p class="maj-dit">${etat.telechargement ? 'Télécharge le fichier, puis quitte Dérush pour l’installer. Tes projets restent en place.' : etat.peut_installer ? 'Tes projets, tes réglages et tes clés ne bougent pas.' : 'Cette copie de Dérush ne se met pas à jour toute seule. Consulte le guide.'}</p></div>
+      <p class="maj-dit">${etat.telechargement ? `Télécharge le fichier, puis quitte Dérush pour l’installer. Tes projets restent en place.${etat.aide ? ` ${esc(etat.aide)}` : ''}` : etat.peut_installer ? 'Tes projets, tes réglages et tes clés ne bougent pas.' : 'Cette copie de Dérush ne se met pas à jour toute seule. Consulte le guide.'}</p></div>
       <div class="maj-actions">${etat.telechargement ? '<button class="btn principal petit" data-maj="telecharger">Télécharger</button>' : etat.peut_installer ? '<button class="btn principal petit" data-maj="installer">Mettre à jour</button>' : '<button class="btn principal petit" data-maj="comment">Voir comment faire</button>'}<button class="btn petit" data-maj="plus-tard">Plus tard</button></div>
       <p class="maj-erreur" hidden></p>`, 'disponible');
   }

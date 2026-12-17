@@ -140,7 +140,7 @@ export function raccourciBureau(app, bureau = path.join(os.homedir(), 'Desktop')
 }
 
 /** Fabrique Dérush.app dans `dossier`. */
-export function fabriquer(dossier, tmp, {surPlace = false, distribution = null} = {}) {
+export function fabriquer(dossier, tmp, {surPlace = false, distribution = null, signer = null} = {}) {
   const app = path.join(dossier, 'Dérush.app');
   const contents = path.join(app, 'Contents');
   const resources = path.join(contents, 'Resources');
@@ -257,10 +257,14 @@ ${native ? `  <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>
 </plist>
 `);
-  // signature locale (« ad hoc ») de toute l'app
+  // signature de toute l'app : locale (« ad hoc »), ou celle que la distribution demande (`signer` : le certificat
+  // de l'association, outils/distribution/signature-mac.mjs)
   try {
-    execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], {stdio: 'ignore'});
-    if (distribution) execFileSync('codesign', ['--verify', '--deep', '--strict', app]);
+    if (signer) signer(app);
+    else {
+      execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], {stdio: 'ignore'});
+      if (distribution) execFileSync('codesign', ['--verify', '--deep', '--strict', app]);
+    }
   } catch (e) {
     if (distribution) throw e;
     console.warn(`Signature impossible (${e.message}) : macOS pourrait refuser d'ouvrir Dérush.`);

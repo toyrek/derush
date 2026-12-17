@@ -1,5 +1,11 @@
 # Dérush — ce qui est nouveau, version après version
 
+**14.2.1 — Ouvrir Dérush sur Mac.** macOS refuse la première ouverture d’une app reçue par le navigateur tant qu’Apple ne l’a pas notarisée. Dérush te dit quoi faire, et propose une installation sans cette alerte.
+- Sur Mac, une commande à coller dans le Terminal reçoit Dérush, vérifie son empreinte, le pose dans Applications et l’ouvre, sans l’alerte « Élément “Dérush” non ouvert ». Elle ne demande aucun mot de passe et ne change aucun réglage de ton Mac.
+- L’image disque porte un rappel, **Première ouverture** : Réglages Système, Confidentialité et sécurité, puis Ouvrir quand même. Le guide de téléchargement détaille les deux façons de faire.
+- Quand une nouvelle version t’est proposée sur Mac, Dérush rappelle cette autorisation.
+- Rien ne change sous Windows ni sous Linux.
+
 **14.2.0 — Un seul fichier par système.** Tu n’as plus à connaître ton processeur pour installer Dérush.
 - Sous Windows, le même installateur sert à tous les PC : il reconnaît un processeur Intel, AMD ou ARM au moment d’installer. Sous Debian et Ubuntu, une commande choisit le bon paquet et vérifie son empreinte. Le Mac garde son fichier unique.
 - Tu as une IA sur ton ordinateur ? Colle-lui le message d’installation. Elle prend le bon fichier, vérifie son empreinte, installe Dérush, puis te propose les moteurs qui vont à ta machine, avec leur poids : ta mémoire, ta place libre et ta carte graphique comptent.

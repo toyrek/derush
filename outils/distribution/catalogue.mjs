@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {NOM_INSTALLATEUR, ANCIENS_NOMS, SCRIPT_LINUX} from '../../lib/plateforme.mjs';
+import {NOM_INSTALLATEUR, ANCIENS_NOMS, SCRIPT_LINUX, SCRIPT_MAC} from '../../lib/plateforme.mjs';
 import {VERSION} from '../../lib/commun.mjs';
 import {DEPOT, versionTelechargeable, lireNouveautes} from '../../lib/maj.mjs';
 
@@ -50,7 +50,9 @@ for (const [ancien, cible] of Object.entries(ANCIENS_NOMS)) {
 }
 // Le script qui prend le bon paquet sous Debian et Ubuntu part du dépôt, au même commit que les installateurs.
 poser(path.join(depot, 'outils/distribution/installer-linux.sh'), SCRIPT_LINUX);
-const autres = [SCRIPT_LINUX, 'Derush-Japon-en-train.mp4', 'Derush-visuels.zip'].filter(n => fs.existsSync(path.join(dossier, n))).map(fichier);
+// Celui du Mac aussi : il reçoit l’image disque sans passer par le navigateur, vérifie son empreinte et pose l’app.
+poser(path.join(depot, 'outils/distribution/installer-mac.sh'), SCRIPT_MAC);
+const autres = [SCRIPT_LINUX, SCRIPT_MAC, 'Derush-Japon-en-train.mp4', 'Derush-visuels.zip'].filter(n => fs.existsSync(path.join(dossier, n))).map(fichier);
 const index = {version: VERSION, source: `${DEPOT}/tree/v${VERSION}`, nouveautes, fichiers, autres};
 for (const f of fichiers) if (versionTelechargeable(index, f.nom) !== VERSION) throw new Error('Index inutilisable pour ' + f.nom);
 const ecrire = (nom, texte) => {

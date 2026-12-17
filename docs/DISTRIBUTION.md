@@ -7,7 +7,7 @@ Le visiteur n’a pas à connaître son processeur : chaque fichier reconnaît l
 | Bouton | Adresse à mettre dans le lien | Ce que fait le fichier |
 | --- | --- | --- |
 | Télécharger pour Windows | `https://github.com/toyrek/derush/releases/latest/download/Derush-Windows.exe` | Le même installateur pour tous les PC. Au moment d’installer, il lit le vrai processeur (Intel ou AMD, ARM) et pose ce qui lui va. Windows 10 ou 11 ; Windows 11 sur un PC ARM. |
-| Télécharger pour Mac | `https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.dmg` | Une app universelle, pour les puces Apple et Intel. macOS 13 ou plus. |
+| Télécharger pour Mac | `https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.dmg` | Une app universelle, pour les puces Apple et Intel. macOS 13 ou plus. Tant qu’Apple ne l’a pas notarisée, macOS refuse sa première ouverture : la page dit quoi faire ([ci-dessous](#le-mac-tant-quapple-na-pas-notarisé-lapp)). |
 | Installer sous Debian ou Ubuntu | `https://github.com/toyrek/derush/releases/latest/download/Derush-Linux.sh` | Un script : il choisit le paquet du processeur, vérifie son empreinte et l’installe avec `apt`. À montrer comme une commande à copier (ci-dessous), pas comme un fichier à ouvrir. |
 
 La commande à copier pour Debian et Ubuntu :
@@ -17,6 +17,21 @@ curl -fsSL https://github.com/toyrek/derush/releases/latest/download/Derush-Linu
 ```
 
 Pour qui veut le paquet lui-même, deux liens discrets sous la commande suffisent : `https://github.com/toyrek/derush/releases/latest/download/Derush-Linux-amd64.deb` (Intel ou AMD) et `https://github.com/toyrek/derush/releases/latest/download/Derush-Linux-arm64.deb` (ARM 64 bits).
+
+### Le Mac, tant qu’Apple n’a pas notarisé l’app
+
+Un fichier reçu par un navigateur porte la marque « téléchargé d’internet ». Pour une app sans notarisation Apple, macOS refuse alors la première ouverture : « Élément “Dérush” non ouvert », avec **Placer dans la corbeille** pour bouton principal. La personne croit le fichier dangereux ou cassé, et s’arrête là. La page le dit donc **au moment du téléchargement**, pas dans une note :
+
+- sous le bouton du Mac, et dès le clic, les gestes à faire : **Terminé**, puis **Réglages Système → Confidentialité et sécurité → Ouvrir quand même**, puis confirmer. Les mots sont ceux de macOS, dans la langue de la page (en anglais : *System Settings → Privacy & Security → Open Anyway* ; en japonais : 「システム設定」→「プライバシーとセキュリティ」→「このまま開く」). [L’article d’Apple](https://support.apple.com/fr-fr/102445) les donne dans chaque langue ;
+- à côté, la voie sans alerte : une commande à copier, comme pour Linux.
+
+```bash
+curl -fsSL https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.sh | sh
+```
+
+Le script (`outils/distribution/installer-mac.sh`) reçoit la même image disque par `curl`, compare son empreinte à `SHA256SUMS.txt`, pose l’app dans Applications (dans `~/Applications` sans droits d’administrateur) et l’ouvre. Il ne retire aucune protection : un fichier reçu par `curl` ne porte simplement pas la marque du navigateur. Il vérifie le fichier, pas l’éditeur : dis-le tel quel. Ne propose jamais de commande qui retire la marque d’un fichier déjà téléchargé (`xattr`), ni qui coupe Gatekeeper. Le texte complet pour la personne est dans [TELECHARGER.md](TELECHARGER.md#première-ouverture-sur-mac), et l’image disque porte le même rappel (**Première ouverture**).
+
+Ces deux voies quittent la page le jour où le fichier est signé et notarisé ([Signer le fichier Mac](#signer-le-fichier-mac)) : l’app s’ouvre alors comme n’importe quelle autre.
 
 ### Reconnaître le système du visiteur
 
@@ -30,7 +45,7 @@ Sous le bouton, propose une seconde voie : « J’ai une IA sur mon ordinateur (
 
 Le [catalogue JSON](https://github.com/toyrek/derush/releases/latest/download/telechargements.json) indique la version, les nouveautés, les noms de fichier, les architectures, les tailles en octets, les URL de cette version et leurs empreintes SHA-256. Les liens directs fonctionnent sans récupérer le catalogue. Pour afficher les tailles sur le site, lis le JSON côté serveur ou pendant la construction de tes pages. [Empreintes des fichiers](https://github.com/toyrek/derush/releases/latest/download/SHA256SUMS.txt).
 
-Chaque entrée de `fichiers` porte ses `cibles` (`windows-x64`, `windows-arm64`, `mac-arm64`, `mac-x64`, `linux-x64`, `linux-arm64`). Une entrée qui porte `copie_de` n’est pas un bouton : c’est un ancien nom, gardé pour les liens déjà partagés et pour les copies de Dérush installées avant l’installateur commun, qui cherchent ce nom pour se mettre à jour. `Derush-Windows-x64.exe` et `Derush-Windows-arm64.exe` sont ainsi le même fichier que `Derush-Windows.exe`. Le script `Derush-Linux.sh` est dans `autres`, avec le film et le kit de visuels.
+Chaque entrée de `fichiers` porte ses `cibles` (`windows-x64`, `windows-arm64`, `mac-arm64`, `mac-x64`, `linux-x64`, `linux-arm64`). Une entrée qui porte `copie_de` n’est pas un bouton : c’est un ancien nom, gardé pour les liens déjà partagés et pour les copies de Dérush installées avant l’installateur commun, qui cherchent ce nom pour se mettre à jour. `Derush-Windows-x64.exe` et `Derush-Windows-arm64.exe` sont ainsi le même fichier que `Derush-Windows.exe`. Les scripts `Derush-Linux.sh` et `Derush-macOS.sh` sont dans `autres`, avec le film et le kit de visuels.
 
 Un nouveau nom de fichier n’existe qu’à partir de la version qui le publie. Publie d’abord la version, puis change les liens de la page : avant, le lien rend une erreur 404. Les liens vers `Derush-Windows-x64.exe` et `Derush-Windows-arm64.exe` continuent de fonctionner à chaque version.
 
@@ -45,19 +60,56 @@ Prévois un lien vers la [source de Dérush](https://github.com/toyrek/derush). 
 ## Reconstruire et contrôler une version
 
 1. Vérifie le numéro dans `package.json` et `lib/commun.mjs`, la première note de `docs/NOUVEAUTES.md`, les [licences](../NOTICES.md) et les empreintes des dépendances. Lance `node outils/essai-distribution.mjs` avec FFmpeg et FFprobe.
-2. Sur GitHub, lance manuellement **Actions → Installateurs de Dérush** sur le commit à livrer. Ce contrôle en lecture seule n’a aucun droit de publication. Les machines fabriquent les quatre fichiers (Windows, Mac, deux paquets Debian) puis installent et testent le programme ; l’installateur de Windows est essayé sur un PC x64 et sur un PC ARM, où il doit reconnaître son processeur ; le fichier du Mac est ouvert sur quatre Mac, les deux puces (Apple, Intel) sous macOS 15 et sous macOS 26 ; sous Linux, c’est la commande de la page de téléchargement qui installe (le script reçu par un tube choisit le paquet, vérifie son empreinte et appelle `apt`). Une version en échec reste à corriger avant diffusion.
+2. Sur GitHub, lance manuellement **Actions → Installateurs de Dérush** sur le commit à livrer. Ce contrôle en lecture seule n’a aucun droit de publication. Les machines fabriquent les quatre fichiers (Windows, Mac, deux paquets Debian) puis installent et testent le programme ; l’installateur de Windows est essayé sur un PC x64 et sur un PC ARM, où il doit reconnaître son processeur ; le fichier du Mac est essayé sur quatre Mac, les deux puces (Apple, Intel) sous macOS 15 et sous macOS 26 : la commande de la page de téléchargement l’installe, macOS l’ouvre comme un double-clic, et chaque Mac donne l’avis de Gatekeeper sur le fichier ; sous Linux aussi, c’est la commande de la page qui installe (le script reçu par un tube choisit le paquet, vérifie son empreinte et appelle `apt`). Une version en échec reste à corriger avant diffusion.
+   - **L’avis de Gatekeeper se lit avant de publier.** Chaque essai Mac laisse une note : « Fichier Mac notarisé », ou « Fichier Mac sans notarisation ». Avec la seconde, la page du site doit garder les étapes « Ouvrir quand même » et la commande du Mac.
    - **Quand GitHub manque de Mac à puce Apple**, la tâche « Fabriquer · mac » attend un quart d’heure puis s’annule, et aucun essai ne part. Relance alors le contrôle en choisissant `macos-15-intel` pour `machine_mac` (`gh workflow run distribution.yml -f machine_mac=macos-15-intel`). Le Mac Intel assemble la même app universelle : la coque, le lanceur, Node et uv portent les deux architectures, quelle que soit la machine qui les réunit.
    - **Dérush doit marcher sur tous les Mac.** Ne publie jamais un fichier Mac qui n’a pas été ouvert sur les deux puces. Un essai resté sans machine se relance seul (« Re-run failed jobs », ou `gh run rerun <numéro> --failed`) : les fichiers déjà fabriqués sont repris. GitHub ne prête plus de Mac sous macOS 13 ni 14 : l’app est compilée pour macOS 13, mais elle n’y est pas essayée.
 3. Vérifie les empreintes des archives des tâches, puis extrais les quatre fichiers dans un dossier de livraison vide. Rends la démo dans Dérush et ajoute le MP4 sous le nom `Derush-Japon-en-train.mp4`. Lance `node outils/distribution/visuels.mjs <film.mp4> <nouveau-dossier>` avec FFmpeg et FFprobe. Relis les illustrations puis compresse le contenu de ce dossier sous le nom `Derush-visuels.zip`.
-4. Lance `node outils/distribution/catalogue.mjs <dossier-de-livraison>` sur le même commit. Le programme recopie l’installateur de Windows sous ses deux anciens noms, pose le script `Derush-Linux.sh` (`outils/distribution/installer-linux.sh`, à ce commit), puis écrit `telechargements.json` et `SHA256SUMS.txt`. Compare les sommes avec les journaux de fabrication.
+4. Lance `node outils/distribution/catalogue.mjs <dossier-de-livraison>` sur le même commit. Le programme recopie l’installateur de Windows sous ses deux anciens noms, pose les scripts `Derush-Linux.sh` et `Derush-macOS.sh` (`outils/distribution/installer-linux.sh` et `installer-mac.sh`, à ce commit), puis écrit `telechargements.json` et `SHA256SUMS.txt`. Compare les sommes avec les journaux de fabrication.
 5. Sur demande explicite, crée un brouillon GitHub pour le tag `vX.Y.Z` sur ce commit. Joins tous les fichiers, compare leurs tailles et empreintes avec le dossier local, puis publie. Vérifie les liens directs sans authentification et la mise à jour depuis la version précédente.
 
 ### Fabrication locale
 
 - Depuis Linux, avec tar, unzip, NSIS et dpkg-deb, utilise `node outils/distribution/assembler.mjs windows livraison`. Les autres cibles possibles sont `linux-x64` et `linux-arm64`. L’installateur de Windows contient le programme d’un PC x64 et, à part, les deux fichiers qui changent sur un PC ARM (`uv.exe` et la marque `distribution.json`) : il pose les bons d’après le processeur qu’il trouve.
-- Sur Mac, utilise `node outils/distribution/assembler.mjs mac livraison`. La coque et les programmes Node et uv doivent contenir les deux architectures. L’image disque reçoit l’app et un raccourci vers Applications. La signature locale ne remplace pas un certificat Developer ID ni une notarisation Apple.
+- Sur Mac, utilise `node outils/distribution/assembler.mjs mac livraison`. La coque et les programmes Node et uv doivent contenir les deux architectures. L’image disque reçoit l’app, un raccourci vers Applications et, sans certificat, le rappel **Première ouverture**. La signature locale ne remplace pas un certificat Developer ID ni une notarisation Apple : voir [Signer le fichier Mac](#signer-le-fichier-mac).
 - La fabrication lit uniquement les fichiers suivis du programme et la [liste des dépendances vérifiées](../outils/distribution/versions.json). Aucun moteur de rendu, projet personnel ou compte n’entre dans les paquets.
 - Pour refaire les médias de l’exemple avec Chrome, Node, FFmpeg et une police japonaise, lance `node modeles/demo-japon/sources/refaire.mjs <dossier>`. Après une modification des sept fichiers livrés, lance `node modeles/demo-japon/sources/apercus.mjs <nouveau-dossier>` puis vérifie et remplace les fichiers de `modeles/demo-japon/apercus`. Les empreintes lient les mesures, les vignettes et les courbes aux sources. Une différence entraîne un import classique. Ouvre la copie du projet dans Dérush et exporte-la depuis la timeline.
+
+## Signer le fichier Mac
+
+Un seul réglage retire l’alerte de macOS pour tout le monde : une app **signée** par un certificat « Developer ID Application » et **notarisée** par Apple. Sans lui, l’app porte une signature locale, et la page explique la première ouverture ([plus haut](#le-mac-tant-quapple-na-pas-notarisé-lapp)).
+
+### Ce qu’il faut chez Apple
+
+1. Une adhésion à l’[Apple Developer Program](https://developer.apple.com/programs/enroll/) : 99 USD par an, en monnaie locale selon le pays. Une association officiellement reconnue peut demander la [dispense de frais](https://developer.apple.com/support/fee-waiver/) en s’inscrivant comme organisation (entité légale, numéro D-U-N-S, site et adresse e-mail au nom de domaine de l’association) ; elle ne doit vendre ni app, ni achat intégré, ni bien numérique dans ses apps. Une inscription individuelle va plus vite, mais le certificat porte alors le nom de la personne.
+2. Un certificat **Developer ID Application**, créé par le titulaire du compte (*Account Holder*) dans *Certificates, Identifiers & Profiles*, puis exporté avec sa clé privée dans un fichier `.p12` protégé par un mot de passe.
+3. Une clé d’API App Store Connect (*Users and Access → Integrations*), pour la notarisation : un fichier `.p8`, son identifiant, et l’identifiant de l’émetteur.
+
+### Ce que le dépôt reçoit
+
+Cinq secrets (*Settings → Secrets and variables → Actions*). Ils ne vont jamais dans le code, dans un message ou dans un journal.
+
+| Secret | Contenu |
+| --- | --- |
+| `APPLE_CERTIFICAT_P12` | le fichier `.p12`, en base64 (`base64 -i certificat.p12`) |
+| `APPLE_CERTIFICAT_MOT_DE_PASSE` | le mot de passe du `.p12` |
+| `APPLE_CLE_API` | le texte du fichier `.p8` |
+| `APPLE_CLE_API_ID` | l’identifiant de la clé |
+| `APPLE_CLE_API_EMETTEUR` | l’identifiant de l’émetteur (*Issuer ID*) |
+
+Dès qu’ils sont là, le contrôle **Installateurs de Dérush** signe sans autre réglage (`signature_mac` : `automatique`). Seule l’étape qui pose le certificat sur le Mac de fabrication les lit ; le trousseau créé pour l’occasion est retiré à la fin. Pour qu’aucune branche ne s’en serve sans accord, range ces secrets dans un *environnement* GitHub réservé à `main`, avec une approbation obligatoire, et nomme cet environnement dans la tâche de fabrication.
+
+### Ce que fait la fabrication
+
+`outils/distribution/signature-mac.mjs` signe chaque programme de l’app de l’intérieur vers l’extérieur (runtime renforcé, horodatage), puis l’app. Les droits demandés sont au plus juste : le micro et la caméra pour la fenêtre (`droits-mac-app.plist`) ; pour Node, la mémoire de son moteur JavaScript et les modules natifs du moteur de rendu (`droits-mac-node.plist`). L’app part chez Apple dans une archive, et son ticket lui est agrafé ; l’image disque est signée, notarisée et agrafée à son tour. Une app signée mais pas notarisée serait refusée comme une app sans signature : la fabrication s’arrête plutôt que de la livrer. L’image notarisée ne contient plus le rappel **Première ouverture**.
+
+Sur chacun des quatre Mac, l’essai lit ensuite l’avis de Gatekeeper (`spctl`) et les tickets (`stapler validate`) : un fichier signé qui n’est pas accepté fait échouer le contrôle. Avec une signature locale, l’essai note seulement que macOS refusera la première ouverture.
+
+**Avant d’avoir le certificat**, `gh workflow run distribution.yml -f signature_mac=repetition` fabrique `Derush-macOS-repetition.dmg` : la même signature (runtime renforcé, mêmes droits), sans certificat et sans Apple. Les quatre Mac disent si Dérush démarre, prépare ses outils et exporte sous le runtime renforcé. Ce fichier ne se publie jamais : `catalogue.mjs` ne le reconnaît pas.
+
+Sur un Mac, hors de GitHub : `DERUSH_SIGNATURE_MAC="Developer ID Application: Nom (IDENTIFIANT)"` et `DERUSH_NOTARISATION_PROFIL=<profil>` (créé par `xcrun notarytool store-credentials`) devant `node outils/distribution/assembler.mjs mac livraison`.
+
+Le jour où le fichier publié est notarisé, retire de la page du site les étapes « Ouvrir quand même » et la commande du Mac, et de [TELECHARGER.md](TELECHARGER.md) la section « Première ouverture sur Mac ».
 
 ## Liens d’inscription facultatifs
 

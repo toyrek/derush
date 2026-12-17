@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Première ouverture de Dérush sur ton Mac</title>
+<style>
+  :root { color-scheme: light dark; --fond: #f6f4ef; --texte: #1b1a17; --doux: #5d594f; --carte: #ffffff; --trait: #dedad0; --accent: #c2410c; }
+  @media (prefers-color-scheme: dark) { :root { --fond: #151412; --texte: #f1eee6; --doux: #b3ad9f; --carte: #1f1d1a; --trait: #37332d; --accent: #fb923c; } }
+  body { margin: 0; background: var(--fond); color: var(--texte); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 44px 24px 60px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 14px; }
+  h2 { font-size: 19px; margin: 34px 0 10px; }
+  p { margin: 0 0 14px; }
+  .doux { color: var(--doux); }
+  ol { margin: 0; padding: 0; list-style: none; counter-reset: etape; }
+  ol li { counter-increment: etape; position: relative; background: var(--carte); border: 1px solid var(--trait); border-radius: 12px; padding: 14px 16px 14px 58px; margin: 0 0 10px; }
+  ol li::before { content: counter(etape); position: absolute; left: 16px; top: 13px; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; font-size: 15px; line-height: 28px; text-align: center; }
+  b { font-weight: 650; }
+  pre { background: var(--carte); border: 1px solid var(--trait); border-radius: 12px; padding: 14px 16px; overflow-x: auto; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all; user-select: all; -webkit-user-select: all; }
+  a { color: var(--accent); }
+  footer { margin-top: 36px; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Première ouverture de Dérush sur ton Mac</h1>
+  <p>Dérush n’est pas encore notarisé par Apple. À la première ouverture, macOS affiche donc <b>« Élément “Dérush” non ouvert »</b>. C’est attendu : l’app n’est pas abîmée, et tu n’as rien fait de travers. Il suffit de l’autoriser une fois.</p>
+
+  <h2>Autoriser Dérush</h2>
+  <ol>
+    <li>Glisse <b>Dérush</b> dans <b>Applications</b>, puis ouvre-le depuis Applications.</li>
+    <li>Dans l’alerte, clique sur <b>Terminé</b> (ou <b>Annuler</b>). Ne clique pas sur « Placer dans la corbeille ».</li>
+    <li>Ouvre le menu Pomme, puis <b>Réglages Système</b> et <b>Confidentialité et sécurité</b>.</li>
+    <li>Descends jusqu’à <b>Sécurité</b>. Une ligne dit que « Dérush » a été bloqué : clique sur <b>Ouvrir quand même</b>.</li>
+    <li>macOS redemande confirmation : clique sur <b>Ouvrir quand même</b> (ou <b>Ouvrir</b>), puis donne ton mot de passe ou ton empreinte s’il te le demande.</li>
+  </ol>
+  <p>Dérush s’ouvre. Les fois suivantes, un double-clic suffit.</p>
+  <p class="doux">Le bouton « Ouvrir quand même » n’apparaît pas ? Essaie d’abord d’ouvrir Dérush, puis reviens dans Confidentialité et sécurité.</p>
+
+  <h2>Ou installer par une commande, sans cette alerte</h2>
+  <p>Ouvre l’app <b>Terminal</b> (Applications → Utilitaires), colle cette ligne, puis appuie sur Entrée :</p>
+  <pre>curl -fsSL https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.sh | sh</pre>
+  <p class="doux">La commande reçoit Dérush sans passer par le navigateur, compare son empreinte à celle de la version publiée, le pose dans Applications et l’ouvre. Elle ne demande aucun mot de passe et ne change aucun réglage de ton Mac. macOS ne pose pas sa question, parce que c’est le navigateur qui marque un fichier comme « téléchargé d’internet ».</p>
+
+  <footer class="doux">
+    <p>Besoin d’aide, ou envie de vérifier ton fichier ? <a href="https://github.com/toyrek/derush/blob/main/docs/TELECHARGER.md">Le guide de téléchargement</a>.</p>
+    <p>Dérush par IABAI (YABAÏ) · libre et gratuit.</p>
+  </footer>
+</main>
+</body>
+</html>

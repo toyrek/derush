@@ -9,7 +9,7 @@ Tu n’as pas à connaître ton processeur. Prends le fichier de ton système : 
 | Ordinateur | Fichier de la dernière version | Premier lancement |
 | --- | --- | --- |
 | Windows 10 ou 11 | [Télécharger Dérush pour Windows · .exe](https://github.com/toyrek/derush/releases/latest/download/Derush-Windows.exe) | Ouvre le fichier et clique sur **Installer**. Il reconnaît ton PC (Intel, AMD ou ARM) et pose ce qui lui va. Un raccourci apparaît dans **Démarrer**. Le raccourci sur le Bureau est facultatif. |
-| Mac sous macOS 13 ou plus récent | [Télécharger Dérush pour Mac · .dmg](https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.dmg) | Ouvre le disque, glisse **Dérush** dans **Applications**, éjecte le disque, puis ouvre l’app depuis **Applications**. La même app sert aux puces Apple et Intel. |
+| Mac sous macOS 13 ou plus récent | [Télécharger Dérush pour Mac · .dmg](https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.dmg) | Ouvre le disque, glisse **Dérush** dans **Applications**, éjecte le disque, puis ouvre l’app depuis **Applications**. La première fois, macOS te demande de l’autoriser : [suis ces étapes](#première-ouverture-sur-mac). La même app sert aux puces Apple et Intel. |
 | Debian ou Ubuntu récents | [Télécharger le script d’installation · .sh](https://github.com/toyrek/derush/releases/latest/download/Derush-Linux.sh) | Dans un terminal, lance la commande ci-dessous. Le script choisit le paquet de ton processeur, vérifie son empreinte, puis demande à `apt` de l’installer. Ouvre ensuite **Dérush** dans le menu des applications. |
 
 ```bash
@@ -22,13 +22,34 @@ Sur un PC ARM (Snapdragon), il faut Windows 11. FFmpeg et uv y sont natifs ; pou
 
 Prévois au moins 8 Go de mémoire et 2 Go de place libre pour une installation légère, en plus de la place pour tes vidéos. La transcription, les modèles locaux et d’autres outils peuvent demander beaucoup plus de place. Sur Windows et Linux, l’interface utilise une fenêtre de navigateur. Sur Mac, Dérush a sa propre fenêtre.
 
+## Première ouverture sur Mac
+
+Dérush n’est pas encore notarisé par Apple. Quand tu reçois l’app par ton navigateur, macOS refuse donc sa première ouverture : **« Élément “Dérush” non ouvert »**, « Apple n’a pas pu confirmer que “Dérush” ne contenait pas de logiciel malveillant ». L’app n’est pas abîmée, et tu n’as rien fait de travers. Ne clique pas sur **Placer dans la corbeille**. Tu as deux façons d’ouvrir Dérush.
+
+**Autoriser Dérush dans les réglages du Mac**, une fois par version :
+
+1. Dans l’alerte, clique sur **Terminé** (ou **Annuler**).
+2. Ouvre le menu Pomme, puis **Réglages Système** et **Confidentialité et sécurité**.
+3. Descends jusqu’à **Sécurité**. Une ligne dit que « Dérush » a été bloqué : clique sur **Ouvrir quand même**.
+4. macOS redemande confirmation : clique sur **Ouvrir quand même** (ou **Ouvrir**), puis donne ton mot de passe ou ton empreinte s’il te le demande.
+
+Dérush s’ouvre. Les fois suivantes, un double-clic suffit. Si le bouton **Ouvrir quand même** n’apparaît pas, essaie d’abord d’ouvrir Dérush, puis reviens dans les réglages. C’est le parcours [décrit par Apple](https://support.apple.com/fr-fr/102445). Le même rappel est dans l’image disque, à côté de l’app : **Première ouverture**.
+
+**Ou installer par une commande, sans cette alerte.** Ouvre l’app **Terminal** (Applications → Utilitaires), colle cette ligne, puis appuie sur Entrée :
+
+```bash
+curl -fsSL https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.sh | sh
+```
+
+La commande reçoit la même image disque, compare son empreinte à celle de la version publiée, pose Dérush dans **Applications** et l’ouvre. Elle ne demande aucun mot de passe et ne change aucun réglage de ton Mac. macOS ne pose pas sa question, parce que c’est le navigateur qui marque un fichier comme « téléchargé d’internet ». La commande vérifie le fichier, pas l’éditeur. Pour lire le script avant, [télécharge-le](https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.sh), puis lance `sh Derush-macOS.sh` ; avec `--telecharger`, il reçoit et vérifie l’image sans rien installer.
+
 ## Ou laisse ton IA l’installer
 
 Tu utilises Claude Code, Codex ou Gemini ? Colle-lui [ce message](message-d-installation.txt). Elle regarde ta machine, prend le bon fichier, vérifie son empreinte, installe Dérush, puis te propose les moteurs qui vont à ton ordinateur (ta mémoire, ta place libre, ta carte graphique), avec leur poids. Elle suit [le guide écrit pour elle](../INSTALLER.md) et te montre toute commande qui demande ton mot de passe.
 
 ## Si le système affiche un avertissement
 
-Ces premiers installateurs Windows sont sans signature d’éditeur. L’app Mac est signée localement, sans certificat Developer ID ni notarisation Apple. [Windows SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) ou [macOS](https://support.apple.com/fr-fr/102445) peuvent donc avertir ou bloquer l’ouverture.
+Ces premiers installateurs Windows sont sans signature d’éditeur. L’app Mac est signée localement, sans certificat Developer ID ni notarisation Apple. [Windows SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) ou [macOS](https://support.apple.com/fr-fr/102445) peuvent donc avertir ou bloquer l’ouverture. Sur Mac, suis [Première ouverture sur Mac](#première-ouverture-sur-mac).
 
 Télécharge uniquement depuis le [dépôt officiel](https://github.com/toyrek/derush/releases/latest). Sur la page de la version, retrouve le fichier **SHA256SUMS.txt**. Si tu veux vérifier que ton fichier est identique à celui publié, ouvre un terminal dans le dossier du téléchargement et remplace le nom d’exemple par celui de ton fichier.
 
@@ -73,7 +94,7 @@ Le montage manuel et les fichiers de projet restent sur ton ordinateur. Les vér
 
 ## Mettre à jour ou retirer Dérush
 
-**Mise à jour.** Ouvre **Connexions → Version → Vérifier**. Si une nouvelle version est proposée, télécharge-la, attends la fin des rendus, quitte Dérush et réinstalle par-dessus. Dérush propose le fichier de ta machine. Sur Mac, remplace l’app dans **Applications**. Si tu utilises un clone Git, garde le [parcours de mise à jour du dépôt](../README.md#mettre-à-jour).
+**Mise à jour.** Ouvre **Connexions → Version → Vérifier**. Si une nouvelle version est proposée, télécharge-la, attends la fin des rendus, quitte Dérush et réinstalle par-dessus. Dérush propose le fichier de ta machine. Sur Mac, remplace l’app dans **Applications** : macOS redemande alors l’autorisation de la [première ouverture](#première-ouverture-sur-mac) pour la nouvelle version. Tu peux aussi quitter Dérush et relancer la commande du Terminal, qui remplace l’app sans cette alerte. Si tu utilises un clone Git, garde le [parcours de mise à jour du dépôt](../README.md#mettre-à-jour).
 
 **Désinstallation.** Utilise **Applications installées** dans Windows ou le gestionnaire de logiciels sous Linux. Sur Mac, mets l’app à la corbeille. Les projets et les réglages sont séparés du programme. Le dossier des réglages peut contenir des clés et des moteurs volumineux. Vérifie son contenu avant de le retirer.
 

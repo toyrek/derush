@@ -13,6 +13,7 @@ import {pipeline} from 'node:stream/promises';
 import {NOM_INSTALLATEUR, MAC, SYSTEME} from '../../lib/plateforme.mjs';
 import {VERSION} from '../../lib/commun.mjs';
 import {fabriquer} from '../construire-app.mjs';
+import {reglageSignature, signerApp, notariserApp, notariserImage} from './signature-mac.mjs';
 
 const ici = path.dirname(fileURLToPath(import.meta.url));
 const depot = path.resolve(ici, '../..');
@@ -27,11 +28,15 @@ const git = (...argumentsGit) => execFileSync('git', ['-C', depot, ...argumentsG
 const sha = git('rev-parse', 'HEAD').trim();
 if (git('status', '--porcelain', '--untracked-files=no').trim() && !process.argv.includes('--essai')) throw new Error('Valide les fichiers avant de fabriquer une version.');
 if (JSON.parse(fs.readFileSync(path.join(depot, 'package.json'))).version !== VERSION) throw new Error('Versions différentes.');
+// Sur Mac : signature locale, certificat de l’association, ou répétition du runtime renforcé (signature-mac.mjs).
+// Une répétition porte un autre nom : elle ne peut pas partir dans une version par erreur.
+const signature = mac ? reglageSignature() : null;
+const nomFichier = signature?.mode === 'repetition' ? nom.replace(/\.dmg$/, '-repetition.dmg') : nom;
 const temporaire = fs.mkdtempSync(path.join(os.tmpdir(), 'derush-livraison-'));
 const contenu = path.join(temporaire, 'contenu');
 const app = path.join(contenu, 'app');
 const moteur = path.join(contenu, 'moteur');
-const position = path.resolve(sortie, nom);
+const position = path.resolve(sortie, nomFichier);
 const cache = path.resolve(process.env.DERUSH_CACHE_DISTRIBUTION || path.join(temporaire, 'archives'));
 const executer = (commande, args, cwd = temporaire) => execFileSync(commande, args, {cwd, stdio: 'inherit'});
 const copier = (source, dest) => fs.cpSync(source, dest, {recursive: true, verbatimSymlinks: true});
@@ -128,11 +133,22 @@ async function preparerMoteur() {
 function construireMac() {
   const image = path.join(temporaire, 'image');
   fs.mkdirSync(image);
-  const macApp = fabriquer(image, temporaire, {distribution: contenu});
+  const apple = signature.mode === 'apple';
+  const macApp = fabriquer(image, temporaire, {distribution: contenu, signer: signature.mode === 'locale' ? null : a => signerApp(a, signature)});
   executer('lipo', [path.join(macApp, 'Contents/MacOS/Derush'), '-verify_arch', 'arm64', 'x86_64']);
+  if (apple) notariserApp(macApp, signature, temporaire);
+  // Tant qu’Apple n’a pas notarisé l’app, macOS refuse sa première ouverture après un téléchargement par navigateur :
+  // l’image disque dit quoi faire, à côté de l’app.
+  else fs.copyFileSync(path.join(ici, 'premiere-ouverture-mac.html'), path.join(image, 'Première ouverture.html'));
   fs.symlinkSync('/Applications', path.join(image, 'Applications'));
   executer('hdiutil', ['create', '-volname', 'Dérush ' + VERSION, '-srcfolder', image, '-format', 'UDZO', '-ov', position]);
   executer('hdiutil', ['verify', position]);
+  if (apple) notariserImage(position, signature);
+  console.log({
+    locale: 'Fichier Mac signé localement, sans certificat Apple : macOS refusera sa première ouverture après un téléchargement par navigateur.',
+    repetition: 'Fichier Mac de répétition (runtime renforcé, sans certificat) : à essayer, jamais à publier.',
+    apple: 'Fichier Mac signé par le certificat de l’association et notarisé par Apple.',
+  }[signature.mode]);
 }
 
 function construireWindows() {
@@ -197,5 +213,5 @@ try {
   if (mac) construireMac();
   else if (windows) construireWindows();
   else construireLinux();
-  console.log(empreinte(position), nom);
+  console.log(empreinte(position), nomFichier);
 } finally { fs.rmSync(temporaire, {recursive: true, force: true, maxRetries: 3}); }
