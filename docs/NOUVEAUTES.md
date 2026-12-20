@@ -1,5 +1,10 @@
 # Dérush — ce qui est nouveau, version après version
 
+**14.2.2 — Plus de temps pour analyser ta vidéo.** Dérush laisse l’IA dépasser douze minutes quand elle avance.
+- Si l’IA a déjà écrit une note complète et reste bloquée à la fin, Dérush récupère la note.
+- Si le délai est dépassé, tu peux choisir « Note rapide sans recherche web ». Dérush réutilise les mesures de la vidéo et garde tes réglages pour la suite.
+- Le carnet de vlogs explique le retard et garde la dernière note. Si Dérush ne peut pas enregistrer l’analyse d’un rush, il te le dit au lieu de te laisser attendre.
+
 **14.2.1 — Ouvrir Dérush sur Mac.** macOS refuse la première ouverture d’une app reçue par le navigateur tant qu’Apple ne l’a pas notarisée. Dérush te dit quoi faire, et propose une installation sans cette alerte.
 - Sur Mac, une commande à coller dans le Terminal reçoit Dérush, vérifie son empreinte, le pose dans Applications et l’ouvre, sans l’alerte « Élément “Dérush” non ouvert ». Elle ne demande aucun mot de passe et ne change aucun réglage de ton Mac.
 - L’image disque porte un rappel, **Première ouverture** : Réglages Système, Confidentialité et sécurité, puis Ouvrir quand même. Le guide de téléchargement détaille les deux façons de faire.

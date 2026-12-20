@@ -131,7 +131,7 @@ export function creerPublication(o) {
     $$('.pa-onglets button', el).forEach((b) => b.classList.toggle('actif', b.dataset.onglet === S.onglet));
     rendreReperes();
     const x = S.onglet === 'analyse' ? S.analyse : S.plan;
-    const cle = JSON.stringify([S.onglet, S.video, x?.etat, x?.etapes?.length, x?.erreur, S.onglet === 'partage' ? [S.reseau, [...S.choix], S.treg?.pret, S.treg?.jeton, S.treg?.verification?.le] : x?.resultat?.cree_le, o.iaPrete?.(), !!o.claude?.()?.en_cours]);
+    const cle = JSON.stringify([S.onglet, S.video, x?.etat, x?.etapes?.at(-1), x?.erreur, S.onglet === 'partage' ? [S.reseau, [...S.choix], S.treg?.pret, S.treg?.jeton, S.treg?.verification?.le] : x?.resultat?.cree_le, o.iaPrete?.(), !!o.claude?.()?.en_cours]);
     const actif = document.activeElement;
     // un champ en cours de saisie n'est jamais redessiné sous les doigts
     if (!force && (cle === S.cle || (actif && el.contains(actif) && actif.matches('textarea, input')))) return majTemps();
@@ -157,17 +157,22 @@ export function creerPublication(o) {
   }
   const etapesHtml = (x) => `<ul class="pa-etapes">${(x.etapes ?? []).slice(-7).map((e, i, l) => `<li class="${i === l.length - 1 ? 'en-cours' : 'fait'}">${ic(i === l.length - 1 ? (e.icone ?? 'etincelle') : 'coche')}<span>${esc(e.texte)}</span></li>`).join('')}</ul>`;
   const boutonIA = (libelle, action) => (o.iaPrete?.()
-    ? `<button class="btn claude grand" data-pa="${action}">${ic('etincelle', 'plein')}<span>${libelle}</span></button><small class="pa-avec">Avec ${esc(o.nomIA())} · qualité ${esc(o.nomQualite?.() ?? 'Soigné')} · une à trois minutes</small>`
+    ? `<button class="btn claude grand" data-pa="${action}">${ic('etincelle', 'plein')}<span>${libelle}</span></button><small class="pa-avec">Avec ${esc(o.nomIA())} · qualité ${action === 'analyser' && o.qualiteIA?.() === 'max' ? 'Maximum' : esc(o.nomQualite?.() ?? 'Soigné')}</small>`
     : `<button class="btn claude grand" data-pa="connexions">${ic('prise')}<span>Brancher mon IA</span></button><small class="pa-avec">L’analyse et le plan sont faits par ton IA (Claude, Codex ou Gemini) : branches-en une, en un clic.</small>`);
 
   function htmlAnalyse() {
     const a = S.analyse;
     if (!a) return '';
-    if (a.etat === 'erreur') return `<div class="pa-vide">${ic('attention')}<h2>La note n’a pas abouti</h2><p>${esc(a.erreur ?? '')}</p>${boutonIA('Réessayer', 'analyser')}</div>`;
+    if (a.etat === 'erreur') return `<div class="pa-vide">${ic('attention')}<h2>La note n’a pas abouti</h2><p>${esc(a.erreur ?? '')}</p>
+      ${a.delai_depasse && a.mesures ? '<p>Les mesures de ta vidéo sont conservées. Tu peux reprendre sans refaire le montage.</p>' : ''}
+      ${a.precedent?.score != null ? `<p>Dernière note de cette vidéo · ${esc(a.precedent.score)}/100</p>` : ''}
+      ${boutonIA('Réessayer', 'analyser')}
+      ${a.delai_depasse && o.iaPrete?.() ? `<button class="btn" data-pa="analyser-rapide">${ic('eclair')}Note rapide sans recherche web</button><small class="pa-avec">Pour cette analyse seulement. Tes réglages restent les mêmes.</small>` : ''}</div>`;
     if (a.etat === 'mesures' || a.etat === 'ia') {
       return `<div class="pa-travail"><div class="pa-bobine">${ill('bobine')}</div>
         <h2>${a.etat === 'mesures' ? 'Dérush mesure ta vidéo' : `${esc(a.nom_ia ?? o.nomIA())} regarde ta vidéo`}</h2>
-        <p>Les mesures d’abord (elles s’affichent à gauche), puis ton IA lit ce qui est dit, regarde les images, relit ses repères sur les réseaux et cherche ce qui marche en ce moment.</p>
+        <p>${a.etat === 'mesures' ? 'Dérush prépare les images et mesure le son, le rythme et la durée de ta vidéo.'
+          : `Ton IA regarde les images et s’appuie sur les mesures et les paroles disponibles. ${a.web === false ? 'Elle travaille sans recherche web.' : 'Elle vérifie aussi les tendances du moment.'}`}</p>
         ${a.mesures ? `<figure class="pa-planche"><img src="/planche?video=${encodeURIComponent(S.video)}&nom=accroche&j=${JETON}&t=${Date.now() >> 14}" alt=""><figcaption>Tes trois premières secondes, telles que l’IA les voit</figcaption></figure>` : ''}
         ${etapesHtml(a)}
         <div class="pa-pied-travail"><span id="pa-temps"></span><button class="btn petit" data-pa="arreter-analyse">Arrêter</button></div></div>`;
@@ -200,7 +205,7 @@ export function creerPublication(o) {
         </article>`).join('')}</div></section>
       ${r.tendances.length ? `<section class="pa-bloc"><div class="pa-bloc-tete"><h3>Pistes datées à tester</h3></div><ul class="pa-tendances">${r.tendances.map((t) => `<li><b>${esc(t.titre)}</b>${t.observation ? `<p>${esc(t.observation)}</p>` : ''}${t.detail ? `<p>${esc(t.detail)}</p>` : ''}<button class="pa-source" data-lien="${esc(t.source)}">${ic('lien')}${esc(hote(t.source))}${t.date ? ` · ${esc(t.date)}` : ''}</button></li>`).join('')}</ul></section>` : ''}
       ${r.limites ? `<p class="pa-limites">${ic('aide')}<span><b>Ce que cette analyse ne sait pas.</b> ${esc(r.limites)}</span></p>` : ''}
-      <footer class="pa-pied"><small>Analyse de ${esc({codex: 'Codex', gemini: 'Gemini'}[r.moteur] ?? 'Claude')}${r.modele?' · '+esc(r.modele):''}${r.effort?' · '+esc(r.effort):''}, ${new Date(r.cree_le).toLocaleString('fr-FR', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'})}. Cette estimation aide à retoucher le montage. Les vues dépendent du public.</small><span class="espace"></span>
+        <footer class="pa-pied"><small>Analyse de ${esc({codex: 'Codex', gemini: 'Gemini'}[r.moteur] ?? 'Claude')}${r.modele?' · '+esc(r.modele):''}${r.effort?' · '+esc(r.effort):''}${r.web === false ? ' · sans recherche web' : ''}, ${new Date(r.cree_le).toLocaleString('fr-FR', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'})}. Cette estimation aide à retoucher le montage. Les vues dépendent du public.</small><span class="espace"></span>
         <button class="btn" data-pa="copier-rapport" title="Tout le rapport en texte : à garder, à envoyer, à coller où tu veux">${ic('copier')}Copier le rapport</button><button class="btn" data-pa="copier-agent" title="Un plan de travail prêt à coller à une autre IA : où est la vidéo, quoi changer, dans quel ordre">${ic('copier')}Pour une autre IA</button>
         <button class="btn" data-pa="analyser" title="Après une retouche, ou pour un autre avis">Refaire la note</button><button class="btn principal" data-onglet="partage">Passer au partage${ic('img-plus')}</button></footer>`;
   }
@@ -335,13 +340,20 @@ export function creerPublication(o) {
     rendre(true);
     $('.pp-ajout', el)?.focus();
   }
-  async function lancer(quoi) {
+  async function lancer(quoi, rapideSansWeb = false) {
     if (!o.iaPrete?.()) return o.connexions?.();
+    const video = S.video;
     try {
-      if (quoi === 'analyse') S.analyse = await api('POST', '/api/publication/analyse', {video: S.video, qualite: o.qualiteIA?.()});
-      else {
+      if (quoi === 'analyse') {
+        const options = rapideSansWeb ? {qualite: 'rapide', web: false} : {qualite: o.qualiteIA?.()};
+        const analyse = await api('POST', '/api/publication/analyse', {video, ...options});
+        if (!el || S.video !== video) return;
+        S.analyse = analyse;
+      } else {
         if (!S.choix.size) return note('Choisis au moins un réseau.', true);
-        S.plan = await api('POST', '/api/publication/plan', {video: S.video, reseaux: [...S.choix], consigne: S.consigne, qualite: o.qualiteIA?.()});
+        const plan = await api('POST', '/api/publication/plan', {video, reseaux: [...S.choix], consigne: S.consigne, qualite: o.qualiteIA?.()});
+        if (!el || S.video !== video) return;
+        S.plan = plan;
       }
     } catch (e) { note(e.message, true); }
     S.cle = '';
@@ -373,6 +385,7 @@ export function creerPublication(o) {
     if (a === 'connexions') return o.connexions?.();
     if (a === 'relier') return guideTreg(() => { S.treg = null; relire(); });
     if (a === 'analyser') return lancer('analyse');
+    if (a === 'analyser-rapide') return lancer('analyse', true);
     if (a === 'planifier') return lancer('plan');
     if (a === 'arreter-analyse') { await api('POST', '/api/publication/analyse', {video: S.video, arreter: true}).catch(() => {}); S.cle = ''; return relire(); }
     if (a === 'arreter-plan') { await api('POST', '/api/publication/plan', {video: S.video, arreter: true}).catch(() => {}); S.cle = ''; return relire(); }
