@@ -112,7 +112,8 @@ try{
     if(sortie)fs.mkdirSync(sortie,{recursive:true});
     const clic=clic=>({clic}),voir=jusqua=>({jusqua,max:7000});
     const gestes=[
-      voir('!document.querySelector("#entrer").hidden'),clic('#entrer'),voir('document.querySelector("video").readyState>=1'),
+      // Chrome peut répondre avant que la page ait créé le bouton.
+      voir('document.querySelector("#entrer")?.hidden === false'),clic('#entrer'),voir('document.querySelector("video").readyState>=1'),
       {js:'document.querySelector("video").currentTime=4.2'},voir('document.querySelector("video").readyState>=2'),
       clic('[data-avis=confus]'),voir('document.querySelectorAll("li").length===1'),
       clic('#commenter'),{js:'document.querySelector("textarea").value="Une précision sur ce lieu ?"'},
