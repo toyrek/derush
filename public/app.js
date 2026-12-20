@@ -5710,6 +5710,7 @@ async function ouvrirRecherche() {
       feuille,fermerFeuille,api,esc,ic,actif,note,medias:P.medias,videos:SQ.videos(),
       outil(id) {
         if (!actif())return;
+        if (id.startsWith('realisation/'))return realisation(id.slice('realisation/'.length));
         if (id==='derusher')return preparerCoupe();
         if (id==='ia')return montrerClaude(true);
         if (['texte','habiller','creer','brief'].includes(id))return choisirPanneau(id==='brief'?'ia':id);

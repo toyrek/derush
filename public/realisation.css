@@ -4,7 +4,7 @@
 .real-tete { padding:18px 22px; justify-content:space-between; border-bottom:1px solid var(--ligne); background:var(--panneau-2); }
 .real-tete div { min-width:0; }
 .real-tete span { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font-size:12px; color:var(--dim); }
-.real-espace { display:grid; grid-template-columns:186px minmax(0,1fr); height:min(660px,calc(100dvh - 140px)); }
+.real-espace { display:grid; grid-template-columns:200px minmax(0,1fr); height:min(660px,calc(100dvh - 140px)); }
 .real-espace nav { padding:12px 9px; background:var(--fenetre); overflow:auto; border-right:1px solid var(--ligne); }
 .real-espace nav button { display:block; text-align:left; color:var(--dim); font-size:13px; font-weight:550; border:0; background:none; padding:10px 12px; border-radius:8px; width:100%; margin-bottom:2px; }
 .real-espace nav button:hover { color:var(--texte); background:var(--carte); }
@@ -43,6 +43,10 @@
 .debutant :is(#b-impact,#b-atelier-montage,#b-espace,#b-format,#b-soutenir,#b-connexions,.medias-dossiers,.vues-tl,#b-lame) { display:none; }
 .debutant .outils-tl [data-a]:is([data-a=case],[data-a=indication],[data-a=effets],[data-a=sous-titres]) { display:none; }
 .debutant #onglets-gauche [data-panneau]:is([data-panneau=habiller],[data-panneau=creer]) { display:none; }
+@media (min-width:761px) and (max-height:765px) {
+  .real-espace nav { padding-block:8px; }
+  .real-espace nav button { padding:clamp(5px,calc(3.55dvh - 16.4px),10px) 9px; line-height:17px; }
+}
 @media (max-width:760px) {
   .real-espace { grid-template-columns:100%; grid-template-rows:auto minmax(0,1fr); }
   .real-espace nav { display:flex; padding:6px; border-bottom:1px solid var(--ligne); }

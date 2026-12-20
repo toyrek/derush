@@ -1,6 +1,6 @@
 # Du premier plan à la dernière version
 
-Ouvre un projet et choisis **Outils → Réalisation**. Les rubriques suivent la vidéo ouverte. Pour alléger l’écran, choisis **Outils → Mode débutant**. Tu gardes deux raccourcis vers **Réalisation** et **Créer la vidéo**. **Revenir à tous les outils** rétablit les commandes.
+Ouvre un projet et choisis **Outils → Réalisation**. Les rubriques suivent la vidéo ouverte. Avec **Ctrl K** ou **⌘ K**, tape par exemple « doublage », « plaque » ou « GPS » pour arriver directement à la rubrique voulue. Pour alléger l’écran, choisis **Outils → Mode débutant**. Tu gardes deux raccourcis vers **Réalisation** et **Créer la vidéo**. **Revenir à tous les outils** rétablit les commandes.
 
 ## Essayer en quelques minutes
 

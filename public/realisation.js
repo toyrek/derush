@@ -1,3 +1,4 @@
+import {rubriquesRealisation} from './rubriques-realisation.js';
 // Outils ouverts à la demande. Les commandes gardent le projet et la vidéo du clic.
 import {realisateur,reactions} from './realisateur.js';
 import {inspiration,sourcesRecit} from './inspiration.js';
@@ -10,22 +11,10 @@ import {carteTrajet} from './carte-trajet.js';
 const attente=ms=>new Promise(ok=>setTimeout(ok,ms));
 const temps=t=>Number(t).toLocaleString('fr-FR',{maximumFractionDigits:2})+' s';
 const mois=n=>Math.round(n/104857.6)/10+' Mo';
-const rubriques=[
-  ['scenario','Réalisateur',realisateur],
-  ['tournage','À tourner',assistantTournage],
-  ['reference','Vidéo de référence',inspiration],
-  ['reactions','Réactions',reactions],
-  ['carte','Carte du voyage',carteTrajet],
-  ['sources','Sources du récit',sourcesRecit],
-  ['apercu','Aperçu final',apercu],
-  ['retouches','Retouches',retouches],
-  ['brief','Contrôle du brief',brief],
-  ['diagnostic','Diagnostic',diagnostic],
-  ['memoire','Ma mémoire',memoireMontage],
-  ['protection','Protéger le film',protectionFilm],
-  ['projection','Projection privée',projectionPrivee],
-  ['international','Versions internationales',international],
-];
+const rubriques=rubriquesRealisation.map(([id,nom])=>[id,nom,{
+  scenario:realisateur,tournage:assistantTournage,reference:inspiration,reactions,carte:carteTrajet,sources:sourcesRecit,apercu,
+  retouches,brief,diagnostic,memoire:memoireMontage,protection:protectionFilm,projection:projectionPrivee,international
+}[id]]);
 
 export async function ouvrirRealisation(o,onglet='apercu',options={}){
   const {esc,ic,projet,cle,fermer,feuille}=o;
@@ -94,6 +83,7 @@ export async function ouvrirRealisation(o,onglet='apercu',options={}){
     const [id,titre,afficher]=rubriques.find(x=>x[0]===nom)??rubriques[0];
     const n=++tour;nettoyer();statut('');zone.replaceChildren();zone.parentElement.scrollTop=0;
     for(const b of f.querySelectorAll('[data-onglet]'))b.setAttribute('aria-current',String(b.dataset.onglet===id));
+    f.querySelector('[data-onglet][aria-current=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
     const lire=s=>zone.querySelector(s);
     try {
       const etat=await demander('etat',{erreur:options.erreur});

@@ -100,6 +100,7 @@ try{
     assert.equal(lirePriseVersion(P,'ja',japonais.revision,prise.cle),null);
     console.log('✓ Deux prises anglaises du système, mesurées et calées, aucun appel ElevenLabs.');
   }
+  const dossierCourbes=path.join(P.cache,'medias'),courbesAvant=fs.readdirSync(dossierCourbes).sort();
   const versions=[{langue:'en',revision:anglais.revision,doubler:voix},{langue:'ja',revision:japonais.revision}];
   const avantSauve=P.sauver.bind(P),compteurs=structuredClone(P.d.compteurs),nb=P.d.medias.length;
   P.sauver=()=>{throw Error('Écriture de test interrompue.');};
@@ -107,7 +108,10 @@ try{
   P.sauver=avantSauve;
   assert.equal(P.d.sequence,original);assert.equal(P.d.medias.length,nb);assert.deepEqual(P.d.compteurs,compteurs);
   assert.equal(P.d.sequences.length,1);assert.equal(texteALire(P).moments[0].texte,moments[0].texte);
-  if(voix)assert.equal(fs.readdirSync(path.join(P.racine,'enregistrements')).length,0);
+  if(voix){
+    assert.equal(fs.readdirSync(path.join(P.racine,'enregistrements')).length,0);
+    assert.deepEqual(fs.readdirSync(dossierCourbes).sort(),courbesAvant);
+  }
   let copies;
   if(interfacePc){
     const cle=randomBytes(24).toString('hex'),ctx={P,file,natif:false,app:false,projetVivant:d=>P.racine===path.resolve(d)?P:null,fermer(){ctx.P=null;}};
@@ -163,6 +167,7 @@ try{
       assert.ok(niveau(0,.5)<20&&niveau(.8,2)>80&&niveau(3.5,4.1)<20&&niveau(4.3,5.4)>80);
     }
     const cap=env.DERUSH_ESSAI_CAPTURES;
+    if(cap)fs.mkdirSync(cap,{recursive:true});
     if(cap)await lancer(FFMPEG,['-y','-v','error','-ss','1.4','-i',r.video,'-frames:v','1',path.join(cap,'version-'+code+'.png')]);
     console.log('✓ MP4 '+code+' · '+duree+' s'+(code==='en'&&voix?' · voix aux deux temps vérifiés sur le signal audio.':'.'));
   }
@@ -179,6 +184,9 @@ try{
     const travail=lirePriseVersion(O,'en',anglais.revision,anglais.doublage.prises[0].cle);
     const copie=O.d.medias.find(m=>m.origine==='doublage');
     assert.ok(fs.existsSync(travail)&&fs.existsSync(copie.chemin));
+    assert.ok(copie.etapes.ondes&&copie.etat==='pret');
+    const courbe=JSON.parse(fs.readFileSync(path.join(dossierCourbes,copie.id,'ondes.json')));
+    assert.ok(Math.max(...courbe.niveaux)>40&&courbe.niveaux.length>=Math.floor(copie.duree*100)-1);
     await commandeRealisation(O,{...base,action:'international-effacer',langue:'en',revision:anglais.revision,
       projet_attendu:cleProjetFenetre(O.racine),video_attendue:original},{file});
     assert.ok(!fs.existsSync(travail)&&fs.existsSync(copie.chemin));

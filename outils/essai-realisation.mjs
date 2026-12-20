@@ -121,6 +121,7 @@ try{
       {js:'derush.aller(5.2)'},{jusqua:'[...document.querySelectorAll("audio")].some(a=>a.dataset.media?.startsWith("M2:") && Math.abs(a.currentTime-3.2)<.12 && !a.muted)',max:3000},
       {js:'derush.aller(0)'},clic('#outils-editeur summary'),{attendre:240},clic('#b-debutant'),
       voir('#ecran-montage.debutant'),capture('simple'),clic('#b-real-rapide'),voir('[data-real=voir]'),
+      {jusqua:'document.querySelector(".real-espace nav").scrollHeight<=document.querySelector(".real-espace nav").clientHeight+1'},
       capture('apercu'),onglet('retouches'),voir('[data-real=chercher]'),bouton('chercher'),voir('[data-real=tout]'),capture('retouches'),
       bouton('tout'),{jusqua:'document.querySelector(".real-film")?.readyState>=2'},bouton('stop'),
       onglet('brief'),voir('[data-real=controler]:enabled'),clic('[data-automatique]'),voir('[data-automatique]:checked:enabled'),clic('[data-automatique]'),voir('[data-automatique]:not(:checked):enabled'),bouton('controler'),voir('[data-choix="0"]'),capture('controle'),
@@ -149,6 +150,16 @@ try{
       bouton('voir'),voir('[data-accord]'),{attendre:1800},capture('carte'),clic('[data-accord]'),bouton('poser'),voir('#voile.cache'),
       {js:'document.querySelector("#b-real-rapide").click()'},voir('[data-real=voir]'),
       clic('[data-fin]'),clic('#b-precis'),voir('#ecran-montage:not(.debutant)'),
+      clic('#b-recherche'),voir('.recherche-projet input'),
+      {js:'(()=>{const q=document.querySelector(".recherche-projet input");q.value="doublage";q.dispatchEvent(new Event("input",{bubbles:true}));})()'},
+      voir('[data-choix="0"]'),clic('[data-choix="0"]'),voir('[data-onglet="international"][aria-current="true"]'),voir('[data-langue]'),
+      clic('[data-fin]'),voir('#voile.cache'),
+      ...[['GPS','carte','[data-lieu]'],['plaque','protection','[data-protection] canvas']].flatMap(([mot,nom,sel])=>[
+        clic('#b-recherche'),voir('.recherche-projet input'),
+        {js:`(()=>{const q=document.querySelector(".recherche-projet input");q.value="${mot}";q.dispatchEvent(new Event("input",{bubbles:true}));})()`},
+        voir('[data-choix="0"]'),clic('[data-choix="0"]'),voir('[data-onglet="'+nom+'"][aria-current="true"]'),voir(sel),
+        clic('[data-fin]'),voir('#voile.cache'),
+      ]),
       {js:'document.querySelector("#voile").classList.contains("cache")',dire:'Terminé'}
     ];
     const fichier=path.join(T,'gestes.json');fs.writeFileSync(fichier,JSON.stringify(etapes));

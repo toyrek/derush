@@ -1,3 +1,4 @@
+import {rubriquesRealisation} from './rubriques-realisation.js';
 // Une seule recherche dans les gestes de l’application et les éléments du projet ouvert.
 // Tous les résultats sont locaux. Ouvrir un résultat ne lance ni montage ni publication.
 const simplifier=s=>String(s??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9\p{L}]+/gu,' ').trim();
@@ -21,7 +22,7 @@ export function rechercheProjet(c) {
     ['voix','Studio voix','Inviter, réécouter et caler des prises','micro','voix off distance micro prompteur enregistrer lien invite telephone'],
     ['ia','Montage avec l’IA','Écrire une demande sans l’envoyer','etincelle','monter chatgpt codex claude gemini prompt gpt astra assistant'],
     ['impact','Impact','Repérer les blancs et les réactions oubliées','onde','rythme tiktok tendances viralite retention silence pause qualite analyse'],
-    ['realisation','Réalisation','Préparer le scénario et vérifier le film','rendu','rendu cache extraits contrôle du brief diagnostic changements aperçu final scénario réalisateur sources référence carte du voyage GPS réactions mémoire préférences anecdotes épisodes protéger visage plaque flou masques à tourner tournage projection privée invités réaction attention dessin commentaire versions internationales adapter langues doublage traduire japonais anglais espagnol'],
+    ['realisation','Réalisation','Préparer le scénario et vérifier le film','rendu','outils de réalisation'],
     ['debutant','Mode débutant','Alléger l’écran ou retrouver tous les outils','grille','simplifier interface simple'],
     ['atelier','Atelier','Comparer les versions et revoir les gestes','tableau','prises variantes historique chapitres'],
     ['exporter','Exporter la vidéo','Choisir la résolution et le fichier de sortie','rendu','rendu mp4 livraison'],
@@ -34,6 +35,7 @@ export function rechercheProjet(c) {
     ['miniature','Miniature','Préparer une couverture','image','affiche titre'],
     ['reglages','Réglages et moteurs','Choisir les outils de cet ordinateur','reglages','installation perception transcription whisper'],
     ['aide','Raccourcis clavier','Retrouver les gestes du montage','aide','touches aide'],
+    ...rubriquesRealisation.map(([id,titre,detail,cles])=>['realisation/'+id,titre,detail,'rendu','réalisation '+cles]),
   ].map(([id,titre,detail,icone,cles])=>({id,titre,detail,icone,cles,ouvrir:()=>c.outil(id)}));
   const sequences=videos.map(v=>({id:'s'+v.id,titre:v.nom,icone:'film',detail:`${v.id} · ${v.plans} plan${v.plans===1?'':'s'} · ${temps(v.duree)}${v.ouverte?' · Vidéo ouverte':''}`,
     cles:'video sequence '+v.id,ouvrir:()=>c.video(v)}));
