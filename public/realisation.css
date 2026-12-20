@@ -7,6 +7,9 @@
 .real-espace { display:grid; grid-template-columns:200px minmax(0,1fr); height:min(660px,calc(100dvh - 140px)); }
 .real-espace nav { padding:12px 9px; background:var(--fenetre); overflow:auto; border-right:1px solid var(--ligne); }
 .real-espace nav button { display:block; text-align:left; color:var(--dim); font-size:13px; font-weight:550; border:0; background:none; padding:10px 12px; border-radius:8px; width:100%; margin-bottom:2px; }
+@media (min-width:761px) {
+  .real-espace nav button { line-height:16px; padding-block:clamp(4px,calc(3.2dvh - 15.2px),10px); }
+}
 .real-espace nav button:hover { color:var(--texte); background:var(--carte); }
 .real-espace nav button[aria-current=true] { color:var(--action); background:var(--choix); font-weight:650; }
 .real-corps { min-width:0; overflow:auto; padding:24px; font-size:13px; line-height:1.48; scrollbar-gutter:stable; }

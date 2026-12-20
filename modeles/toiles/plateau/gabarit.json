@@ -1,0 +1,7 @@
+{
+  "ordre": 16,
+  "titre": "Studio mouvement",
+  "pour": "Diriger la caméra, animer une maquette, un titre, une mesure ou un impact. Chaque image se calcule seule.",
+  "bibliotheques": ["three"],
+  "suite": false
+}

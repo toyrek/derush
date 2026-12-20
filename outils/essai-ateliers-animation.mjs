@@ -41,7 +41,7 @@ const provisoires = (dossier, debut) => fs.readdirSync(dossier).filter((nom) => 
 // ——— les dix styles et les garde-fous de la commande ———
 
 function essaiStyles(etat) {
-  assert.equal(etat.gabarits.length, 15);
+  assert.equal(etat.gabarits.length, 16);
   const styles = catalogueStyles('animation-illustree').styles;
   assert.equal(styles.length, 10);
   for (const style of styles) {

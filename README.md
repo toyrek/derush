@@ -50,6 +50,12 @@ Au premier démarrage, prépare les outils vidéo si Dérush le propose. Choisis
 
 [Découvrir chaque écran en images](docs/PREMIER-MONTAGE.md) · [Ouvrir le manuel](docs/MANUEL.md) · [Retrouver les sources des animations et des sons](modeles/demo-japon/sources)
 
+## Composer un film animé
+
+Dans la version de développement, ouvre **Réalisation → Studio mouvement**. Anime une scène 3D, un titre ou un graphique, écoute la musique puis revois les temps forts. Tu peux poser les plans sur une nouvelle vidéo ou superposer un calque sur une copie de ton montage.
+
+[Essayer le Studio mouvement](docs/STUDIO-MOUVEMENT.md) · [Retrouver les références étudiées](docs/SOURCES-MOUVEMENT.md)
+
 ## Monter avec ton IA
 
 Dans **Connexions**, choisis **Codex avec ChatGPT**, **Claude Code** ou **Gemini avec Antigravity**. Un seul compte compatible suffit. Voici une demande à essayer avec tes propres images.

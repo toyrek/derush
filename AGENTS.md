@@ -14,6 +14,13 @@ Suis **[INSTALLER.md](INSTALLER.md)** pas à pas. Ne modifie pas le code pour «
 
 `node derush.mjs mettre-a-jour` (ou, dans l'app : le bouton *Mettre à jour* de la petite fenêtre qui annonce une nouvelle version, ou Connexions → Version → Vérifier).
 
+## Studio mouvement
+
+- `modeles/toiles/plateau/partition.js` fixe les scènes, les images et les repères à 48 kHz. Le viseur, la toile et la piste sonore partagent les mêmes fonctions du temps. Le document de référence est [STUDIO-MOUVEMENT.md](docs/STUDIO-MOUVEMENT.md).
+- `lib/studio-mouvement.mjs` rattache chaque rendu au projet et à sa vidéo. `lib/pose-plateau.mjs` écrit uniquement sur une nouvelle vidéo après confirmation. Les calques sont des images WebP, sans code. Le cadre isolé du viseur reçoit des données validées et aucun accès au projet.
+- `lib/transfert-plateau.mjs` valide toutes les pièces du JSON complet avant le rangement local. Le montage d’essai du calque passe par le pack jetable du moteur, sans réservation d’identifiant dans le projet.
+- `node outils/essai-studio-mouvement.mjs --rendu --interface` vérifie les calculs, les fichiers et la fenêtre sans compte. Avec `DERUSH_ESSAI_MOTEUR` pointant sur le dossier du moteur de rendu installé, le même essai compare un aperçu de calque et deux exports natifs, avec contrôle du son et des images.
+
 ## Les règles de ce dépôt
 
 - Pour un montage délégué par MCP, `lister_ia_montage` lit les modèles du compte choisi. `demander_montage.relais` autorise la relève sur quota pour cette demande, y compris en Classique. `suivre_montage` rend l’interruption et sa référence pour `reprendre_montage`. Le serveur garde le même projet, la séquence, l’espace, le brief et les fichiers. Le crédit API de Claude et le choix des comptes restent entre les mains de la personne.

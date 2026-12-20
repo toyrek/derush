@@ -8,11 +8,12 @@ import {assistantTournage} from './assistant-tournage.js';
 import {protectionFilm} from './protection-film.js';
 import {memoireMontage} from './memoire-montage.js';
 import {carteTrajet} from './carte-trajet.js';
+import {studioMouvement} from './studio-mouvement.js';
 const attente=ms=>new Promise(ok=>setTimeout(ok,ms));
 const temps=t=>Number(t).toLocaleString('fr-FR',{maximumFractionDigits:2})+' s';
 const mois=n=>Math.round(n/104857.6)/10+' Mo';
 const rubriques=rubriquesRealisation.map(([id,nom])=>[id,nom,{
-  scenario:realisateur,tournage:assistantTournage,reference:inspiration,reactions,carte:carteTrajet,sources:sourcesRecit,apercu,
+  scenario:realisateur,tournage:assistantTournage,reference:inspiration,reactions,plateau:studioMouvement,carte:carteTrajet,sources:sourcesRecit,apercu,
   retouches,brief,diagnostic,memoire:memoireMontage,protection:protectionFilm,projection:projectionPrivee,international
 }[id]]);
 
@@ -52,23 +53,24 @@ export async function ouvrirRealisation(o,onglet='apercu',options={}){
   const donnees=()=>({projet_attendu:c,video_attendue:v});
   const demander=async(action,params={})=>{
     if(!actif())throw Error('Le montage a changé. Rouvre Réalisation.');
-    const r=await o.api('POST','/api/realisation',{...params,action,...donnees()});
+    const url=action==='plateau-piece'?'/api/realisation-piece':action==='plateau-archive'?'/api/realisation-archive':'/api/realisation';
+    const r=await o.api('POST',url,{...params,action,...donnees()});
     if(!actif())throw Error('Le montage a changé.');
     return r;
   };
-  const effectuer=async(action,params,annonce)=>{
+  const effectuer=async(action,params,annonce,suivi=null)=>{
     if(travail)throw Error('Un travail est déjà lancé.');
     travail=true;
     const repere=tour;
     try{
       statut(annonce);
-      const {travail:id}=await demander(action,params);
+      const id=suivi??(await demander(action,params)).travail;
       for(;;) {
         const r=await demander('suivre',{id});
         if(repere!==tour)throw Error('Lecture interrompue.');
         if(r.etat==='erreur')throw Error(r.erreur||'Lecture impossible.');
         if(r.etat==='fini'){statut();return r.resultat;}
-        statut(annonce+(r.etat==='attente'?' · en attente':r.progression?' · '+Math.round(r.progression*100)+' %':''));
+        statut((r.detail||annonce)+(r.etat==='attente'?' · en attente':r.progression?' · '+Math.round(r.progression*100)+' %':''));
         if(params.avis||params.annulable){
           const stop=document.createElement('button');stop.className='btn petit';stop.textContent='Arrêter';
           stop.onclick=()=>demander('arreter',{id}).catch(()=>{});message.append(' ',stop);

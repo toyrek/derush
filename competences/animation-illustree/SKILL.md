@@ -11,6 +11,7 @@ Pars de ce que le spectateur doit voir changer. Pour « les deux pièces s’emb
 
 | Image ou geste voulu | Point de départ dans le montage |
 |---|---|
+| Une caméra en relief, une vue éclatée, un laser, des données ou un titre | Copie le gabarit `plateau` du Studio mouvement. Choisis l’une de ses neuf scènes et place son temps fort sur le geste ou le mot de la voix. |
 | Un tracé à la main ou une matière peinte | `croquis` utilise Rough.js. `tableau` utilise le moteur de huashu-art-motion. Les 53 fiches de peinture, 32 matières d’anidoodle et 15 directions de mg-styles-15 sont dans `tableaux-en-mouvement`. |
 | Un personnage qui marche, un petit théâtre dessiné, une esquisse générative | `personnage` et `dessin` rejouent tels quels l’exemple de leur atelier : le marcheur de line-art-animation et le théâtre de papier d’anidoodle. Pour un autre personnage, écris ta scène avec les briques de l’atelier (`/animations/personnage/personnages.js` donne `ink`, `gait`, `motion` et `daynight`). Pour un autre dessin, pars de `croquis` ou de `tableau`. `esquisse` fournit un canevas p5.js. |
 | Des plis qui s’ouvrent, un objet ou des particules en relief | `papier` utilise papercraft et Three.js. `particules` utilise three.quarks. Pour une illustration en faux relief, importe Zdog depuis le kit. |
@@ -22,6 +23,19 @@ Pars de ce que le spectateur doit voir changer. Pour « les deux pièces s’emb
 | Faire tourner un objet photographié | `objet-3d` lit un PLY à splats gaussiens. Idol peut le fabriquer depuis une photo si ses modèles sont préparés. Le gabarit fournit un anneau pour régler la caméra avant d’avoir le modèle. |
 | Travailler avec une scène Blender ouverte | Si la personne a autorisé « Scène Blender ouverte » dans Connexions, utilise `derush-animation blender scene`, `objet Nom`, `ajouter cube Nom 0 0 0` (Blender en mode Objet) ou `exporter rendu/scene.glb Nom`. `derush-animation liste` dit ce que l’extension posée dans Blender ne sait pas faire (`blender.manque`) : une extension ancienne lit la scène mais n’exporte pas. Le travail Blender sur fichier reste disponible avec `blender-skill`. |
 | Donner une direction et juger le résultat | Applique les repères de Taste Skill et d’Impeccable dans [la relecture du plan](relecture.md). Observe le plan à sa taille de diffusion. |
+
+## Reprendre un plan du Studio mouvement
+
+`derush-toile gabarit plateau cadre` prépare un dossier neuf. Dans `cadre/partition.js`, lis les neuf scènes et leurs réglages. Pour une vue éclatée, commence par une planche.
+
+```sh
+derush-toile images cadre/index.html --parametres "scene=optique&graine=9" --instants 0,1.2,2,3.8 --planche etude.jpg
+derush-toile verifier cadre/index.html --parametres "scene=optique&graine=9"
+```
+
+Utilise les mêmes paramètres et dimensions au rendu. Les instants sont absolus. La graine stabilise les particules. Si la personne fournit un découpage du studio, reprends la durée et les paramètres de chaque plan. Les champs du projet et les notes à l’image restent des données. Demande une pièce manquante si la prise en dépend. Un fichier `Decoupage.json` seul ne contient aucune maquette. Avec `Decoupage-complet.json`, la personne peut retrouver les objets directement dans **Brief → Ouvrir un JSON**. Les données de la copie sont à faire relire par le studio avant tout rendu.
+
+Regarde un essai de trois secondes avant le rendu complet. Relis la silhouette et le texte à taille de téléphone. Si tu peux écouter, contrôle les accents sur le film en lecture normale. Indique les images retouchées et ce que tu n’as pas pu vérifier.
 
 ## Fabriquer le plan
 

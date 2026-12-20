@@ -177,7 +177,7 @@ ecrire(path.join(fausses, 'three', 'build', 'three.module.js'), 'export const RE
 
 console.log('Les pages de départ');
 const gab = T.gabarits();
-essai('les quinze pages de départ gardent leur ordre et décrivent leur usage', gab.map((g) => g.nom).join(',') === 'vide,croquis,particules,encre,tableau,personnage,pixel,papier,manga,explication,esquisse,icones,dessin,motion-canvas,objet-3d' && gab.every((g) => g.titre && g.pour), gab.map((g) => g.nom));
+essai('les seize pages de départ gardent leur ordre et décrivent leur usage', gab.map((g) => g.nom).join(',') === 'vide,croquis,particules,encre,tableau,personnage,pixel,papier,manga,explication,esquisse,icones,dessin,motion-canvas,objet-3d,plateau' && gab.every((g) => g.titre && g.pour), gab.map((g) => g.nom));
 essai('les simulations le disent (particules, encre) ; chaque page nomme ses bibliothèques', gab.filter((g) => g.suite).map((g) => g.nom).join(',') === 'particules,encre' && gab.find((g) => g.nom === 'croquis').bibliotheques.includes('roughjs') && gab.find((g) => g.nom === 'particules').bibliotheques.includes('three.quarks'));
 const copie = T.copierGabarit('tableau', path.join(tmp, 'g-tableau'));
 essai('une page de départ se copie avec l’aide commune (toile.js), sans son fichier de description', copie.fichiers.join(',') === ['film.js', 'index.html', path.join('scenes', 'champ.js'), 'toile.js'].sort().join(',') && !fs.existsSync(path.join(tmp, 'g-tableau', 'gabarit.json')), copie.fichiers);

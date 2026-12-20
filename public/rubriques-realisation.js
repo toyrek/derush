@@ -5,6 +5,7 @@ export const rubriquesRealisation=[
   ['tournage','À tourner','Lister les plans manquants pour le téléphone','tournage checklist prises manquantes filmer terrain'],
   ['reference','Vidéo de référence','Étudier le rythme, les plans et les couleurs','direction artistique palette inspiration cadrage'],
   ['reactions','Réactions','Retrouver les moments spontanés','rire émotion surprise hésitation spontané'],
+  ['plateau','Studio mouvement','Composer des plans animés, les écouter et les poser','3D animation caméra titre logo GLB PLY laser hologramme graphique son motion design'],
   ['carte','Carte du voyage','Animer les étapes du trajet','lieux GPS position itinéraire trajet animation'],
   ['sources','Sources du récit','Vérifier les faits de la voix off','date chiffre histoire lieu vérification faits web témoignage'],
   ['apercu','Aperçu final','Calculer un extrait du rendu final','transition chevauchement son extrait rendu'],

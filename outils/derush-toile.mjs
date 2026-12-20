@@ -11,7 +11,7 @@ const AIDE = `derush-toile — une page web qui se dessine, rendue image par ima
 tracent, encre, fumée, particules, motion design. Tout se fait sur cet ordinateur, sans Internet.
 
 Usage (depuis le dossier de travail) :
-  derush-toile gabarits                              les 15 pages de départ (croquis, personnage, papier, pixel, icones, objet-3d…)
+  derush-toile gabarits                              les 16 pages de départ (croquis, personnage, papier, pixel, icones, objet-3d, plateau…)
   derush-toile gabarit <nom> <dossier>               en copier une dans un dossier neuf (ex. : derush-toile gabarit croquis toile)
   derush-toile bibliotheques                         ce qu'une page peut importer, et la carte d'import à poser dedans
   derush-toile images <page.html> --instants 0.5,2,4.5 [-o dossier] [--planche planche.jpg]
