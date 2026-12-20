@@ -888,6 +888,7 @@ async function demarrerEditeur() {
   $('#direct-attente').innerHTML = `${ill('bobine')}<b>L’IA prépare</b>Son rendu apparaîtra ici, image par image, dès qu’elle le lancera.`;
   // on change de projet : le lecteur oublie les vidéos, les images et les détourages du précédent
   ui.cleProjet = cleProjetFenetre(e.racine);
+  appliquerModeDebutant();
   ui.persistant = null;
   for (const v of [...lecteursMontage(), vRush]) { v.pause(); v.removeAttribute('src'); delete v.dataset.media; v.load(); }
   sonsDessus.clear();
@@ -3203,9 +3204,10 @@ function majFondus() {
   if (s.it.type === 'plan' && (s.it.fondu || s.it.cles?.gain)) {
     const son = niveauFondu(s.it.fondu, dt, d, 'son');
     const version = versionSon(s.it);
+    const separe=sonDeborde(s.it);
     const gain=valeurCle(s.it.cles,'gain',dt,s.it.son?.gain_db ?? 0);
-    reglerSon(PV[prog.actif], gain, ui.sourdine || s.it.son?.actif === false || !!version, son);
-    if (version && s.it.son?.actif !== false) reglerSon(aSon, gain, ui.sourdine, son);
+    reglerSon(PV[prog.actif], gain, ui.sourdine || s.it.son?.actif === false || !!version || separe, son);
+    if (!separe && version && s.it.son?.actif !== false) reglerSon(aSon, gain, ui.sourdine, son);
   }
   // par-dessus : l'image qui se montre, et les sons (une musique qui monte, qui s'éteint)
   const t = prog.t;
@@ -3214,7 +3216,7 @@ function majFondus() {
     const dd = x.sortie - x.entree;
     const m = media(x.media);
     const gain=valeurCle(x.cles,'gain',t-x.debut,x.son?.gain_db ?? 0);
-    if (m?.type === 'audio') { const a = sonsDessus.get(x.id); if (a) reglerSon(a, gain, ui.sourdine || !x.son?.actif, niveauFondu(x.fondu, t - x.debut, dd, 'son')); continue; }
+    if (m?.type === 'audio' || x.son_seul) { const a = sonsDessus.get(x.id); if (a) reglerSon(a, gain, ui.sourdine || !x.son?.actif, niveauFondu(x.fondu, t - x.debut, dd, 'son')); continue; }
     const el = m?.type === 'image' ? $('#i-dessus') : vDessus;
     appliquerCles(el,x.cles,t-x.debut);
     el.style.opacity = String(niveauFondu(x.fondu,t-x.debut,dd,'image')*valeurCle(x.cles,'opacite',t-x.debut));
@@ -3255,9 +3257,10 @@ function afficherSegment(s, decalage, jouer) {
     // la vitesse du plan (Dérush 12) : le lecteur joue plus vite ou plus lentement, le son suit sans changer de hauteur
     regler_vitesse_lecteur(v, s.it);
     const version = versionSon(s.it);
+    const separe=sonDeborde(s.it);
     const fondu = niveauFondu(s.it.fondu, decalage, s.fin - s.debut, 'son');
-    reglerSon(v, s.it.son?.gain_db, ui.sourdine || s.it.son?.actif === false || !!version, fondu);
-    if (version && s.it.son?.actif !== false) {
+    reglerSon(v, s.it.son?.gain_db, ui.sourdine || s.it.son?.actif === false || !!version || separe, fondu);
+    if (!separe && version && s.it.son?.actif !== false) {
       mettreMedia(aSon, m, version);
       if (Math.abs((aSon.currentTime || 0) - cible) > 0.08) aSon.currentTime = cible;
       regler_vitesse_lecteur(aSon, s.it);
@@ -3280,15 +3283,44 @@ function afficherSegment(s, decalage, jouer) {
     carte('case', `<div><div class="genre">À créer · ${esc(GENRES_BLOC[s.it.genre])}</div><div class="grand">${esc(s.it.titre || s.it.id)}</div><div class="consigne">${esc(s.it.consigne || 'Pas encore de consigne : précise dans les infos ce que l’IA doit créer ici.')}</div></div>`);
   }
 }
+// Une piste continue pour le son qui précède ou prolonge son plan. Le lecteur vidéo
+// peut alors changer de plan sans redémarrer le son à la coupe.
+const sonDeborde=it=>!!(it.son?.avant_s || it.son?.apres_s);
+function sonsQuiDebordent(t) {
+  const actifs=[];
+  for(const s of seq.segs) {
+    const it=s.it;
+    if(!sonDeborde(it)||it.son?.actif===false||it.type!=='plan')continue;
+    const m=media(it.media);
+    if(!m?.audio)continue;
+    const k=vitesseDe(it),fps=F(),{avant,apres}=debordements(it);
+    const debut=Math.max(0,s.debut-Math.round(Math.min(avant,it.entree/k)*fps)/fps);
+    const fin=s.fin+Math.round(Math.min(apres,Math.max(0,m.duree-it.sortie)/k)*fps)/fps;
+    if(t>=debut && t<fin)actifs.push({id:'son-'+it.id,it,debut,fin,origine:s.debut});
+  }
+  return actifs;
+}
 /** Ce qui est posé par-dessus le montage au temps t : tous les sons, et l'image (la première vidéo ou photo). */
 function majDessus(jouer) {
   const t = prog.t;
   const ici = P.superpositions.filter((s) => t >= s.debut && t < s.debut + (s.sortie - s.entree));
   // les sons posés par-dessus (une voix off, une musique) : ils se jouent en plus, ensemble, sans rien cacher
   const sons = ui.mode === 'montage' ? ici.filter((s) => (media(s.media)?.type === 'audio' || s.son_seul) && s.son?.actif !== false) : [];
-  for (const [id, a] of sonsDessus) if (!sons.some((s) => s.id === id)) { a.pause(); sonsDessus.delete(id); }
+  const prolonges=ui.mode==='montage'?sonsQuiDebordent(t):[];
+  for (const [id, a] of sonsDessus) if (!sons.some(s=>s.id===id) && !prolonges.some(s=>s.id===id)) { a.pause(); sonsDessus.delete(id); }
+  for(const {id,it,debut,fin,origine} of prolonges){
+    const a=lecteurSon(id);
+    mettreMedia(a,media(it.media),versionSon(it)??'lecture');
+    regler_vitesse_lecteur(a,it);
+    const cible=Math.max(0,sourceDe(it,t-origine));
+    if(!jouer||Math.abs((a.currentTime||0)-cible)>.09)a.currentTime=cible;
+    reglerSon(a,valeurCle(it.cles,'gain',t-origine,it.son?.gain_db??0),ui.sourdine,niveauFondu(it.fondu,t-debut,fin-debut,'son'));
+    if(jouer&&a.paused)a.play().catch(()=>{});
+    if(!jouer)a.pause();
+  }
   for (const sv of sons) {
     const a = lecteurSon(sv.id);
+    regler_vitesse_lecteur(a,sv);
     mettreMedia(a, media(sv.media), versionSon(sv) ?? 'lecture'); // la voix claire choisie dans l'inspecteur, comme le rendu
     const c = sv.entree + (t - sv.debut);
     if (!jouer || Math.abs((a.currentTime || 0) - c) > 0.25) a.currentTime = c;
@@ -5704,6 +5736,44 @@ $('#b-connexions').addEventListener('click', () => feuilleConnexions());
 $('#b-retours').addEventListener('click', feuilleRetours);
 $('#b-miniature').addEventListener('click', () => miniatures());
 $('#b-aide').addEventListener('click', feuilleAide);
+function appliquerModeDebutant(){
+  const simple=prefs.lire('debutant','false')==='true';
+  $('#ecran-montage').classList.toggle('debutant',simple);
+  $('#b-debutant').setAttribute('aria-pressed',String(simple));
+  $('#b-debutant span').textContent=simple?'Revenir à tous les outils':'Mode débutant';
+}
+function basculerDebutant(){
+  const simple=!$('#ecran-montage').classList.contains('debutant');
+  prefs.ecrire('debutant',simple);
+  appliquerModeDebutant();
+  if(simple)choisirPanneau('medias');
+  appliquerDispo();reafficherDispo();
+}
+async function realisation(onglet,options={}){
+  if(!P||ENR.actif()||SQ.occupe())return note('Termine la prise ou le changement de vidéo avant d’ouvrir Réalisation.',true);
+  const c=ui.cleProjet, v=P.sequence;
+  arreterLecture();
+  try{
+    if(!await sauver(true))throw Error('Enregistre cette vidéo avant de poursuivre.');
+    const {ouvrirRealisation}=await import('./realisation.js');
+    if(c!==ui.cleProjet||v!==P?.sequence)return;
+    await ouvrirRealisation({api,esc,ic,projet:()=>P,cle:()=>ui.cleProjet,feuille,fermer:fermerFeuille,jeton:JETON,
+      lecture:prog.t,duree:seq.duree,creation:()=>feuilleCreer(),urlMedia,note,
+      changerVideo:args=>changerSequencePreparee('/api/realisation',args),actualiser:relireProjet,
+      brouillon:texte=>{montrerClaude(true);completerBrouillon(texte);},
+      aller:action=>{
+        if(action==='medias'){choisirPanneau('medias');$('#medias-manquants [data-retrouver]')?.click();}
+        if(action==='coupe')preparerCoupe();
+        if(action==='reglages')feuilleReglages();
+        if(action==='connexions')feuilleConnexions();
+        if(action==='voix')VO.clic('vo-studio');
+        if(action==='telephone')$('#b-telephone').click();
+      }},onglet,options);
+  }catch(e){note(e.message,true);}
+}
+$('#b-realisation').onclick=$('#b-real-rapide').onclick=()=>realisation();
+$('#b-debutant').onclick=$('#b-precis').onclick=basculerDebutant;
+$('#b-real-creer').onclick=()=>feuilleCreer();
 const outilsEditeur = $('#outils-editeur');
 function fermerOutilsEditeur(rendreFocus = false) {
   outilsEditeur.open = false;
@@ -6492,12 +6562,14 @@ function feuilleCreer(choix = null) {
   const f = feuille(`<h3>Créer la vidéo</h3><p class="sous-titre">Dérush fabrique la vidéo finale sur ton ordinateur : le montage, les effets, les titres et les sous-titres, avec le son au niveau des réseaux.</p>
     <label class="champ"><span>Pour quel réseau ?</span><select id="cr-reseau">${Object.entries(PLATEFORMES).map(([k, p]) => option(k, p.nom, s.plateforme === k)).join('')}</select></label>
     <p class="dim" style="font-size:12px">${esc(resumeVideoOuverte())}</p>
+    <label class="real-option"><input type="checkbox" id="cr-reutiliser">Réutiliser les parties inchangées lors des retouches</label>
+      <p class="real-aide">Le premier rendu prend plus de temps. Dérush conserve jusqu’à 3 Go par projet sur cet ordinateur. Vide ces fichiers dans Outils › Réalisation.</p>
     ${mo?.ok ? '' : `<div class="verif attention petit">${ic('attention')}<div class="espace">La première fois, le moteur de rendu s’installe tout seul (${esc(mo?.taille ?? '500 Mo')}, il faut Internet). Compte quelques minutes de plus.</div></div>`}
     <div class="pied"><button class="btn" data-fermer>Annuler</button><button class="btn principal" data-go>${ic('rendu')}Créer la vidéo</button></div>`);
   f.addEventListener('click', async (e) => {
     if (e.target.closest('[data-fermer]')) return fermerFeuille();
     if (!e.target.closest('[data-go]')) return;
-    lancerRenduOuvert($('#cr-reseau', f).value);
+    lancerRenduOuvert($('#cr-reseau', f).value,$('#cr-reutiliser',f).checked);
   });
 }
 // ——— Exporter, comme dans CapCut : la vidéo (ta timeline ou celle de l'IA), la qualité, une copie par réseau ———
@@ -6599,11 +6671,12 @@ async function feuilleExporter() {
   });
 }
 /** Crée la vidéo ouverte, figée au clic, puis montre le suivi (la feuille revient quand elle est prête). */
-async function lancerRenduOuvert(plateforme) {
+async function lancerRenduOuvert(plateforme,reutiliser=false) {
   arreterLecture();
-  await sauver(true);
+  const projet_attendu=ui.cleProjet,video_attendue=P.sequence;
+  if(!await sauver(true))return note('Enregistre le montage avant de le rendre.',true);
   try {
-    const {tache} = await api('POST', '/api/rendre', {plateforme});
+    const {tache} = await api('POST', '/api/rendre', {plateforme,reutiliser,projet_attendu,video_attendue});
     ui.renduTache = tache;
     const v = (P.sequences?.length ?? 1) > 1 ? P.sequences.find((x) => x.id === P.sequence) : null;
     feuille(`<h3>${v ? `Création de « ${esc(v.nom)} »…` : 'Création de la vidéo…'}</h3><p class="sous-titre">Découpe des plans, rendu image par image, réglage du son, contrôles. Tu peux masquer cette fenêtre et continuer à travailler : elle reviendra quand la vidéo sera prête.${v ? ' Elle est figée au clic : tes retouches suivantes n’y entreront pas.' : ''}</p>
@@ -6617,7 +6690,9 @@ function afficherRendu(t, {retour = null} = {}) {
   if (!retour) ui.renduTache = null;
   SRV.moteurs = {...SRV.moteurs, rendu: {...(SRV.moteurs?.rendu ?? {}), ok: true}};
   if (t.etat === 'erreur') {
-    feuille(`<h3>La vidéo n’a pas pu être créée</h3><p class="resultat">${esc(t.erreur)}</p><div class="pied"><button class="btn principal" data-fermer>OK</button></div>`).querySelector('[data-fermer]').onclick = fermerFeuille;
+    const e=feuille(`<h3>La vidéo n’a pas pu être créée</h3><p class="resultat">${esc(t.erreur)}</p><div class="pied"><button class="btn" data-diagnostic>Diagnostic</button><button class="btn principal" data-fermer>OK</button></div>`);
+    e.querySelector('[data-diagnostic]').onclick=()=>realisation('diagnostic',{erreur:t.erreur});
+    e.querySelector('[data-fermer]').onclick=fermerFeuille;
     return;
   }
   const r = t.resultat;
@@ -6626,10 +6701,14 @@ function afficherRendu(t, {retour = null} = {}) {
       <div class="verifs" style="margin:0">${r.controles.map((c) => `<div class="verif petit ${c.ok ? (c.info ? 'info' : 'ok') : 'attention'}">${ic(c.ok ? 'ok' : 'attention')}<div class="espace">${esc(c.t)}${c.d ? `<small>${esc(c.d)}</small>` : ''}</div></div>`).join('')}
       ${(r.avertissements ?? []).map((a) => `<div class="verif petit attention">${ic('attention')}<div class="espace">${esc(a)}</div></div>`).join('')}
       ${r.copies?.length ? `<div class="verif petit info">${ic('dupliquer')}<div class="espace">Une copie par réseau : ${esc(r.copies.map((c) => NOMS_COPIES[c.reseau] ?? c.reseau).join(', '))}<small>Dans « vidéos / par réseau ».</small></div></div>` : ''}</div></div>
+    ${r.fragments?`<p class="real-aide">${r.fragments.repli?'La réutilisation était indisponible. Le film a été rendu en entier.':esc(r.fragments.reprises)+' images reprises sur '+esc(r.fragments.images)+' · '+esc(r.fragments.calculees)+' recalculées.'}</p>`:''}
+    <div class="real-ligne"><button class="btn petit" data-relire>Vérifier le brief</button><button class="btn petit" data-retouches>Voir les retouches</button></div>
     <div class="apres-rendu">${boutonNote(r.nom, {grand: true})}
       <div class="ar-suite"><button class="btn" data-miniature title="Composer la miniature de cette vidéo">${ic('image')}Miniature</button><button class="btn" data-partager title="Légendes, hashtags, bon moment et publication">${ic('publier')}Partager</button></div></div>
     <div class="pied">${retour ? `<button class="btn" data-retour>${ic('retour')}Toutes les vidéos</button>` : ''}<button class="btn" data-finder>${ic('finder')}Afficher dans le dossier</button><span class="espace"></span><button class="btn" data-ia>${ic('etincelle', 'plein')}Aller plus loin avec l’IA</button><button class="btn principal" data-fermer>OK</button></div>`, true);
   const vid = f.querySelector('video');
+  f.querySelector('[data-relire]').onclick=()=>{vid.pause();realisation('brief',{nom:r.nom});};
+  f.querySelector('[data-retouches]').onclick=()=>{vid.pause();realisation('retouches',{nom:r.nom});};
   if (retour) f.querySelector('[data-retour]').onclick = () => { vid.pause(); retour(); };
   vid.addEventListener('loadedmetadata', () => { vid.currentTime = Math.min(1.5, vid.duration / 3); }, {once: true});
   f.querySelector('[data-fermer]').onclick = fermerFeuille;
@@ -10109,7 +10188,7 @@ function borneDispo(k, v, d) {
 function appliquerDispo() {
   const ed = $('#ecran-montage');
   const d = ui.dispo ?? {};
-  const suivi = prefs.lire('timeline.vue', d.t ? 'precis' : 'suivi') === 'suivi';
+  const suivi = ed.classList.contains('debutant') || prefs.lire('timeline.vue', d.t ? 'precis' : 'suivi') === 'suivi';
   ed.classList.toggle('tl-suivi', suivi);
   for (const b of $$('.vues-tl button', ed)) b.setAttribute('aria-pressed', String(b.dataset.a === (suivi ? 'tl-suivi' : 'tl-precis')));
   for (const [k, v] of [['g', '--l-g'], ['d', '--l-d'], ['t', '--h-tl']]) {
@@ -10555,7 +10634,7 @@ const SQ = creerSequences({
     envoiDemande ? 'Une demande part vers le monteur. Réessaie dans un instant.' : null),
   avantRendu: () => arreterLecture(), rendreIA: () => rendreClaude(), nomIA: (m) => nomIA(m),
   reseaux: () => { const s = styleDuProjet(); return Object.entries(PLATEFORMES).map(([k, x]) => ({k, nom: x.nom, choisi: s.plateforme === k})); },
-  resumeOuverte: () => resumeVideoOuverte(), moteurRendu: () => SRV.moteurs?.rendu ?? null, creerOuverte: (plateforme) => lancerRenduOuvert(plateforme),
+  resumeOuverte: () => resumeVideoOuverte(), moteurRendu: () => SRV.moteurs?.rendu ?? null, creerOuverte: lancerRenduOuvert,
   file: () => SRV.file, suivreFile: () => suivreFile(), voirRendu: (t, retour) => afficherRendu(t, {retour}),
   ouvrirChemin: (chemin) => api('POST', '/api/ouvrir', {chemin}).catch((e) => note(e.message, true)),
   libre: () => ui.ecran === 'montage' && !resultatDoitAttendre(),

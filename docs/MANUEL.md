@@ -19,6 +19,21 @@ Tu peux essayer Dérush sans compte. Dans la bibliothèque, clique sur **Essayer
 
 Dérush restera gratuit et open source. Les services tiers peuvent avoir leurs propres tarifs. Le lien d’inscription affilié à ElevenLabs est indiqué avant le clic dans **Mise en route**, **Connexions** et **Créer**. Les commissions éventuelles soutiennent YABAÏ et les projets des jeunes. Tu peux choisir **Continuer sans affiliation**, ou **Brancher** si tu as déjà un compte. [Détails et liens](../README.md#soutenir-les-jeunes-de-yabaï).
 
+## Réalisation
+
+Dans **Outils → Réalisation** ou avec Ctrl K (⌘ K), retrouve les étapes de création et de vérification. Pour alléger l’écran, active **Outils → Mode débutant**. Les réglages de la timeline restent en place. **Tous les outils** te ramène à ta disposition.
+
+### Vérifier une retouche
+
+- **Aperçu final** calcule de deux images à trente secondes de la vidéo ouverte, autour de la tête de lecture. Ajuste les deux bornes puis clique sur **Calculer l’extrait**. Le lecteur utilise la composition complète et règle le niveau du son sur ce passage. Le fichier temporaire disparaît à l’aperçu suivant ou après une demi-heure dans la session.
+- **Retouches** compare deux MP4 livrés, y compris sans carte des rushes. Dérush rapproche des images réduites et les niveaux et variations du son, environ douze fois par seconde sur un film court. La résolution temporelle diminue sur un film long. Écoute avant et après chaque retouche avec une courte marge. Un décalage, un changement de compression ou une retouche très petite peuvent fausser ces repères. Pour une lecture continue utilise **Atelier → Passages**.
+- **Contrôle du brief** relit la durée et les dimensions du MP4. Ajoute par exemple « Moins de 60 secondes », « Vertical », « Dire : Kamakura », « Ne pas dire : samedi » ou « Silence max 2 s », une demande par ligne. Les mots viennent de la transcription disponible sur ce poste. Les silences se mesurent à partir de 0,6 s à −40 dB. La lecture par l’IA est facultative et lui donne le brief, des planches de cette livraison et les phrases reconnues. Ses indices restent à vérifier. Valide ou demande une reprise ligne par ligne. Le bouton de correction prépare un brouillon. Une autre version du MP4 ou un brief modifié demande une nouvelle lecture.
+- **Diagnostic** rapproche le dernier échec de la file des médias absents et du moteur de rendu. Aucun compte n’est changé.
+
+### Reprendre les parties déjà rendues
+
+Coche **Réutiliser les parties inchangées** dans **Créer la vidéo**, à chaque rendu concerné. Sur la timeline de Dérush, le premier calcul prépare des fragments de six secondes. Il peut être plus lent. Les suivants comparent les fichiers, le style, les calques, les sous-titres, les transitions et les sons. Un changement global, par exemple la durée ou le format, peut tout faire recalculer. En cas d’incompatibilité le moteur reprend le film entier. Les compositions libres rédigées par un agent gardent leur propre rendu. Le cache, jusqu’à 3 Go par projet après un rendu réussi, contient des images et du son sur cet ordinateur. Tu peux le vider dans **Diagnostic**.
+
 ## Préparer une coupe automatique
 
 Dans **Médias**, clique sur **Dérusher**. Essaie **Récit**, **Chronologie** ou **Images**. En mode Récit, **Tester le début** permet de comparer des accroches quand plusieurs répliques s’y prêtent. **Planche** montre trois instants de chaque extrait. Clique sur une image pour vérifier ce qui se passe à cet instant. **Voir autour** lit aussi les secondes voisines. **Finition** réunit le son, les sous-titres et les illustrations. **Lire la coupe** donne un aperçu avant de créer une vidéo à part. Pour comparer les montages entiers, coche **Garder A et B** ou **Garder A, B et C**. Un onglet s’ouvre pour chaque début. Tu peux aussi garder la proposition dans un message à l’IA.
@@ -554,8 +569,8 @@ node derush.mjs construire-app --zip ~/Desktop
 
 - Claude a besoin d'Internet et de ton abonnement Claude. Si la limite de l'abonnement est atteinte, il s'arrête et le dit dans la conversation.
 - Sur Windows et Mac, Dérush demande de différer la veille automatique pendant le travail de ton IA. L’écran peut s’éteindre. Si tu mets le portable en veille, le travail est suspendu. Au réveil, la fenêtre se reconnecte et tu retrouves le texte que tu étais en train d’écrire. Sous Linux, règle la mise en veille pour la durée d’un long montage.
-- **Enregistrer** (voix, webcam) : essayé sur Mac, dans l'app et dans Chrome. Sur Windows et Linux, il passe par la fenêtre de Chrome ou d'Edge, qui pose sa propre question pour le micro et la caméra : pas encore essayé sur ces systèmes. Pendant une prise, tu ne t'entends pas dans le casque. Dans l'aperçu, un seul son posé par-dessus s'entend à la fois ; la vidéo finale, elle, les a tous.
-- Dans l'aperçu, les débordements de son (J-cut et L-cut) ne se chevauchent pas encore. Ils sont exacts dans la vidéo.
+- **Enregistrer** (voix, webcam) : essayé sur Mac, dans l'app et dans Chrome. Sur Windows et Linux, il passe par la fenêtre de Chrome ou d'Edge, qui pose sa propre question pour le micro et la caméra : pas encore essayé sur ces systèmes. Pendant une prise, tu ne t'entends pas dans le casque. L'aperçu joue les pistes de son superposées.
+- En lecture, un son peut commencer avant son plan ou finir après lui. Pour vérifier le raccord au rendu, ouvre **Réalisation → Aperçu final**.
 - L'aperçu peut être décalé d'une image. La vidéo, elle, est exacte, car chaque plan est recoupé depuis le rush d'origine.
 - Dans l'aperçu, le flou des transitions est un flou simple ; la vidéo a un vrai flou de zoom ou de filé.
 - Le détourage garde une seule personne, la plus grande dans l'image.

@@ -1,5 +1,11 @@
 # Dérush — ce qui est nouveau, version après version
 
+**14.3.0 — Revoir les retouches.** Dans Outils → Réalisation, passe directement aux différences entre deux MP4.
+- Vérifie le brief sur le film livré, ligne par ligne. Ajoute tes consignes et tes décisions. Si tu le souhaites, demande un avis sur la transcription et les planches à ton IA.
+- Calcule un aperçu autour de la coupe avec le moteur du film final. Le lecteur du montage fait aussi entendre un son qui commence avant son image ou qui continue après.
+- Dans « Créer la vidéo », garde les parties inchangées pour les prochains rendus. Le bilan compte les images réutilisées. Le diagnostic aide à retrouver un rush ou à corriger un échec.
+- Dans Outils, le mode débutant réduit les commandes visibles. « Tous les outils » rétablit la disposition précédente.
+
 **14.2.2 — Plus de temps pour analyser ta vidéo.** Dérush laisse l’IA dépasser douze minutes quand elle avance.
 - Si l’IA a déjà écrit une note complète et reste bloquée à la fin, Dérush récupère la note.
 - Si le délai est dépassé, tu peux choisir « Note rapide sans recherche web ». Dérush réutilise les mesures de la vidéo et garde tes réglages pour la suite.

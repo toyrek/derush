@@ -648,6 +648,8 @@ export function creerSequences(o) {
       </div>
       <label class="champ"><span>Pour quel réseau ?</span><select id="cr-reseau">${o.reseaux().map((r) => `<option value="${esc(r.k)}"${r.choisi ? ' selected' : ''}>${esc(r.nom)}</option>`).join('')}</select></label>
       <div class="seq-creer-corps"></div>
+      <label class="real-option"><input type="checkbox" id="cr-reutiliser">Réutiliser les parties inchangées lors des retouches</label>
+      <p class="real-aide">Le premier rendu prend plus de temps. Dérush conserve jusqu’à 3 Go par projet sur cet ordinateur. Vide ces fichiers dans Outils › Réalisation.</p>
       ${mo?.ok ? '' : `<div class="verif attention petit">${ic('attention')}<div class="espace">La première fois, le moteur de rendu s’installe tout seul (${esc(mo?.taille ?? '500 Mo')}, il faut Internet). Compte quelques minutes de plus.</div></div>`}
       <div class="pied"><button class="btn" data-fermer>Annuler</button><button class="btn principal" data-go>${ic('rendu')}<span>Créer la vidéo</span></button></div></div>`);
     const corps = f.querySelector('.seq-creer-corps');
@@ -704,19 +706,20 @@ export function creerSequences(o) {
       }
       if (!e.target.closest('[data-go]') || go.disabled) return;
       const plateforme = f.querySelector('#cr-reseau').value;
-      if (mode === 'une') return o.creerOuverte(plateforme);
+      const reutiliser=f.querySelector('#cr-reutiliser').checked;
+      if (mode === 'une') return o.creerOuverte(plateforme,reutiliser);
       go.disabled = true;
-      await lancerToutes(plateforme);
+      await lancerToutes(plateforme,reutiliser);
       if (f.isConnected && !document.querySelector('#seq-rendus')) go.disabled = false;
     });
     dessinerCorps();
     if (mode === 'toutes') chargerPlan();
   }
-  async function lancerToutes(plateforme) {
+  async function lancerToutes(plateforme,reutiliser) {
     o.avantRendu();
     if (!(await o.sauver())) return note('La vidéo ouverte n’a pas pu être enregistrée : rien n’est lancé.', true);
     try {
-      const r = await api('POST', '/api/sequences/rendre', {plateforme});
+      const r = await api('POST', '/api/sequences/rendre', {plateforme,reutiliser,projet_attendu:o.cleProjet()});
       rendus = {lignes: (r.taches ?? []).map((x) => ({tache: x.tache, sequence: x.sequence, nom: x.nom, t: null, absente: 0})), projet: o.cleProjet(), attente: false, vu: false};
       montrerSuivi();
       o.suivreFile();

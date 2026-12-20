@@ -1,0 +1,52 @@
+/* Réalisation reprend les couleurs et les raccourcis de la fenêtre. */
+.feuille.realisation { width:min(1010px,calc(100vw - 32px)); max-height:calc(100dvh - 42px); padding:0; overflow:hidden; background:var(--panneau); color:var(--texte); }
+.real-tete,.real-ligne,.real-option { display:flex; align-items:center; gap:10px; }
+.real-tete { padding:18px 22px; justify-content:space-between; border-bottom:1px solid var(--ligne); background:var(--panneau-2); }
+.real-tete div { min-width:0; }
+.real-tete span { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font-size:12px; color:var(--dim); }
+.real-espace { display:grid; grid-template-columns:186px minmax(0,1fr); height:min(660px,calc(100dvh - 140px)); }
+.real-espace nav { padding:12px 9px; background:var(--fenetre); overflow:auto; border-right:1px solid var(--ligne); }
+.real-espace nav button { display:block; text-align:left; color:var(--dim); font-size:13px; font-weight:550; border:0; background:none; padding:10px 12px; border-radius:8px; width:100%; margin-bottom:2px; }
+.real-espace nav button:hover { color:var(--texte); background:var(--carte); }
+.real-espace nav button[aria-current=true] { color:var(--action); background:var(--choix); font-weight:650; }
+.real-corps { min-width:0; overflow:auto; padding:24px; font-size:13px; line-height:1.48; scrollbar-gutter:stable; }
+.real-corps :is(p,h5,b,small,span) { overflow-wrap:anywhere; }
+.real-corps p { color:var(--dim); margin:6px 0 12px; }
+.real-corps h4 { margin:0; font:650 21px/1.26 var(--titre); letter-spacing:-.03em; }
+.real-corps h5 { font:600 15px/1.4 var(--titre); margin:5px 0; }
+.real-corps small,.real-aide { font-size:12px; color:var(--dim); }
+.real-corps .real-intro { max-width:76ch; margin:7px 0 19px; }
+.real-corps .btn { max-width:100%; white-space:normal; height:auto; min-height:32px; }
+.real-ligne { flex-wrap:wrap; margin:12px 0; }
+.real-ligne label { display:flex; align-items:center; gap:5px; font-size:12px; max-width:100%; }
+.real-ligne input[type=number] { width:92px; }
+.real-option { margin:14px 0; font-size:13px; }
+.real-option input { flex:none; }
+.real-corps select,.real-corps textarea,.real-corps input:not([type=checkbox],[type=range],[type=radio]) { min-width:0; max-width:100%; border:1px solid var(--ligne-forte); border-radius:7px; padding:8px 10px; background:var(--fenetre); color:var(--texte); font-size:13px; }
+.real-corps textarea { width:100%; resize:vertical; line-height:1.5; }
+.real-corps .champ { min-width:0; margin-bottom:12px; }
+.real-corps .champ>span { font-weight:500; color:var(--dim); }
+.real-corps .champ>select { width:100%; }
+.real-duo { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.real-trait { height:1px; background:var(--ligne); margin:20px 0; }
+.real-fiche { padding:14px 16px; border:1px solid var(--ligne); background:var(--panneau-2); border-radius:10px; margin:12px 0; }
+.real-fiche>:last-child { margin-bottom:0; }
+.real-corps .real-ok { color:#80e6a3; }
+.real-reserve,.real-corps .echec { color:#ffc084; }
+.real-etat:not(:empty) { position:sticky; top:-24px; margin:-8px 0 16px; background:#242b36; padding:10px 12px; border:1px solid var(--ligne-forte); border-radius:8px; z-index:4; }
+.real-film { display:block; background:#07080a; margin:12px auto; width:100%; max-height:min(350px,40vh); object-fit:contain; border-radius:8px; }
+.real-passages { display:grid; gap:5px; }
+.real-passages .btn { font-variant-numeric:tabular-nums; justify-content:flex-start; }
+#b-precis,#p-medias #real-rapide { display:none; }
+.debutant #b-precis { display:flex; }
+.debutant #p-medias #real-rapide { display:grid; }
+.debutant :is(#b-impact,#b-atelier-montage,#b-espace,#b-format,#b-soutenir,#b-connexions,.medias-dossiers,.vues-tl,#b-lame) { display:none; }
+.debutant .outils-tl [data-a]:is([data-a=case],[data-a=indication],[data-a=effets],[data-a=sous-titres]) { display:none; }
+.debutant #onglets-gauche [data-panneau]:is([data-panneau=habiller],[data-panneau=creer]) { display:none; }
+@media (max-width:760px) {
+  .real-espace { grid-template-columns:100%; grid-template-rows:auto minmax(0,1fr); }
+  .real-espace nav { display:flex; padding:6px; border-bottom:1px solid var(--ligne); }
+  .real-espace nav button { white-space:nowrap; width:auto; }
+  .real-corps { padding:14px; }
+  .real-duo { grid-template-columns:100%; gap:4px; }
+}
