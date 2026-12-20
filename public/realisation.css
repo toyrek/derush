@@ -119,3 +119,13 @@
 .real-avis-decroche{background:#923f38;color:#fff}
 .real-avis-confus{background:#835716;color:#fff}
 .real-avis-note{background:#434e70;color:#fff}
+
+.real-textes-version{max-height:46vh;overflow:auto;scrollbar-gutter:stable;border-block:1px solid var(--ligne)}
+.real-traduction{display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1.3fr);gap:16px;padding:12px 4px;align-items:start}
+.real-traduction+.real-traduction{border-top:1px solid var(--ligne)}
+.real-traduction p[dir]{white-space:pre-wrap;color:var(--texte);font-size:14px}
+.real-traduction audio{display:block;width:100%;height:34px}
+.real-traduction textarea{display:block;font-size:14px}
+.real-texte-version [hidden],.real-page [data-copies][hidden],.real-page [data-doublage][hidden]{display:none}
+.real-page [data-doublage] .real-fiche,.real-page [data-copies] .real-fiche{margin:12px 0}
+@media(max-width:750px){.real-traduction{grid-template-columns:minmax(0,1fr);gap:6px}}

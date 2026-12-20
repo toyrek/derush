@@ -80,7 +80,7 @@ export function ouvrirRevueVlog({titre,url,nom,consulter,lancer,valider,retouche
   montrerValidation();lire();
 }
 
-export async function ouvrirCarnetsVlogs({api,film,mobile=false,alerte,espaces=[],espace='moi',majBibliotheque,choisirNatif}) {
+export async function ouvrirCarnetsVlogs({api,film,extrait,mobile=false,alerte,espaces=[],espace='moi',majBibliotheque,choisirNatif}) {
   const {d,zone,message,titreEl}=fenetre('Carnets de vlogs',majBibliotheque);
   let page='liste',s=null,tab='journal',jour=null,limite=80,minute,signature='',numero=0,occupe=false;
   const brouillons=new Map();
@@ -188,7 +188,7 @@ export async function ouvrirCarnetsVlogs({api,film,mobile=false,alerte,espaces=[
   function carte(i,revue){
     const validePuisDeplacee=i.etat==='validee' && i.version?.absente;
     const precision=i.erreur||(validePuisDeplacee?'Le MP4 de cette vidéo n’est plus dans le dossier « vidéos » du projet.':'');
-    return '<article class="vg-idee"><small>'+esc(date(i.jour))+' · '+esc(i.libelle)+'</small><h3>'+esc(i.titre)+'</h3><p>'+esc(i.angle)+'</p>'+
+    return '<article class="vg-idee"><small>'+esc(i.jours?.length?i.jours.length+' journées · '+date(i.jours[0])+' au '+date(i.jours.at(-1)):date(i.jour))+' · '+esc(i.libelle)+'</small><h3>'+esc(i.titre)+'</h3><p>'+esc(i.angle)+'</p>'+
       '<small>'+pluriel(i.plans,'plan')+' · '+duree(i.duree)+' · '+esc(i.auteur)+'</small>'+(precision?'<p>'+esc(precision)+'</p>':'')+
       '<div class="vg-ligne">'+gestesDeLaCarte(i,revue)+'</div></article>';
   }
@@ -251,7 +251,8 @@ export async function ouvrirCarnetsVlogs({api,film,mobile=false,alerte,espaces=[
   function onglets(){
     const titres=[['journal','Journal'],['idees','Idées'],['videos','Vidéos']];
     const boutonOnglet=([k,t])=>'<button data-onglet="'+k+'" aria-pressed="'+(k===tab)+'">'+t+'</button>';
-    return '<nav class="vg-onglets" aria-label="Carnet">'+titres.map(boutonOnglet).join('')+'</nav>';
+    const histoires=!mobile&&extrait&&s.jours.length>=2?bouton('histoires','Histoires du voyage',s.occupation?'disabled':'',true):'';
+    return '<nav class="vg-onglets" aria-label="Carnet">'+titres.map(boutonOnglet).join('')+histoires+'</nav>';
   }
   // Un volet ouvert se retrouve par son nom, pas par sa place : la page change de forme dès qu’un avertissement apparaît.
   const voletsOuverts=()=>new Set([...zone.querySelectorAll('details[open][data-volet]')].map(x=>x.dataset.volet));
@@ -291,6 +292,10 @@ export async function ouvrirCarnetsVlogs({api,film,mobile=false,alerte,espaces=[
       else if(a==='suivants'){limite+=80;s=await get(s.id);dessiner();}
       else if(a==='parcourir'||a==='dossier')await parcourir(b.dataset.chemin);
       else if(a==='utiliser'){zone.querySelector('[name=source]').value=b.dataset.chemin;zone.querySelector('[data-explorateur]').replaceChildren();}
+      else if(a==='histoires'&&!mobile&&extrait){
+        const {ouvrirHistoires}=await import('./histoires-vlogs.js');
+        if(d.open)ouvrirHistoires({s,fenetre,esc,post,extrait,retour:ajoute=>{if(ajoute)tab='idees';actualiser();}});
+      }
       else if(a==='film'){
         const i=s.idees.find(i=>i.id===b.dataset.idee),v=i.version,id=s.id;
         const args={idee:i.id,revision:v.revision},commande=(a,x)=>post(id,a,{...args,...x});

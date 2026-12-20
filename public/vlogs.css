@@ -108,3 +108,40 @@
   .vg-fenetre :is(input:not([type=checkbox]),select,textarea) { font-size:16px; }
   .vg-fenetre .vg-message { padding:8px 16px max(8px,env(safe-area-inset-bottom)); }
 }
+
+/* Dans le carnet du PC, rapprocher des scènes tournées à plusieurs dates. */
+.vg-onglets:has([data-vg=histoires]){grid-template-columns:repeat(3,minmax(0,1fr)) auto}
+.vg-fenetre.vg-histoires{width:min(1060px,calc(100vw - 32px));font-size:14px}
+.vg-histoires [hidden]{display:none!important}
+.vg-recherche{display:grid;grid-template-columns:minmax(160px,1fr) 155px 155px 120px;gap:12px}
+.vg-recherche label,.vg-fil label{display:block;color:var(--dim);font-size:13px;margin:6px 0}
+.vg-choix-histoires{margin:12px 0;display:grid;gap:6px}
+.vg-pistes{display:grid;grid-template-columns:repeat(auto-fit,minmax(208px,1fr));gap:8px;margin:14px 0}
+.vg-pistes .vg-btn{display:flex;justify-content:flex-start;gap:10px;font-size:13px;text-align:left;padding:7px;line-height:1.35}
+.vg-pistes .vg-btn[aria-pressed=true],.vg-fil article[aria-current=true]{border-color:var(--vg-orange)}
+.vg-pistes img,.vg-vignette-recit img{width:72px;height:56px;object-fit:contain;flex:none;background:black;border-radius:4px}
+.vg-pistes span,.vg-fil :is(b,small),.vg-vision p{overflow-wrap:anywhere}
+.vg-pistes small,.vg-fil small{color:var(--dim);display:block;font-weight:400;font-size:12px;margin:3px 0}
+.vg-recit{display:grid;grid-template-columns:1fr 1.15fr;align-items:start;gap:18px;margin:12px 0}
+.vg-vision{position:sticky;top:0;min-width:0}
+.vg-vision video{display:block;width:100%;max-height:37vh;background:black;border-radius:8px;margin-bottom:12px}
+.vg-vision p{font-size:13px;max-height:20vh;overflow:auto;white-space:pre-wrap}
+.vg-fil{min-width:0}
+.vg-fil [data-plans]{max-height:44vh;overflow:auto;padding-right:3px}
+.vg-fil article{display:grid;grid-template-columns:112px 1fr;gap:10px;margin-bottom:8px;background:var(--vg-carte);padding:10px;border:1px solid var(--ligne);border-radius:8px}
+.vg-fil article>div{min-width:0}
+.vg-vignette-recit{background:transparent;padding:0;align-self:start;border-radius:4px}
+.vg-vignette-recit img{width:112px;height:90px}
+.vg-fil .vg-ligne label{flex:1}
+.vg-fil .vg-btn{font-size:12px;padding:5px 9px;min-height:30px}
+.vg-fil .vg-ligne select{flex:1}
+.vg-histoires [data-recit]>.vg-ligne{margin:12px 0}
+@media(max-width:850px){
+  .vg-recherche,.vg-recit{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .vg-fil article{grid-template-columns:1fr}
+}
+@media(max-width:690px){
+  .vg-onglets:has([data-vg=histoires]){grid-template-columns:repeat(3,minmax(0,1fr))}
+  .vg-onglets [data-vg=histoires]{grid-column:1/-1}
+  .vg-recit{display:block}.vg-vision{position:relative}
+}

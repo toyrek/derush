@@ -1,5 +1,9 @@
 # Dérush — ce qui est nouveau, version après version
 
+**15.0.0 — Les histoires du voyage et les versions internationales.** Dans les Carnets de vlogs, les journées se croisent. Cherche les détours, les coulisses, les regards des jeunes, les petits moments, l’évolution du groupe ou ton propre sujet. Regarde et écoute les extraits du dossier choisi, ajuste les coupes, puis garde une idée ou retiens-la pour le montage.
+- Dans Réalisation, prépare une ou plusieurs langues. Les titres, les lieux de la carte, les sous-titres et le prompteur gardent leurs temps. Relis le vocabulaire, les références culturelles et les chiffres avant de valider.
+- Écoute le doublage phrase par phrase. Les voix de l’ordinateur fonctionnent localement. ElevenLabs demande un accord pour cette demande et le nombre de caractères est affiché. Une phrase trop longue est signalée. Chaque copie reste modifiable dans la timeline, avec son propre mixage et ses sous-titres.
+
 **14.6.0 — Le tournage, la protection des personnes et la projection privée.** Depuis Réalisation, prépare les prises manquantes et retrouve la liste sur un téléphone autorisé.
 - Pendant la pause, entoure une zone du film sur le téléphone. Garde le dessin comme commentaire ou transmets cette image et une consigne au monteur.
 - Repère les visages, les plaques et les textes sensibles avec Vision. Dessine et corrige les zones à suivre, vérifie le résultat et crée une copie masquée. La détection reste à relire.

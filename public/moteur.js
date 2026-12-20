@@ -219,6 +219,8 @@ export const STYLES_SOUS_TITRES = {karaoke: 'Karaoké', mot: 'Mot à mot', phras
 /** Le style complet d'un projet (ce qui manque prend la valeur par défaut). */
 export function styleComplet(style = {}, sortie = null) {
   const s = {...STYLE_DEFAUT, ...style, sous_titres: {...STYLE_DEFAUT.sous_titres, ...(style?.sous_titres ?? {})}};
+  // Une variante internationale peut incruster sa piste sans changer le film d’origine.
+  if(Object.hasOwn(STYLES_SOUS_TITRES,sortie?.sous_titres_version))s.sous_titres.style=sortie.sous_titres_version;
   if (!PLATEFORMES[s.plateforme]) s.plateforme = sortie ? plateformeParDefaut(sortie) : 'libre';
   if (!POLICES[s.police_titres]) s.police_titres = 'Anton';
   if (!POLICES[s.police_textes]) s.police_textes = 'Montserrat';

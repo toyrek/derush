@@ -1,6 +1,7 @@
 // Outils ouverts à la demande. Les commandes gardent le projet et la vidéo du clic.
 import {realisateur,reactions} from './realisateur.js';
 import {inspiration,sourcesRecit} from './inspiration.js';
+import {international} from './versions-internationales.js';
 import {projectionPrivee} from './projection-privee.js';
 import {assistantTournage} from './assistant-tournage.js';
 import {protectionFilm} from './protection-film.js';
@@ -23,6 +24,7 @@ const rubriques=[
   ['memoire','Ma mémoire',memoireMontage],
   ['protection','Protéger le film',protectionFilm],
   ['projection','Projection privée',projectionPrivee],
+  ['international','Versions internationales',international],
 ];
 
 export async function ouvrirRealisation(o,onglet='apercu',options={}){

@@ -547,6 +547,7 @@ async function afficherCarnetsVlogs() {
     const espace=P?.espace || (filtreBiblio()==='tous'?'moi':filtreBiblio());
     await ouvrirCarnetsVlogs({api,espaces,espace,
       choisirNatif:NATIF?async()=>(await demanderNatif('choisir',{dossiers:true,invite:'Choisis le dossier de tournage.'}))[0]:null,
+      extrait:(id,cle,plan,type)=>'/vlog-extrait/'+id+'/'+cle+'/'+plan+'.'+type+'?j='+encodeURIComponent(JETON),
       film:(id,idee,revision)=>'/vlog-film/'+id+'/'+idee+'/'+revision+'?j='+encodeURIComponent(JETON),
       majBibliotheque:async()=>{
         if(ui.ecran!=='biblio')return;
@@ -1143,7 +1144,7 @@ async function relireProjet() {
     note(`Dérush a relu ton projet : la timeline montre « ${v?.nom ?? 'la vidéo ouverte'} ». Ta dernière retouche n’a peut-être pas été gardée.`, true);
   } catch (e) { note(e.message, true); }
 }
-const instantane = () => JSON.stringify({montage: P.montage, superpositions: P.superpositions, indications: P.indications, marqueurs: P.marqueurs ?? [], compteurs: P.compteurs, style: P.style ?? {}});
+const instantane = () => JSON.stringify({montage: P.montage, superpositions: P.superpositions, indications: P.indications, marqueurs: P.marqueurs ?? [], compteurs: P.compteurs, style: P.style ?? {}, ...(P.sortie.sous_titres_version?{sortie:P.sortie}:{})});
 let derniereModif = {cle: null, t: 0};
 function memoriser(cle = null) {
   const t = Date.now();
@@ -6474,9 +6475,14 @@ function rendrePanneauStyle() {
 }
 function modifierStyle(fn, cle) {
   modifier(() => {
+    const avant=styleComplet(P.style).sous_titres.style;
     P.style = {...styleDuProjet()};
     P.style.sous_titres = {...P.style.sous_titres};
     fn(P.style);
+    if(P.sortie.sous_titres_version){
+      P.sortie.sous_titres_version=P.style.sous_titres.style;
+      P.style.sous_titres.style=avant;
+    }
   }, {cle: `style.${cle}`, inspecteur: false});
   if (ui.zones) majZones();
   rendreFormatTl();
