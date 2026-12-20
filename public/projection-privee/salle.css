@@ -1,0 +1,38 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#101012;color:#f8f6f7;--corail:#ff7367}
+body{margin:0}
+main{width:min(880px,100%);margin:0 auto;padding:0 clamp(14px,4vw,36px) 40px}
+header,.bande,.boutons,li{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{height:64px;color:#c1bfc5;font-size:.9rem;border-bottom:1px solid #ffffff20}
+header b{font-size:1.04rem;letter-spacing:-.04em;color:white;display:flex;align-items:center;gap:9px}
+header i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--corail)}
+#accueil{max-width:530px;margin:12vh auto 0}
+#accueil h1{font-size:clamp(1.7rem,6vw,2.4rem);line-height:1.12;letter-spacing:-.04em}
+p,small{color:#c6c4ca}
+h1,h2{font-size:1.12rem;margin:0}
+.bande{margin:16px 0}
+.bande strong,li span{overflow-wrap:anywhere}
+.bande small{text-align:right}
+video{display:block;width:100%;max-height:55vh;border-radius:12px;background:black}
+output,li button:first-child{font-variant-numeric:tabular-nums;color:var(--corail)}
+button,textarea{font:inherit;color:inherit;border:1px solid #ffffff16;background:#242427;border-radius:12px;padding:12px}
+button{font-weight:600;line-height:1.25;min-height:44px}
+button.principal{background:var(--corail);color:#24100e}
+button:hover{border-color:var(--corail)}
+button:focus-visible,textarea:focus-visible{outline:2px solid white;outline-offset:3px}
+button:disabled{opacity:.55}
+#actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#actions span{color:var(--corail);margin-right:5px}
+#commenter{width:100%;margin-top:10px;background:transparent}
+form{margin-top:16px}
+textarea{width:100%;display:block;resize:vertical;margin:10px 0}
+.boutons{justify-content:flex-end}
+#statut{min-height:1.5em;margin:12px 0;font-size:.92rem}
+#statut.erreur{color:#ff988c}
+ol{list-style:none;padding:0;margin:6px 0}
+li{border-top:1px solid #ffffff1f;font-size:.91rem;gap:6px;padding:5px 0}
+li span{flex:1}
+li button{background:transparent;border-color:transparent;font-size:.9rem}
+@media(max-width:540px){#actions button{font-size:.875rem;padding:10px 3px}#actions span{display:block;font-size:1.15rem;line-height:1.5;margin:0}
+h1{font-size:1rem}li button{padding:7px}.bande{margin:12px 0}header{height:52px}}

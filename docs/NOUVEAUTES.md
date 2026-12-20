@@ -1,5 +1,10 @@
 # Dérush — ce qui est nouveau, version après version
 
+**14.6.0 — Le tournage, la protection des personnes et la projection privée.** Depuis Réalisation, prépare les prises manquantes et retrouve la liste sur un téléphone autorisé.
+- Pendant la pause, entoure une zone du film sur le téléphone. Garde le dessin comme commentaire ou transmets cette image et une consigne au monteur.
+- Repère les visages, les plaques et les textes sensibles avec Vision. Dessine et corrige les zones à suivre, vérifie le résultat et crée une copie masquée. La détection reste à relire.
+- Choisis une livraison, puis ouvre une séance privée pour tes invités. Les réactions volontaires sont regroupées par passage, avec les notes du téléphone. Les liens personnels sont temporaires et révocables.
+
 **14.5.0 — Se souvenir de tes choix.** Dans Réalisation → Ma mémoire, choisis séparément ce que Dérush peut retenir dans chaque espace.
 - Après deux corrections similaires sur des éléments distincts, Dérush suggère une préférence. Accepte-la, corrige-la ou écarte-la. Seules les préférences acceptées guident les montages suivants.
 - Mémorise une vidéo ou les vlogs que tu valides. Retrouve les extraits réutilisés et les anecdotes proches. Les nouveaux récits du carnet évitent ces répétitions. Réalisateur permet de reprendre un passage si tu le souhaites.

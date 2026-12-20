@@ -3,6 +3,8 @@
 // moniteur du direct, l'avancée, les vidéos, la conversation, écrire à l'IA), et « Dérush ne répond plus ».
 // Le jeton du téléphone reste dans son navigateur ; il ne voyage qu'en en-tête, jamais dans une adresse.
 
+import {installerTerrain} from './tournage.js';
+let terrain;
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const ic = (nom, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${document.getElementById(`i-${nom}`) ? nom : 'etincelle'}"/></svg>`;
@@ -243,6 +245,7 @@ function construireSuivi() {
         <div class="m-ecran" id="m-ecran">
           <img id="m-image" alt="" hidden>
           <video id="m-video" playsinline controls preload="none" hidden></video>
+          <canvas id="m-trace" hidden aria-label="Dessiner sur la vidéo"></canvas>
           <div class="m-vide" id="m-vide"><i class="m-bobine"></i><span id="m-vide-texte"></span></div>
           <span class="m-tally" id="m-tally" hidden><i></i><b>En direct</b></span>
           <span class="m-legende" id="m-legende" hidden></span>
@@ -253,14 +256,18 @@ function construireSuivi() {
           <div class="m-actions" id="m-actions" hidden></div></div>
         <p class="m-description" id="m-description-video" hidden></p>
         <details class="m-outil" id="m-commentaire" hidden><summary>${ic('bulle')}Commenter un passage</summary>
-          <form id="m-revue"><label>Commentaire à l’image affichée<input maxlength="1200" name="texte" required></label>
+          <form id="m-revue">
+            <button type="button" class="m-bouton sombre" id="m-dessiner">Entourer une zone</button>
+            <button type="button" class="m-bouton sombre" id="m-defaire" hidden>Défaire le dernier trait</button><label>Commentaire à l’image affichée<input maxlength="1200" name="texte" required></label>
             <label>Fin du passage en secondes (facultatif)<input type="number" step=".01" min="0" name="fin"></label>
-            <button type="submit" class="m-bouton sombre">Enregistrer le retour</button><small role="status"></small></form></details>
+            <button type="submit" class="m-bouton sombre">Enregistrer le retour</button>
+            <button type="submit" class="m-bouton" id="m-retoucher" hidden>Demander la retouche à l’IA avec l’image</button><small role="status"></small></form></details>
         <details class="m-outil" id="m-collecte" hidden><summary>${ic('dossier')}Déposer ou noter une prise</summary>
           <a target="_blank" rel="noopener noreferrer">Déposer une prise dans Google Drive ${ic('lien')}</a>
           <form><label>Nom de la prise<input name="nom" maxlength="200" required></label><label>Note de tournage<input name="note" maxlength="1200" required></label>
           <button type="submit" class="m-bouton sombre">Garder la note</button><small role="status"></small></form></details>
       </section>
+      <section class="m-bloc" id="m-tournage" hidden></section>
       <section class="m-bloc" id="m-file-bloc" hidden><div class="m-file" id="m-file"></div></section>
       <section class="m-bloc" id="m-gestes-bloc" hidden><h2>En ce moment</h2><ul class="m-gestes" id="m-gestes"></ul></section>
       <section class="m-bloc" id="m-reponse-bloc" hidden><h2>Sa réponse</h2><div class="m-reponse" id="m-reponse"></div></section>
@@ -354,15 +361,7 @@ function construireSuivi() {
     try {await appel('POST','/api/note-de-prise',{id:f.dataset.collecte,nom:f.elements.nom.value,texte:f.elements.note.value,cible:E?.projet?.cible});f.reset();f.querySelector('small').textContent='Note gardée.';}
     catch(err){f.querySelector('small').textContent=err.message;}
   };
-  $('#m-revue').onsubmit = async (e) => {
-    e.preventDefault(); const f = e.currentTarget, v = $('#m-video'), t = v.currentTime;
-    const video = v.dataset.nom, revision = v.dataset.revision;
-    const b = f.querySelector('button'); b.disabled = true;
-    try { const fin=f.elements.fin.value===''?null:Number(f.elements.fin.value);if(fin!==null && (fin<t || fin>v.duration))throw new Error('Choisis la fin du passage après l’image affichée et dans la durée de la vidéo.');
-      await appel('POST','/api/commenter',{video,revision,temps:t,fin,texte:f.elements.texte.value,cible:E?.projet?.cible});
-      if(v.dataset.nom===video && v.dataset.revision===revision){f.reset();f.querySelector('small').textContent='Retour gardé à '+t.toFixed(2)+' s.';} }
-    catch (err) { f.querySelector('small').textContent = err.message; } finally { b.disabled = false; }
-  };
+  terrain=installerTerrain({appel,esc,etat:()=>E});
   $('#m-videos').addEventListener('click', (e) => {
     const c = e.target.closest('[data-video]');
     if (!c || e.target.closest('a')) return;
@@ -380,6 +379,7 @@ function construireSuivi() {
     vu.fil = null;
     afficher(E, E, true);
   });
+  $('#m-video').addEventListener('loadedmetadata',e=>{const v=e.target;if(!v.hidden)format(v.videoWidth,v.videoHeight);});
   $('#m-image').addEventListener('load', (e) => { const i = e.target; if (i.naturalWidth && i.naturalHeight && !i.hidden) format(i.naturalWidth, i.naturalHeight); });
   $('#m-menu').addEventListener('click', menu);
 }
@@ -514,8 +514,9 @@ function afficher(e, avant = null, force = false) {
   const commentaire=$('#m-commentaire');
   commentaire.hidden=!(montree?.revision && e.peut?.ecrire);
   if(commentaire.hidden || video.dataset.revision!==(montree?.revision ?? '') || video.dataset.nom!==(montree?.nom ?? '') || commentaire.dataset.projet!==(e.projet?.cible ?? '')){
-    commentaire.open=false;$('#m-revue').reset();$('#m-revue small').textContent='';
+    terrain?.vider();commentaire.open=false;$('#m-revue').reset();$('#m-revue small').textContent='';
   }
+  terrain?.prises(e);
   commentaire.dataset.projet=e.projet?.cible ?? '';
   const collecte=$('#m-collecte'),formulaire=collecte.querySelector('form');
   collecte.hidden=!(e.collecte && e.peut?.ecrire);
@@ -537,7 +538,8 @@ function afficher(e, avant = null, force = false) {
       video.src = src;
       video.load?.();
     }
-    if (montree.largeur && montree.hauteur) format(montree.largeur, montree.hauteur);
+    if(video.videoWidth&&video.videoHeight)format(video.videoWidth,video.videoHeight);
+    else if (montree.largeur && montree.hauteur) format(montree.largeur, montree.hauteur);
     video.hidden = false;
     image.hidden = true;
     vide.hidden = true;

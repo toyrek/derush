@@ -83,6 +83,8 @@ try{
     fs.writeFileSync(path.join(P.dossierMedia(m.id),'mots.json'),JSON.stringify({mots:[{t:'[rires]',d:1,f:1.6,ev:true}]}));
     P.sauver();
     P.appliquer({espace:'moi'});
+    const {outilsEditoriaux}=await import('../lib/atelier-editorial.mjs');
+    for(const f of [A,B,C])outilsEditoriaux(()=>P).commenter_livraison({video:f.nom,revision:f.revision,temps:.6,texte:'Relis cette zone',dessin:[[[100,200],[600,700],[860,190]]]});
     const cle=randomBytes(24).toString('hex');
     const ctx={P,file,natif:false,app:false,projetVivant:d=>P.racine===path.resolve(d)?P:null,fermer(){ctx.P=null;}};
     ({serveur}=await demarrerServeur(ctx,{port:0,cle}));
@@ -92,6 +94,7 @@ try{
     const capture=nom=>sortie?{capture:path.join(sortie,nom+'.png')}:{attendre:10};
     const clic=s=>({clic:s}),voir=s=>({jusqua:'!!document.querySelector('+JSON.stringify(s)+')',max:10000});
     const onglet=id=>clic('[data-onglet="'+id+'"]'),bouton=id=>clic('[data-real="'+id+'"]');
+    const pointe=(x,y)=>'(()=>{const b=document.querySelector("[data-protection] canvas").getBoundingClientRect();return {x:b.x+b.width*'+x+',y:b.y+b.height*'+y+'}})()';
     const etapes=[
       voir('#ecran-montage:not(.cache)'),{attendre:800},
       {js:'derush.aller(2.6)'},{jusqua:'[...document.querySelectorAll("audio")].some(a=>a.dataset.media?.startsWith("M2:") && Math.abs(a.currentTime-.6)<.12 && !a.muted)',max:3000},
@@ -102,6 +105,15 @@ try{
       bouton('tout'),{jusqua:'document.querySelector(".real-film")?.readyState>=2'},bouton('stop'),
       onglet('brief'),voir('[data-real=controler]'),bouton('controler'),voir('[data-choix="0"]'),capture('controle'),
       onglet('diagnostic'),voir('[data-cache]'),capture('diagnostic'),
+      onglet('tournage'),voir('[data-actif]'),bouton('suggerer'),voir('[data-prise]'),clic('[data-actif]'),bouton('sauver'),
+      {jusqua:'document.querySelector(".real-etat").textContent.includes("Liste disponible")'},capture('tournage'),
+      onglet('projection'),voir('[data-revoir]'),{jusqua:'document.querySelector("[data-projecteur] video").readyState>=2'},
+      clic('[data-revoir]'),{attendre:350},voir('[data-projecteur] canvas:not([hidden])'),capture('projection'),
+      clic('[data-resoudre]'),{jusqua:'document.querySelector("[data-resoudre]").textContent==="Rouvrir"'},
+      onglet('protection'),voir('[data-protection] canvas'),{jusqua:'document.querySelector("[data-protection] video").readyState>=2'},
+      {js:'document.querySelector("[data-protection]").scrollIntoView({block:"center"})'},
+      {glisser:{de:pointe(.15,.1),vers:pointe(.45,.7)}},voir('[data-masquer]:checked'),capture('masque'),
+      bouton('sauver'),{jusqua:'document.querySelector(".real-etat").textContent.includes("Masques enregistrés")'},clic('[data-confirme]'),voir('[data-confirme]:checked'),bouton('exporter'),{attendre:1800},capture('exportmasque'),{js:'document.querySelector(".real-etat").textContent',dire:'Masque'},voir('[data-resultat] video'),
       onglet('memoire'),voir('[data-observer]'),clic('[data-observer]'),clic('[data-suivre]'),bouton('options'),
       voir('[data-real=episode]'),bouton('episode'),voir('[data-fiche=episode0]'),capture('memoire'),
       bouton('comparer'),voir('[data-reprises] h5'),clic('[data-fiche=episode0] summary'),voir('[data-fiche=episode0][open]'),bouton('effacer0'),{jusqua:'!document.querySelector("[data-fiche=episode0]")'},

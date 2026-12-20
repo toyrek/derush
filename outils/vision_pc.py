@@ -589,6 +589,38 @@ def etat():
     return r
 
 
+def protection(dossier):
+    """Repères sur les images choisies. Reconnaissance du texte sur une image sur deux."""
+    import cv2
+    fichiers = sorted(f for f in os.listdir(dossier) if f.endswith(".jpg"))
+    images, incomplet = [], False
+    try:
+        cascade = cv2.CascadeClassifier(os.path.join(cv2.data.haarcascades, "haarcascade_russian_plate_number.xml"))
+        if cascade.empty():
+            cascade = None
+    except (AttributeError, cv2.error, OSError):
+        cascade = None
+    for i, nom in enumerate(fichiers):
+        chemin_image = os.path.join(dossier, nom)
+        img = lire_image(chemin_image)
+        image = {"fichier": nom, "lignes": [], "plaques": [], "visages": []}
+        if img is not None:
+            h, l = img.shape[:2]
+            image["visages"] = visages(img)
+            if cascade is not None:
+                gris = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+                for x, y, w, b in cascade.detectMultiScale(gris, 1.12, 4, minSize=(40, 12)):
+                    image["plaques"].append(boite(x / l, y / h, w / l, b / h, .6))
+            if i % 2 == 0 and not incomplet:
+                try:
+                    image["lignes"] = [{k: ligne[k] for k in ("x", "y", "l", "h", "t")} for ligne in lire_texte(chemin_image)]
+                except Exception:
+                    incomplet = True
+        images.append(image)
+        progres(i + 1, len(fichiers))
+    return {"images": images, "ocr_incomplet": incomplet, "plaques": cascade is not None}
+
+
 def main():
     a = sys.argv[1:]
     if a[:1] == ["version"]:
@@ -597,8 +629,8 @@ def main():
     if a[:1] == ["etat"]:
         print(json.dumps(etat()))
         return
-    if len(a) >= 2 and a[0] in ("cadrage", "etiquettes", "preparer-etiquettes"):
-        r = {"cadrage": cadrage, "etiquettes": etiquettes, "preparer-etiquettes": preparer_etiquettes}[a[0]](a[1])
+    if len(a) >= 2 and a[0] in ("cadrage", "etiquettes", "preparer-etiquettes", "protection"):
+        r = {"cadrage": cadrage, "protection": protection, "etiquettes": etiquettes, "preparer-etiquettes": preparer_etiquettes}[a[0]](a[1])
         sys.stdout.write(json.dumps(r))
         sys.stdout.flush()
         return

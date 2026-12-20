@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>Projection privée · Dérush</title>
+  <link rel="stylesheet" href="/salle.css">
+  <script type="module" src="/salle.js"></script>
+</head>
+<body>
+  <main>
+    <header><b><i aria-hidden="true"></i>DÉRUSH</b><span>Projection privée</span></header>
+    <section id="accueil">
+      <h1>Un film à découvrir</h1>
+      <p>Cette invitation personnelle ouvre une séance sur cet appareil. Le film reste privé. Merci de garder le lien pour toi.</p>
+      <p>Seuls les retours que tu choisis d’envoyer sont gardés sur l’ordinateur du monteur, avec ton pseudo et l’instant du film. Tu peux les retirer pendant la séance.</p>
+      <button id="entrer" class="principal" hidden>Entrer dans la salle</button>
+    </section>
+    <section id="salle" hidden>
+      <div class="bande"><strong id="nom"></strong><small id="fin"></small></div>
+      <video playsinline controls controlslist="nodownload" preload="metadata"></video>
+      <div class="bande"><h1>Ton avis sur ce passage</h1><output id="horloge">0:00</output></div>
+      <div id="actions">
+        <button data-avis="aime"><span aria-hidden="true">♥</span> J’aime</button>
+        <button data-avis="decroche"><span aria-hidden="true">↘</span> Je décroche</button>
+        <button data-avis="confus"><span aria-hidden="true">?</span> Pas clair</button>
+      </div>
+      <button id="commenter">+ Écrire une remarque</button>
+      <form hidden>
+        <label for="texte">Remarque à <output id="instant"></output></label>
+        <textarea id="texte" required maxlength="400" rows="3" placeholder="Qu’aimerais-tu préciser ?"></textarea>
+        <div class="boutons"><button type="button" id="annuler">Annuler</button><button type="submit" class="principal">Envoyer</button></div>
+      </form>
+    </section>
+    <p id="statut" role="status"></p>
+    <section id="historique" hidden><h2>Tes retours</h2><ol></ol></section>
+  </main>
+</body>
+</html>

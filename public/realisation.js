@@ -1,6 +1,9 @@
 // Outils ouverts à la demande. Les commandes gardent le projet et la vidéo du clic.
 import {realisateur,reactions} from './realisateur.js';
 import {inspiration,sourcesRecit} from './inspiration.js';
+import {projectionPrivee} from './projection-privee.js';
+import {assistantTournage} from './assistant-tournage.js';
+import {protectionFilm} from './protection-film.js';
 import {memoireMontage} from './memoire-montage.js';
 import {carteTrajet} from './carte-trajet.js';
 const attente=ms=>new Promise(ok=>setTimeout(ok,ms));
@@ -8,6 +11,7 @@ const temps=t=>Number(t).toLocaleString('fr-FR',{maximumFractionDigits:2})+' s';
 const mois=n=>Math.round(n/104857.6)/10+' Mo';
 const rubriques=[
   ['scenario','Réalisateur',realisateur],
+  ['tournage','À tourner',assistantTournage],
   ['reference','Vidéo de référence',inspiration],
   ['reactions','Réactions',reactions],
   ['carte','Carte du voyage',carteTrajet],
@@ -17,6 +21,8 @@ const rubriques=[
   ['brief','Contrôle du brief',brief],
   ['diagnostic','Diagnostic',diagnostic],
   ['memoire','Ma mémoire',memoireMontage],
+  ['protection','Protéger le film',protectionFilm],
+  ['projection','Projection privée',projectionPrivee],
 ];
 
 export async function ouvrirRealisation(o,onglet='apercu',options={}){
@@ -72,7 +78,7 @@ export async function ouvrirRealisation(o,onglet='apercu',options={}){
         if(r.etat==='erreur')throw Error(r.erreur||'Lecture impossible.');
         if(r.etat==='fini'){statut();return r.resultat;}
         statut(annonce+(r.etat==='attente'?' · en attente':r.progression?' · '+Math.round(r.progression*100)+' %':''));
-        if(params.avis){
+        if(params.avis||params.annulable){
           const stop=document.createElement('button');stop.className='btn petit';stop.textContent='Arrêter';
           stop.onclick=()=>demander('arreter',{id}).catch(()=>{});message.append(' ',stop);
         }

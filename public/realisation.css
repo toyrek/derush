@@ -89,3 +89,33 @@
 }
 
 .real-corps [hidden] { display:none !important; }
+
+.real-corps [data-protection] { position:relative; margin:0 auto; max-width:100%; overflow:hidden; background:#000; }
+.real-corps [data-protection] :is(video,canvas) { position:absolute; inset:0; width:100%; height:100%; }
+.real-corps [data-protection] canvas { touch-action:none; cursor:crosshair; }
+.real-corps [data-zones] { max-height:270px; overflow:auto; position:relative; }
+.real-corps [data-zones] [aria-current=true] { color:var(--action); background:var(--choix); }
+.real-transport input { flex:1; min-width:90px; }
+.real-transport b { min-width:72px; }
+
+.real-prise { display:grid; grid-template-columns:20px minmax(0,1fr) auto; align-items:center; gap:9px; margin:9px 0; }
+.real-prise label { display:grid; gap:4px; }
+.real-prise:has(:checked) label { opacity:.64; }
+.real-ligne [data-nouveau] { flex:1; }
+
+.real-projecteur{position:relative;width:fit-content;max-width:100%;margin:12px auto}
+.real-projecteur video{display:block;max-height:36vh;max-width:100%;border-radius:8px;background:#000}
+.real-projecteur canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.real-invitation svg{width:128px;height:128px;background:white;fill:#111;shape-rendering:crispEdges;border-radius:4px}
+.real-invitation div{min-width:0;flex:1}
+.real-liste-avis>div{border-top:1px solid var(--ligne);padding-top:8px}
+.real-liste-avis span{flex:1;min-width:120px}
+.real-courbe,.real-liste-avis{overflow:auto;max-height:295px;margin-bottom:16px}
+.real-courbe .btn{width:100%;display:flex;align-items:center;gap:12px;margin:4px 0}
+.real-courbe time{min-width:40px;font-variant-numeric:tabular-nums}
+.real-courbe .btn>span{display:flex;gap:3px;flex:1;flex-wrap:wrap}
+.real-courbe span span{border-radius:4px;min-width:85px;font-size:12px;padding:4px}
+.real-avis-aime{background:#216553;color:#fff}
+.real-avis-decroche{background:#923f38;color:#fff}
+.real-avis-confus{background:#835716;color:#fff}
+.real-avis-note{background:#434e70;color:#fff}
