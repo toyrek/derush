@@ -1,5 +1,6 @@
 // Une pancarte de test, une zone en mouvement et un son synthétique. Rien ne sort du PC.
 // --vision lit aussi la pancarte avec le moteur du dossier ESSAI_VISION_SUPPORT.
+// --visage <image> ajoute le test sur la photo fixe astronaut.png de scikit-image.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -22,7 +23,7 @@ try{
   const file=new FileDAttente();
   const nom='panneau.mp4',dossier=path.join(P.racine,'vidéos'),fichier=path.join(dossier,nom);
   fs.mkdirSync(dossier,{recursive:true});
-  const etiquette=vision?",drawtext=fontcolor=black:fontsize=39:text='TEST@EXAMPLE.ORG':x=68:y=235":'';
+  const etiquette=vision?",drawtext=fontcolor=black:fontsize=39:text='TEST@EXAMPLE.ORG':x=68:y=235,drawtext=fontcolor=black:fontsize=44:text='AA-123-BB':x=330:y=26":'';
   await lancer(FFMPEG,['-v','error','-nostdin','-f','lavfi','-i','color=white:size=640x360:rate=25:d=3',
     '-f','lavfi','-i','color=red:size=80x80:rate=25:d=3,drawgrid=width=20:height=20:color=black:thickness=4',
     '-f','lavfi','-i','sine=frequency=445:duration=3','-filter_complex',"[0:v][1:v]overlay=x='40+100*t':y=80"+etiquette,
@@ -77,6 +78,19 @@ try{
     assert.equal(resultat.images,8);
     assert.ok(resultat.masques.some(m=>m.type==='Adresse'),JSON.stringify(resultat).slice(0,600));
     assert.ok(!JSON.stringify(resultat).includes('EXAMPLE'));
-    console.log('✓ Moteur Vision hors ligne. Adresse factice repérée sur le film synthétique.');
+    assert.ok(resultat.masques.some(m=>m.type==='Plaque'),JSON.stringify(resultat).slice(0,600));
+    assert.ok(!JSON.stringify(resultat).includes('123-BB'));
+    console.log('✓ Moteur Vision hors ligne. Adresse et plaque fictives repérées sur le film synthétique.');
+    if(process.argv.includes('--visage')){
+      const {analyserProtection}=await import('../lib/protection-film.mjs');
+      const photo=path.resolve(process.argv[process.argv.indexOf('--visage')+1]);
+      const {masques,images}=await analyserProtection(photo,{debut:0,fin:.2},()=>{},new AbortController().signal);
+      assert.equal(images,1);
+      const visage=masques.find(m=>m.type==='Visage');
+      assert.ok(visage&&!visage.retenu);
+      const {x,y,l,h}=visage.points[0];
+      assert.ok(x<.44&&x+l>.44&&y<.22&&y+h>.22);
+      console.log('✓ La détection retrouve le visage sur la photo fixe de référence. Le masque reste à valider.');
+    }
   }
 }finally{await effacer(T);}

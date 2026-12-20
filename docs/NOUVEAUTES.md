@@ -22,7 +22,7 @@
 - Anime une carte du voyage à partir de lieux saisis ou de positions GPS lues dans les vidéos choisies. Confirme les étapes avant la création d’une copie.
 
 **14.3.0 — Revoir les retouches.** Dans Outils → Réalisation, passe directement aux différences entre deux MP4.
-- Vérifie le brief sur le film livré, ligne par ligne. Ajoute tes consignes et tes décisions. Si tu le souhaites, demande un avis sur la transcription et les planches à ton IA.
+- Vérifie le brief sur le film livré, ligne par ligne. Tu peux activer un contrôle local pour les prochaines livraisons. Ajoute tes consignes et tes décisions. Si tu le souhaites, demande un avis sur la transcription et les planches à ton IA.
 - Calcule un aperçu autour de la coupe avec le moteur du film final. Le lecteur du montage fait aussi entendre un son qui commence avant son image ou qui continue après.
 - Dans « Créer la vidéo », garde les parties inchangées pour les prochains rendus. Le bilan compte les images réutilisées. Le diagnostic aide à retrouver un rush ou à corriger un échec.
 - Dans Outils, le mode débutant réduit les commandes visibles. « Tous les outils » rétablit la disposition précédente.

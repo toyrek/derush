@@ -2,6 +2,8 @@
 
 Pour un premier essai, choisis six à dix rushes d’un même tournage, dont une question, sa réponse, une réaction et quelques plans d’ambiance. Dans **Médias**, clique sur **Dérusher**. Tu peux aussi travailler sur tout le projet.
 
+Pour préparer un scénario illustré, faire vérifier le brief, comparer les livraisons et traduire une copie, suis aussi le [guide de Réalisation](REALISATION.md).
+
 ## Vérifier les regards et les raccords
 
 Clique sur **Planche** dans le dérushage. Chaque ligne affiche le début, le milieu et la fin d’un extrait du rush. Clique sur l’une des trois images pour ouvrir le lecteur en pause au temps indiqué. Clique sur la phrase pour l’entendre. **Voir autour** lit aussi jusqu’à deux secondes avant et après le passage. Un repère te dit quand la lecture entre dans la coupe et quand elle en sort. **Extrait seul** rétablit les bornes. Compare par exemple le regard à la fin de la question et celui au début de la réponse. **Ma coupe** ramène à la liste sans changer l’ordre.

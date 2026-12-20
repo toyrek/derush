@@ -21,13 +21,15 @@ Dérush restera gratuit et open source. Les services tiers peuvent avoir leurs p
 
 ## Réalisation
 
-Dans **Outils → Réalisation** ou avec Ctrl K (⌘ K), retrouve les étapes de création et de vérification. Pour alléger l’écran, active **Outils → Mode débutant**. Les réglages de la timeline restent en place. **Tous les outils** te ramène à ta disposition.
+Le [guide du premier plan à la dernière version](REALISATION.md) propose un essai sur « Japon en train ». Tu y trouveras le scénario et la voix, les lieux, l’assistant de tournage, la mémoire, les masques, la projection privée, les histoires du voyage et les versions internationales.
+
+Dans **Outils → Réalisation** ou avec Ctrl K (⌘ K), retrouve les étapes de création et de vérification. Pour alléger l’écran, active **Outils → Mode débutant**. Les réglages de la timeline restent en place. **Revenir à tous les outils** te ramène à ta disposition.
 
 ### Vérifier une retouche
 
 - **Aperçu final** calcule de deux images à trente secondes de la vidéo ouverte, autour de la tête de lecture. Ajuste les deux bornes puis clique sur **Calculer l’extrait**. Le lecteur utilise la composition complète et règle le niveau du son sur ce passage. Le fichier temporaire disparaît à l’aperçu suivant ou après une demi-heure dans la session.
 - **Retouches** compare deux MP4 livrés, y compris sans carte des rushes. Dérush rapproche des images réduites et les niveaux et variations du son, environ douze fois par seconde sur un film court. La résolution temporelle diminue sur un film long. Écoute avant et après chaque retouche avec une courte marge. Un décalage, un changement de compression ou une retouche très petite peuvent fausser ces repères. Pour une lecture continue utilise **Atelier → Passages**.
-- **Contrôle du brief** relit la durée et les dimensions du MP4. Ajoute par exemple « Moins de 60 secondes », « Vertical », « Dire : Kamakura », « Ne pas dire : samedi » ou « Silence max 2 s », une demande par ligne. Les mots viennent de la transcription disponible sur ce poste. Les silences se mesurent à partir de 0,6 s à −40 dB. La lecture par l’IA est facultative et lui donne le brief, des planches de cette livraison et les phrases reconnues. Ses indices restent à vérifier. Valide ou demande une reprise ligne par ligne. Le bouton de correction prépare un brouillon. Une autre version du MP4 ou un brief modifié demande une nouvelle lecture.
+- **Contrôle du brief** relit la durée et les dimensions du MP4. Tu peux aussi activer la vérification locale des prochaines livraisons de la vidéo ouverte. Ajoute par exemple « Moins de 60 secondes », « Vertical », « Dire : Kamakura », « Ne pas dire : samedi » ou « Silence max 2 s », une demande par ligne. Les mots viennent de la transcription disponible sur ce poste. Les silences se mesurent à partir de 0,6 s à −40 dB. La lecture par l’IA est facultative et lui donne le brief, des planches de cette livraison et les phrases reconnues. Ses indices restent à vérifier. Valide ou demande une reprise ligne par ligne. Le bouton de correction prépare un brouillon. Une autre version du MP4 ou un brief modifié demande une nouvelle lecture.
 - **Diagnostic** rapproche le dernier échec de la file des médias absents et du moteur de rendu. Aucun compte n’est changé.
 
 ### Reprendre les parties déjà rendues
