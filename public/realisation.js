@@ -127,7 +127,7 @@ function diagnostic({page,etat,esc,bouton,cliquer,ouvrir,demander,fermer,aller,s
   page('Les vérifications restent sur ton ordinateur. Choisis toi-même les gestes à faire.',
     (etat.erreur?`<details><summary>Dernière erreur de rendu ou de lecture</summary><p>${esc(etat.erreur)}</p></details>`:'')+
     (etat.pistes.map((p,i)=>`<div class="real-fiche"><b>${esc(p.cause)}</b><p>${esc(p.geste)}</p>${bouton('a'+i,titres[p.action])}</div>`).join('') || '<p class="real-ok">Aucun problème repéré dans les fichiers du projet ou le moteur de rendu.</p>')+
-    `<div class="real-fiche" data-cache><h5>Cache de ce projet</h5><p>${etat.cache.nombre} fragment(s) · ${mois(etat.cache.octets)}. Les rushes et les MP4 restent en place.</p>${bouton('vider','Vider le cache des rendus')}</div>`);
+    `<div class="real-fiche" data-cache><h5>Cache de ce projet</h5><p>${etat.cache.nombre} fragment${etat.cache.nombre>1?'s':''} · ${mois(etat.cache.octets)}. Les rushes et les MP4 restent en place.</p>${bouton('vider','Vider le cache des rendus')}</div>`);
   etat.pistes.forEach((p,i)=>cliquer('a'+i,()=>{
     if(p.action==='apercu')return ouvrir('apercu');
     if(p.action==='cache')return lire('[data-cache]').scrollIntoView();
@@ -145,7 +145,12 @@ function retouches({page,etat,select,bouton,cliquer,lire,film,url,effectuer,stat
     `<div class="real-duo">${select('avant','Avant',1)}${select('apres','Après')}</div>${bouton('chercher','Repérer les retouches',true)}
     <div data-retouches></div>`);
   let numero=0;
-  const couper=()=>{numero++;lire('video')?.pause();};
+  const couper=()=>{
+    numero++;
+    const v=lire('video');
+    if(v){v.onloadedmetadata=v.ontimeupdate=v.onended=null;v.pause();}
+    const ici=lire('[data-ici]');if(ici)ici.textContent='';
+  };
   nettoyer(couper);
   for(const s of lire('[data-retouches]').parentElement.querySelectorAll('select'))s.onchange=()=>{couper();lire('[data-retouches]').replaceChildren();};
   cliquer('chercher',async()=>{
@@ -155,9 +160,18 @@ function retouches({page,etat,select,bouton,cliquer,lire,film,url,effectuer,stat
     const r=await effectuer('comparer',{avant:a,apres:b},'Comparaison des fichiers…');
     if(a!==film('avant')||b!==film('apres'))return;
     const p=r.plages;
-    lire('[data-retouches]').innerHTML=`<p>${p.length?p.length+' passage(s) repéré(s)':'Aucune différence repérée'} · Une mesure toutes les ${temps(r.pas)}. Une retouche très brève peut passer inaperçue.</p>`+
+    const bilan=p.length>1?p.length+' passages repérés':p.length?'1 passage repéré':'Aucune différence repérée';
+    // Quand les deux films ont le même minutage, une seule plage suffit.
+    const intervalle=([de,a])=>de===a?'à '+temps(de):'de '+temps(de)+' à '+temps(a);
+    function bornes({avant,apres}){
+      if(avant[0]===apres[0]&&avant[1]===apres[1])return intervalle(avant);
+      if(avant[0]===avant[1])return 'Après · '+intervalle(apres);
+      if(apres[0]===apres[1])return 'Avant · '+intervalle(avant);
+      return 'Avant '+intervalle(avant)+' · Après '+intervalle(apres);
+    }
+    lire('[data-retouches]').innerHTML=`<p>${bilan} · Une mesure toutes les ${temps(r.pas)}. Une retouche très brève peut passer inaperçue.</p>`+
       (p.length?`<video controls playsinline class="real-film"></video><div class="real-ligne">${bouton('tout','Lire les retouches',true)}${bouton('stop','Arrêter')}<span data-ici></span></div>
-       <div class="real-passages">${p.map((x,i)=>bouton('p'+i,(i+1)+' · '+x.raison+' · '+temps(x.avant[0])+' → '+temps(x.apres[0]))).join('')}</div>`:'');
+       <div class="real-passages">${p.map((x,i)=>bouton('p'+i,(i+1)+' · '+x.raison+' · '+bornes(x))).join('')}</div>`:'');
     if(!p.length)return;
     const v=lire('video'),ici=lire('[data-ici]');
     function jouer(k,seul){
@@ -167,14 +181,14 @@ function retouches({page,etat,select,bouton,cliquer,lire,film,url,effectuer,stat
         if(n!==numero||!v.isConnected)return;
         v.ontimeupdate=null;v.onended=null;v.pause();
         const x=suite.shift();
-        if(!x){ici.textContent='Fin des retouches';return;}
+        if(!x){couper();ici.textContent='Fin des retouches';return;}
         const avant=x.cote==='avant';
         ici.textContent=(avant?'Avant':'Après')+' · '+x.rang+' / '+p.length;
         const fin=Math.min(r[x.cote],x.plage[1]+.45);
         v.onloadedmetadata=()=>{
           if(n!==numero)return;
           v.currentTime=Math.max(0,x.plage[0]-.45);
-          v.ontimeupdate=()=>{if(v.currentTime>=fin-.025)suivant();};
+          v.ontimeupdate=()=>{if(v.currentTime>=fin-.025&&n===numero)suivant();};
           v.onended=suivant;
           v.play().catch(()=>{if(n===numero)statut('Appuie sur lecture pour poursuivre.');});
         };
