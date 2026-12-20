@@ -80,6 +80,7 @@ try{
     const m=P.d.medias[1];
     Object.assign(m,await sonder(chemin),{chemin});
     Object.assign(P.d.montage[1],{entree:1,sortie:3,son:{actif:true,avant_s:.6,apres_s:.6,gain_db:-3}});
+    fs.writeFileSync(path.join(P.dossierMedia(m.id),'mots.json'),JSON.stringify({mots:[{t:'[rires]',d:1,f:1.6,ev:true}]}));
     P.sauver();
     const cle=randomBytes(24).toString('hex');
     const ctx={P,file,natif:false,app:false,projetVivant:d=>P.racine===path.resolve(d)?P:null,fermer(){ctx.P=null;}};
@@ -100,6 +101,17 @@ try{
       bouton('tout'),{jusqua:'document.querySelector(".real-film")?.readyState>=2'},bouton('stop'),
       onglet('brief'),voir('[data-real=controler]'),bouton('controler'),voir('[data-choix="0"]'),capture('controle'),
       onglet('diagnostic'),voir('[data-cache]'),capture('diagnostic'),
+      onglet('reference'),voir('[data-real=analyser]'),bouton('analyser'),voir('[data-direction]'),capture('reference'),
+      onglet('reactions'),voir('[data-real=chercher]'),bouton('chercher'),voir('[data-real=retenir]'),bouton('retenir'),voir('[data-choix] .real-ok'),
+      onglet('scenario'),voir('[data-prop=voix]'),
+      {js:`(()=>{const t=document.querySelector('[data-prop=voix]');t.value='En 1890 à Tokyo.';t.dispatchEvent(new Event('input',{bubbles:true}));})()`},
+      bouton('valider'),voir('[data-real=texte]:enabled'),capture('scenario'),
+      bouton('sources'),voir('[data-fait]'),capture('sources'),bouton('scenario'),voir('[data-real=texte]:enabled'),
+      bouton('texte'),voir('[data-real=creer]:enabled'),
+      onglet('carte'),voir('[data-lieu]'),
+      {js:`[...document.querySelectorAll('[data-lieu]')].forEach((l,i)=>[...l.querySelectorAll('input')].forEach((e,j)=>{e.value=[['Tokyo',35.68,139.77],['Osaka',34.69,135.5]][i][j];e.dispatchEvent(new Event('input',{bubbles:true}));}))`},
+      bouton('voir'),voir('[data-accord]'),{attendre:1800},capture('carte'),clic('[data-accord]'),bouton('poser'),voir('#voile.cache'),
+      {js:'document.querySelector("#b-real-rapide").click()'},voir('[data-real=voir]'),
       clic('[data-fin]'),clic('#b-precis'),voir('#ecran-montage:not(.debutant)'),
       {js:'document.querySelector("#voile").classList.contains("cache")',dire:'Terminé'}
     ];

@@ -1,5 +1,12 @@
 # Dérush — ce qui est nouveau, version après version
 
+**14.4.0 — Préparer le film dans Réalisateur.** Ouvre Outils → Réalisation pour proposer un scénario avec tes images ou reprendre les plans de ta vidéo.
+- Remplace, raccourcis et réordonne les scènes. Valide les intentions, puis le texte complet. Dérush crée une nouvelle vidéo et son prompteur. Rien ne s’enregistre au micro sans ton clic.
+- Étudie le rythme et la palette d’une référence. Vision estime la taille des plans quand il trouve des visages. Demande à ton IA une lecture du récit si tu le souhaites.
+- Écoute les réactions repérées dans les mots, les sons indiqués et les descriptions. Ajoute les moments que tu veux garder.
+- Vérifie les faits du scénario ou du prompteur. Choisis les phrases pour lesquelles tu veux demander une recherche sur le web et note tes propres sources.
+- Anime une carte du voyage à partir de lieux saisis ou de positions GPS lues dans les vidéos choisies. Confirme les étapes avant la création d’une copie.
+
 **14.3.0 — Revoir les retouches.** Dans Outils → Réalisation, passe directement aux différences entre deux MP4.
 - Vérifie le brief sur le film livré, ligne par ligne. Ajoute tes consignes et tes décisions. Si tu le souhaites, demande un avis sur la transcription et les planches à ton IA.
 - Calcule un aperçu autour de la coupe avec le moteur du film final. Le lecteur du montage fait aussi entendre un son qui commence avant son image ou qui continue après.

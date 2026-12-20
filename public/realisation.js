@@ -1,8 +1,16 @@
 // Outils ouverts à la demande. Les commandes gardent le projet et la vidéo du clic.
+import {realisateur,reactions} from './realisateur.js';
+import {inspiration,sourcesRecit} from './inspiration.js';
+import {carteTrajet} from './carte-trajet.js';
 const attente=ms=>new Promise(ok=>setTimeout(ok,ms));
 const temps=t=>Number(t).toLocaleString('fr-FR',{maximumFractionDigits:2})+' s';
 const mois=n=>Math.round(n/104857.6)/10+' Mo';
 const rubriques=[
+  ['scenario','Réalisateur',realisateur],
+  ['reference','Vidéo de référence',inspiration],
+  ['reactions','Réactions',reactions],
+  ['carte','Carte du voyage',carteTrajet],
+  ['sources','Sources du récit',sourcesRecit],
   ['apercu','Aperçu final',apercu],
   ['retouches','Retouches',retouches],
   ['brief','Contrôle du brief',brief],
@@ -19,7 +27,7 @@ export async function ouvrirRealisation(o,onglet='apercu',options={}){
   f.classList.add('realisation');
   const message=f.querySelector('.real-etat'),zone=f.querySelector('.real-page');
   const actif=()=>zone.isConnected && cle()===c && projet()?.sequence===v;
-  let tour=0,nettoyage=null,travail=null;
+  let tour=0,nettoyage=null,travail=null,retenir=null;
   const statut=(texte='',erreur=false)=>{message.textContent=texte;message.classList.toggle('echec',erreur);};
   const bouton=(id,titre,principal=false)=>`<button type="button" class="btn${principal?' principal':''}" data-real="${esc(id)}">${esc(titre)}</button>`;
   const agir=(b,fn)=>{b.addEventListener('click',async ev=>{
@@ -30,10 +38,18 @@ export async function ouvrirRealisation(o,onglet='apercu',options={}){
   });};
   const cliquer=(id,fn)=>agir(zone.querySelector('[data-real="'+id+'"]'),fn);
   const pause=()=>zone.querySelectorAll('video,audio').forEach(el=>el.pause());
-  function nettoyer(){pause();nettoyage?.();nettoyage=null;}
-  const fermerIci=()=>{nettoyer();fermer();};
+  function nettoyer(){pause();nettoyage?.();nettoyage=null;retenir=null;}
+  function garder(fn){retenir=fn;}
+  function pret(suite){
+    if(!actif()||!retenir?.())return true;
+    statut('Des modifications sont en attente. Enregistre-les ou ',true);
+    const quitter=document.createElement('button');quitter.className='btn petit';quitter.textContent='Quitter sans enregistrer';
+    quitter.onclick=()=>{retenir=null;suite();};message.append(quitter);
+    return false;
+  }
+  const fermerIci=()=>{if(actif())fermer();else if(zone.isConnected)fermer();};
   f.querySelector('[data-fin]').onclick=fermerIci;
-  f.avantFermeture=()=>{nettoyer();return true;};
+  f.avantFermeture=()=>{if(!pret(fermerIci))return false;nettoyer();return true;};
   const donnees=()=>({projet_attendu:c,video_attendue:v});
   const demander=async(action,params={})=>{
     if(!actif())throw Error('Le montage a changé. Rouvre Réalisation.');
@@ -64,8 +80,9 @@ export async function ouvrirRealisation(o,onglet='apercu',options={}){
   };
   async function ouvrir(nom){
     if(travail)return statut('Attends la fin de la lecture avant de changer de rubrique.');
+    if(!pret(()=>ouvrir(nom)))return;
     const [id,titre,afficher]=rubriques.find(x=>x[0]===nom)??rubriques[0];
-    const n=++tour;nettoyer();statut('');zone.replaceChildren();
+    const n=++tour;nettoyer();statut('');zone.replaceChildren();zone.parentElement.scrollTop=0;
     for(const b of f.querySelectorAll('[data-onglet]'))b.setAttribute('aria-current',String(b.dataset.onglet===id));
     const lire=s=>zone.querySelector(s);
     try {
@@ -75,7 +92,7 @@ export async function ouvrirRealisation(o,onglet='apercu',options={}){
       const film=champ=>etat.films[Number(lire('[data-film="'+champ+'"]').value)];
       const url=x=>'/video?nom='+encodeURIComponent(x.nom)+'&j='+o.jeton;
       const page=(intro,html)=>{zone.innerHTML=`<h4>${esc(titre)}</h4><p class="real-intro">${esc(intro)}</p>`+html;};
-      await afficher({...o,actif:()=>actif()&&n===tour,P,c,v,zone,etat,options,lire,page,select,film,url,bouton,cliquer,agir,statut,ouvrir,demander,effectuer,
+      await afficher({...o,actif:()=>actif()&&n===tour,P,c,v,zone,etat,options,lire,page,select,film,url,bouton,cliquer,agir,statut,ouvrir,demander,effectuer,garder,
         nettoyer:fn=>{nettoyage=fn;},fermer:fermerIci,donnees,temps,maintenant:()=>actif()&&tour===n});
     }catch(e){if(actif()&&tour===n)statut(e.message,true);}
   }

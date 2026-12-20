@@ -71,6 +71,26 @@ try {
     assert.equal(fs.readdirSync(path.join(P.racine,'vidéos')).filter(x=>x.endsWith('.mp4')).length,3);
     await effacer(path.dirname(film));
     console.log('✓ Aperçu de 30 images autour de la coupe, sans créer de livraison.');
+    const lieux=[{nom:'Osaka',lat:34.69,lon:135.5},{nom:'Tokyo',lat:35.68,lon:139.77}];
+    const carte=await demander({action:'carte-voir',lieux});
+    await demander({action:'carte-poser',lieux,signature:carte.signature,confirme:true,debut:0,duree:2});
+    const pre=await demander({action:'apercu',de:0,a:1});
+    await file.vide();
+    const calcule=await demander({action:'suivre',id:pre.travail});
+    assert.equal(calcule.etat,'fini',calcule.erreur);
+    const carteMp4=fichierApercu(P,calcule.resultat.apercu);
+    const {FFMPEG}=await import('../lib/outils.mjs');
+    const images=await lancer(FFMPEG,['-v','error','-i',carteMp4,'-vf','fps=2,scale=256:144','-pix_fmt','rgb24','-f','rawvideo','-']);
+    const pixels=images.out;
+    assert.equal(pixels.length,2*256*144*3);
+    let fond=0,changements=0;
+    for(let i=0;i<pixels.length/2;i+=3){
+      if(Math.hypot(pixels[i]-10,pixels[i+1]-31,pixels[i+2]-44)<12)fond++;
+      if(Math.abs(pixels[i]-pixels[pixels.length/2+i])>60)changements++;
+    }
+    assert.ok(fond>2000&&changements>15,JSON.stringify({fond,changements}));
+    console.log('✓ La carte du Japon est bien animée dans le MP4.',{fond,changements});
+    await effacer(path.dirname(carteMp4));
     const vide=await fragmentsDuProjet(P,{vider:true});
     assert.equal(vide.nombre,0);
     console.log('✓ Trois exports du film de 16 s, son, images, retouche puis réemploi complet et nettoyage.');

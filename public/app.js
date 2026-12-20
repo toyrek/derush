@@ -5758,7 +5758,7 @@ async function realisation(onglet,options={}){
     const {ouvrirRealisation}=await import('./realisation.js');
     if(c!==ui.cleProjet||v!==P?.sequence)return;
     await ouvrirRealisation({api,esc,ic,projet:()=>P,cle:()=>ui.cleProjet,feuille,fermer:fermerFeuille,jeton:JETON,
-      lecture:prog.t,duree:seq.duree,creation:()=>feuilleCreer(),urlMedia,note,
+      lecture:prog.t,duree:seq.duree,creation:()=>feuilleCreer(),urlMedia,styleVignette,note,
       changerVideo:args=>changerSequencePreparee('/api/realisation',args),actualiser:relireProjet,
       brouillon:texte=>{montrerClaude(true);completerBrouillon(texte);},
       aller:action=>{
@@ -6506,6 +6506,7 @@ function inspecteurEffet(i) {
   const d = CATALOGUE[i.modele];
   const r = reglagesDe(i.modele, i.reglages);
   const champ = ([k, p]) => {
+    if (p.type === 'trace') return '';
     if (p.type === 'texte') return `<label class="champ"><span>${esc(p.nom)}</span><input data-reglage="${k}" value="${esc(r[k])}" placeholder="${esc(p.aide || '')}"></label>`;
     if (p.type === 'choix') return `<label class="champ"><span>${esc(p.nom)}</span><select data-reglage="${k}">${Object.entries(p.options).map(([v, n]) => option(v, n, r[k] === v)).join('')}</select></label>`;
     if (p.type === 'nombre') return `<label class="champ"><span>${esc(p.nom)} · <output>${esc(r[k])} ${esc(p.unite)}</output></span><input type="range" min="${p.min}" max="${p.max}" step="1" data-reglage="${k}" value="${esc(r[k])}" style="padding:0;border:0;background:none;accent-color:var(--accent-2)"></label>`;

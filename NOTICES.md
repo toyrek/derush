@@ -85,3 +85,11 @@ rien avec eux sans que tu le demandes.
 Openverse (WordPress) sert à chercher des sons libres, sans compte. Les sons gardent la licence de leurs auteurs : Dérush
 ne télécharge que le domaine public (CC0, marque du domaine public) et la licence CC BY, et note chaque crédit dans
 `CREDITS.md`, dans ta bibliothèque de sons.
+
+## Carte des trajets
+
+Le fond hors ligne utilise les [terres de Natural Earth au 1/50 millions](https://www.naturalearthdata.com/downloads/50m-physical-vectors/50m-land/),
+dans le [domaine public](https://www.naturalearthdata.com/about/terms-of-use/). Le script `outils/preparer-terres.mjs`
+arrondit les points au millième de degré et compresse les contours du
+[fichier de départ](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_land.geojson).
+Les traits entre les étapes illustrent une progression, sans décrire de chemin routier.

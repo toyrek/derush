@@ -118,6 +118,8 @@ export const CATALOGUE = {
 
   // 12.1 : une animation écrite en code par l'IA, fabriquée image par image par Dérush (lib/animations.mjs). Interne :
   // elle n'est pas dans la bibliothèque des effets ; l'aperçu et le kit la montrent depuis ses images, pas ce moteur.
+  itineraire: {nom:'Carte animée',categorie:'titre',duree:5,interne:true,description:'Les étapes d’un trajet confirmé dans Réalisation.',
+    reglages:{trace:{type:'trace',defaut:null},texte:texte('Titre'),theme:choix('Carte',{nuit:'Nuit',papier:'Papier'},'nuit')}},
   animation: {nom: 'Animation de l’IA', categorie: 'titre', duree: 3, interne: true, description: 'Une animation écrite par ton IA (titre animé, graphisme, carte…), image par image.', reglages: {}},
 
   'zoom-lent': {nom: 'Zoom lent', categorie: 'ambiance', duree: 3, description: 'L’image avance (ou recule) tout doucement.', reglages: {sens: choix('Sens', {avant: 'Vers l’avant', arriere: 'Vers l’arrière'}, 'avant'), force: FORCE}},
@@ -184,6 +186,7 @@ export function reglagesDe(modele, donnes = {}) {
     if (v == null) r[k] = p.defaut;
     else if (p.type === 'nombre') { const x = Number(v); r[k] = borner(Number.isFinite(x) ? x : p.defaut, p.min, p.max); }
     else if (p.type === 'choix') r[k] = typeof v === 'string' && Object.hasOwn(p.options, v) ? v : p.defaut;
+    else if (p.type === 'trace') r[k] = tracePropre(v);
     else if (p.type === 'texte') r[k] = typeof v === 'string' ? v : String(v);
     else r[k] = v;
   }
@@ -497,7 +500,86 @@ function entreeLettres(lettres, f, taille, pas = 1) {
   });
 }
 
+// Coordonnées de dessin entre 0 et 10 000. Le moteur du pack se suffit à lui-même.
+export function tracePropre(t) {
+  const valide=n=>Number.isInteger(n)&&n>=0&&n<=10000;
+  if(!Array.isArray(t?.points)||t.points.length<2||t.points.length>30||!Array.isArray(t.terres)||t.terres.length>3400)return null;
+  let total=0;
+  if(!t.points.every(p=>typeof p?.nom==='string'&&valide(p.x)&&valide(p.y))||
+     !t.terres.every(a=>Array.isArray(a)&&a.length>=6&&a.length%2===0&&(total+=a.length)<=20000&&a.every(valide)))return null;
+  return {points:t.points.map(p=>({x:p.x,y:p.y,nom:p.nom.slice(0,45)})),terres:t.terres.map(a=>[...a])};
+}
+
+export function dessinerItineraire(toile,r,avancement) {
+  const {width:l,height:h}=toile,ctx=toile.getContext('2d'),u=Math.min(l,h)/1000;
+  if(!r.trace)return;
+  const {points,terres}=r.trace;
+  const clair=r.theme==='papier';
+  const mer=clair?'#b8d7d9':'#0a1f2c',sol=clair?'#fff5d8':'#285263';
+  const accent=clair?'#d44724':'#ffb56e',texte=clair?'#1e2d38':'#fff8e9';
+  const x=v=>v*l/10000,y=v=>v*h/10000;
+  ctx.save();
+  ctx.fillStyle=mer;
+  ctx.fillRect(0,0,l,h);
+  ctx.beginPath();
+  for(const a of terres){
+    ctx.moveTo(x(a[0]),y(a[1]));
+    for(let i=2;i<a.length;i+=2)ctx.lineTo(x(a[i]),y(a[i+1]));
+    ctx.closePath();
+  }
+  ctx.fillStyle=sol;
+  ctx.fill('evenodd');
+  ctx.strokeStyle=clair?'#6da2a9':'#487380';ctx.lineWidth=u*1.6;ctx.stroke();
+  ctx.globalAlpha=.085;
+  ctx.beginPath();
+  for(let k=1;k<16;k++){ctx.moveTo(l*k/16,0);ctx.lineTo(l*k/16,h);ctx.moveTo(0,h*k/16);ctx.lineTo(l,h*k/16);}
+  ctx.strokeStyle=texte;ctx.lineWidth=u;ctx.stroke();ctx.globalAlpha=1;
+  const p=borner((avancement-.06)/.83,0,1)*(points.length-1);
+  const position=(a,b,t)=>{
+    const dx=x(b.x-a.x),dy=y(b.y-a.y),courbe=.42*t*(1-t);
+    return [x(a.x)+dx*t+dy*courbe,y(a.y)+dy*t-dx*courbe];
+  };
+  ctx.lineWidth=u*6;ctx.lineJoin='round';ctx.lineCap='round';
+  function chemin(progress){
+    ctx.beginPath();ctx.moveTo(x(points[0].x),y(points[0].y));
+    let ici=[x(points[0].x),y(points[0].y)];
+    for(let i=0;i<points.length-1&&i<progress;i++){
+      const limite=Math.min(1,progress-i);
+      for(let j=1;j<=32;j++){
+        ici=position(points[i],points[i+1],limite*j/32);
+        ctx.lineTo(...ici);
+      }
+    }
+    ctx.stroke();return ici;
+  }
+  ctx.strokeStyle=texte;ctx.globalAlpha=.48;ctx.setLineDash([6*u,14*u]);chemin(points.length-1);
+  ctx.globalAlpha=1;ctx.setLineDash([]);ctx.strokeStyle=accent;
+  const ici=chemin(p);
+  function point(a,b,rayon,couleur){ctx.fillStyle=couleur;ctx.beginPath();ctx.arc(a,b,rayon*u,0,2*Math.PI);ctx.fill();}
+  points.forEach((v,i)=>{point(x(v.x),y(v.y),12,mer);point(x(v.x),y(v.y),8,i<=p?accent:texte);});
+  ctx.globalAlpha=.24;point(...ici,32+6*Math.cos(8*Math.PI*avancement),accent);
+  ctx.globalAlpha=1;point(...ici,14,accent);point(...ici,6,mer);
+  const k=Math.min(points.length-2,Math.floor(p));
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=texte;
+  const police=(taille,poids=700)=>{ctx.font=`${poids} ${taille*u}px Montserrat, sans-serif`;};
+  police(31,600);
+  if(r.texte)ctx.fillText(String(r.texte).toUpperCase(),l*.5,h*.1,l*.84);
+  // Les deux extrémités du tronçon restent lisibles même si des lieux sont très proches.
+  const a=points[k],b=points[k+1];
+  police(45);
+  ctx.fillStyle=texte;ctx.fillText(a.nom+'  →  '+b.nom,l*.5,h*.87,l*.87);
+  ctx.fillStyle=accent;police(24);
+  ctx.fillText(String(k+1).padStart(2,'0')+'   /   '+String(points.length-1).padStart(2,'0'),l*.5,h*.94);
+  ctx.restore();
+}
+
 const FABRIQUES = {
+  itineraire(e,{L,H}) {
+    const toile=document.createElement('canvas');
+    toile.width=L;toile.height=H;
+    Object.assign(toile.style,{position:'absolute',inset:'0',width:'100%',height:'100%'});
+    return {el:toile,couche:'devant',maj:(t,duree)=>dessinerItineraire(toile,e.r,t/duree)};
+  },
   titre(e, env) {
     const {L, H, style, fps} = env;
     const r = e.r;
