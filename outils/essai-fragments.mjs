@@ -51,14 +51,22 @@ try {
     P.d.montage[0].couleur={exposition:25};
     const b=await rendre();
     assert.equal(b.fragments.reprises,300);
-    const c=await rendre();
-    assert.equal(c.fragments.reprises,480);
-    assert.ok((await fragmentsDuProjet(P)).nombre>=3);
-    const {commandeRealisation,fichierApercu}=await import('../lib/realisation.mjs');
+    const {commandeRealisation,fichierApercu,suivreLesLivraisons}=await import('../lib/realisation.mjs');
     const {FileDAttente}=await import('../lib/outils.mjs');
     const {cleProjetFenetre}=await import('../lib/commun.mjs');
     const file=new FileDAttente();
     const demander=a=>commandeRealisation(P,{video_attendue:P.d.sequence,projet_attendu:cleProjetFenetre(P.racine),...a},{file});
+    const fin=suivreLesLivraisons(file,p=>p===P);
+    await demander({action:'suivi-brief',actif:true});
+    const c=await rendre();
+    await file.vide();fin();
+    const verification=await demander({action:'bilan',film:{nom:c.nom,revision:c.revision}});
+    assert.ok(verification.bilan?.automatique);
+    assert.equal(verification.bilan.lignes.find(x=>x.type==='Durée')?.etat,'conforme');
+    console.log('✓ La livraison complète a déclenché la vérification automatique du brief.');
+    assert.equal(c.fragments.reprises,480);
+    assert.ok((await fragmentsDuProjet(P)).nombre>=3);
+
     const {travail}=await demander({action:'apercu',de:2.5,a:3.5});
     await file.vide();
     const etat=await demander({action:'suivre',id:travail});
@@ -71,6 +79,32 @@ try {
     assert.equal(fs.readdirSync(path.join(P.racine,'vidéos')).filter(x=>x.endsWith('.mp4')).length,3);
     await effacer(path.dirname(film));
     console.log('✓ Aperçu de 30 images autour de la coupe, sans créer de livraison.');
+    if(process.argv.includes('--comparer')){
+      const {FFMPEG}=await import('../lib/outils.mjs');
+      const complet=await creerVideo(P,{echelle:.25,lufs:null});
+      const lire=async(f,params)=>(await lancer(FFMPEG,['-nostdin','-v','error','-i',f.video,...params,'pipe:1'])).out;
+      const image=f=>lire(f,['-vf','scale=64:36','-pix_fmt','gray','-f','rawvideo']);
+      const son=f=>lire(f,['-vn','-ar','8000','-ac','1','-f','s16le']);
+      const [x,y,a,b]=await Promise.all([image(complet),image(c),son(complet),son(c)]);
+      assert.equal(x.length,480*64*36);assert.equal(x.length,y.length);
+      const ecarts=Array.from({length:480},(_,t)=>{
+        const dep=64*36*t;
+        let s=0;
+        for(let i=dep;i<dep+64*36;i++)s+=Math.abs(x[i]-y[i]);
+        return +(s/(64*36)).toFixed(2);
+      });
+      const accords=Array.from({length:16},(_,t)=>{
+        let ab=0,aa=0,bb=0;
+        for(let i=t*16000;i<(t+1)*16000&&i+1<Math.min(a.length,b.length);i+=2){
+          const x=a.readInt16LE(i),y=b.readInt16LE(i);
+          ab+=x*y;aa+=x*x;bb+=y*y;
+        }
+        return +(ab/Math.sqrt(aa*bb)).toFixed(4);
+      });
+      console.log('Comparaison au rendu complet, 480 images et 16 secondes de son',{ecartMax:Math.max(...ecarts),accords});
+      assert.ok(Math.max(...ecarts)<3);
+      assert.ok(accords.every(x=>x>.93));
+    }
     const lieux=[{nom:'Osaka',lat:34.69,lon:135.5},{nom:'Tokyo',lat:35.68,lon:139.77}];
     const carte=await demander({action:'carte-voir',lieux});
     await demander({action:'carte-poser',lieux,signature:carte.signature,confirme:true,debut:0,duree:2});

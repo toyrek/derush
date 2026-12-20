@@ -198,20 +198,36 @@ function retouches({page,etat,select,bouton,cliquer,lire,film,url,effectuer,stat
 }
 
 function brief({page,etat,select,bouton,cliquer,lire,film,url,effectuer,demander,statut,agir,esc,fermer,creation,brouillon,options,actif}){
+  const option=`<label class="real-option"><input type="checkbox" data-automatique ${etat.suivi.actif?'checked':''}>
+    Vérifier automatiquement les prochaines livraisons de cette vidéo sur cet ordinateur</label>
+    <p>Pour les rendus complets et les vidéos de ton IA, quand cette vidéo est ouverte. Mesures locales et transcription si Whisper est installé. Les consignes supplémentaires restent propres au MP4 choisi.</p>`;
+  function lierOption(){
+    const caseSuivi=lire('[data-automatique]');
+    caseSuivi.onchange=async()=>{
+      caseSuivi.disabled=true;
+      try{
+        etat.suivi=await demander('suivi-brief',{actif:caseSuivi.checked,revision:etat.suivi.revision});
+        if(actif())statut(etat.suivi.actif?'Contrôle local activé pour les prochaines livraisons de cette vidéo.':'Contrôle automatique désactivé.');
+      }catch(e){caseSuivi.checked=etat.suivi.actif;if(actif())statut(e.message,true);}
+      finally{caseSuivi.disabled=false;}
+    };
+  }
   if(!etat.films.length){
-    page('Le contrôle porte sur une vidéo livrée. Crée le premier MP4 du projet pour commencer.',bouton('creer','Créer la vidéo'));
+    page('Le contrôle porte sur une vidéo livrée. Crée le premier MP4 du projet pour commencer.',option+bouton('creer','Créer la vidéo'));
+    lierOption();
     return cliquer('creer',()=>{fermer();creation();});
   }
   page('Chaque ligne du brief est rapprochée du MP4 choisi. Tu gardes la décision finale.',
-    select('film','Livraison',Math.max(0,etat.films.findIndex(x=>x.nom===options.nom)))+
+    option+select('film','Livraison',Math.max(0,etat.films.findIndex(x=>x.nom===options.nom)))+
     `<label class="champ">Consignes supplémentaires, une par ligne<textarea rows="3" maxlength="6000" placeholder="Moins de 60 secondes&#10;Dire : Kamakura&#10;Silence max 2 s" data-consignes></textarea></label>
     <label class="real-option"><input type="checkbox" data-avis>Demander aussi l’avis de mon IA sur les images et la transcription avec mon forfait</label>
     ${bouton('controler','Vérifier le film',true)}<div data-rapport></div>`);
+  lierOption();
   const rendre=r=>{
     const f=film('film'),zone=lire('[data-rapport]');
     if(!r)return zone.replaceChildren();
     const suite=r.lignes.filter(l=>l.decision==='à reprendre'||(!l.decision&&l.etat==='écart'));
-    zone.innerHTML=`<video class="real-film" playsinline controls src="${url(f)}"></video>
+    zone.innerHTML=`${r.automatique?'<p class="real-ok">Contrôle automatique terminé</p>':''}<video class="real-film" playsinline controls src="${url(f)}"></video>
       <p>${r.lignes.filter(l=>l.decision==='validé').length} sur ${r.lignes.length} validées par toi · ${suite.length} à reprendre</p>
       ${r.limite?`<p>${esc(r.limite)}</p>`:''}${r.lignes.map((l,i)=>`<section class="real-fiche"><small>${esc(l.type)} · <b class="${l.etat==='conforme'?'real-ok':'real-reserve'}">${esc(l.etat)}</b></small>
       <h5>${esc(l.demande)}</h5><p>${l.avis?'Avis IA · '+esc(l.avis)+' · ':''}${esc(l.preuve)}</p><div class="real-ligne">
@@ -233,10 +249,23 @@ function brief({page,etat,select,bouton,cliquer,lire,film,url,effectuer,demander
     });
     if(suite.length)cliquer('corriger',()=>{fermer();brouillon('Corrige uniquement ces points de « '+f.nom+' » sur une nouvelle version. Conserve mes autres choix.\n'+suite.map(x=>'• '+x.demande+' ('+x.preuve+')').join('\n'));});
   };
+  let numero=0;
   async function charger(){
-    const f=film('film');rendre(null);
-    const {bilan}=await demander('bilan',{film:f});
-    if(actif()&&film('film')===f){lire('[data-consignes]').value=bilan?.consignes??'';rendre(bilan);}
+    const f=film('film'),n=++numero;rendre(null);
+    const zone=lire('[data-rapport]'),champ=lire('[data-consignes]'),controler=lire('[data-real="controler"]');
+    champ.value='';controler.disabled=true;
+    try{
+      while(actif()&&numero===n){
+        const {bilan,en_cours}=await demander('bilan',{film:f});
+        if(!actif()||numero!==n)return;
+        if(!en_cours||bilan){
+          if(!champ.value)champ.value=bilan?.consignes??'';
+          rendre(bilan);return;
+        }
+        zone.textContent='Contrôle automatique en cours…';
+        await new Promise(ok=>setTimeout(ok,950));
+      }
+    }finally{if(actif()&&numero===n)controler.disabled=false;}
   }
   lire('select').onchange=()=>charger().catch(e=>statut(e.message,true));
   cliquer('controler',async()=>{

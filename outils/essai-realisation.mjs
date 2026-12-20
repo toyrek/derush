@@ -26,10 +26,10 @@ const {FileDAttente,ffmpeg,effacer}=await import('../lib/outils.mjs');
 const {demarrerServeur}=await import('../lib/serveur.mjs');
 const {preparerJapon,sourcesJapon}=await import('../lib/demonstration.mjs');
 const {cleProjetFenetre}=await import('../lib/commun.mjs');
-const {commandeRealisation}=await import('../lib/realisation.mjs');
+const {commandeRealisation,suivreLesLivraisons}=await import('../lib/realisation.mjs');
 const {lireConsignes,reglesBrief,comparerFilms}=await import('../lib/lecture-film.mjs');
 const {lireAvisBrief}=await import('../lib/avis-realisation.mjs');
-const {fichierLivre}=await import('../lib/livraison.mjs');
+const {fichierLivre,signalerLivraison}=await import('../lib/livraison.mjs');
 let serveur;
 try{
   changerReglages({tuto_vu:true,accueil_vu:true});
@@ -63,6 +63,26 @@ try{
     assert.ok(Math.abs(x.plages[0].avant[0]-t)<.25,JSON.stringify(x));
   }
   await assert.rejects(comparerFilms(P,{avant:A,apres:{...C,revision:'ancienne'}}),/changé/);
+  const fin=suivreLesLivraisons(file,p=>p===P);
+  const annonce=(x,seq=P.d.sequence)=>signalerLivraison(P,seq,x.nom);
+  annonce(C);
+  assert.equal((await action('bilan',{film:C})).en_cours,false);
+  const opt=await action('suivi-brief',{actif:true});
+  annonce(C,'V888');
+  assert.equal((await action('bilan',{film:C})).en_cours,false);
+  annonce(C);annonce(C);
+  assert.equal((await action('bilan',{film:C})).en_cours,true);
+  await file.vide();
+  const controle=(await action('bilan',{film:C})).bilan;
+  assert.ok(controle.automatique&&controle.lignes.length);
+  assert.equal(file.etat().recents.filter(t=>t.meta.type==='controle-brief').length,1);
+  annonce(A);
+  await action('suivi-brief',{actif:false,revision:opt.revision});
+  await file.vide();
+  assert.equal((await action('bilan',{film:A})).bilan,null);
+  await assert.rejects(action('suivi-brief',{actif:true,revision:opt.revision}),/modification/);
+  fin();
+  console.log('✓ Suivi local de la livraison unique, choix de vidéo, retrait immédiat et refus d’une case périmée.');
   const {travail}=await action('brief',{film:B});
   await file.vide();
   const bilan=await action('suivre',{id:travail});
@@ -103,7 +123,7 @@ try{
       voir('#ecran-montage.debutant'),capture('simple'),clic('#b-real-rapide'),voir('[data-real=voir]'),
       capture('apercu'),onglet('retouches'),voir('[data-real=chercher]'),bouton('chercher'),voir('[data-real=tout]'),capture('retouches'),
       bouton('tout'),{jusqua:'document.querySelector(".real-film")?.readyState>=2'},bouton('stop'),
-      onglet('brief'),voir('[data-real=controler]'),bouton('controler'),voir('[data-choix="0"]'),capture('controle'),
+      onglet('brief'),voir('[data-real=controler]:enabled'),clic('[data-automatique]'),voir('[data-automatique]:checked:enabled'),clic('[data-automatique]'),voir('[data-automatique]:not(:checked):enabled'),bouton('controler'),voir('[data-choix="0"]'),capture('controle'),
       onglet('diagnostic'),voir('[data-cache]'),capture('diagnostic'),
       onglet('tournage'),voir('[data-actif]'),bouton('suggerer'),voir('[data-prise]'),clic('[data-actif]'),bouton('sauver'),
       {jusqua:'document.querySelector(".real-etat").textContent.includes("Liste disponible")'},capture('tournage'),
