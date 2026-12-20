@@ -1,5 +1,10 @@
 # Dérush — ce qui est nouveau, version après version
 
+**14.5.0 — Se souvenir de tes choix.** Dans Réalisation → Ma mémoire, choisis séparément ce que Dérush peut retenir dans chaque espace.
+- Après deux corrections similaires sur des éléments distincts, Dérush suggère une préférence. Accepte-la, corrige-la ou écarte-la. Seules les préférences acceptées guident les montages suivants.
+- Mémorise une vidéo ou les vlogs que tu valides. Retrouve les extraits réutilisés et les anecdotes proches. Les nouveaux récits du carnet évitent ces répétitions. Réalisateur permet de reprendre un passage si tu le souhaites.
+- Les deux choix sont désactivés au départ. Tu peux suspendre le suivi, oublier une fiche ou effacer cette mémoire sans supprimer de vidéo. L’espace « Personne » ne conserve rien.
+
 **14.4.0 — Préparer le film dans Réalisateur.** Ouvre Outils → Réalisation pour proposer un scénario avec tes images ou reprendre les plans de ta vidéo.
 - Remplace, raccourcis et réordonne les scènes. Valide les intentions, puis le texte complet. Dérush crée une nouvelle vidéo et son prompteur. Rien ne s’enregistre au micro sans ton clic.
 - Étudie le rythme et la palette d’une référence. Vision estime la taille des plans quand il trouve des visages. Demande à ton IA une lecture du récit si tu le souhaites.

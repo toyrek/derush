@@ -103,10 +103,10 @@ function atelierFactice(nom) {
  * Ouvre un carnet sur un tournage factice, lance l’essai avec ses gestes, et referme les carnets quoi qu’il arrive
  * (un montage factice resté en attente serait coupé).
  */
-async function avecCarnet(nom,essai) {
+async function avecCarnet(nom,essai,espace='neutre') {
   const atelier=atelierFactice(nom),tournage=tournageFactice('Tournage '+nom);
   try {
-    const {id}=atelier.c.creer(tournage);
+    const {id}=atelier.c.creer({...tournage,espace});
     // Les gestes lisent atelier.c à chaque appel : après un redémarrage, ils parlent aux nouveaux carnets.
     const fini=()=>atelier.c.attendre(id), vue=()=>atelier.c.vue(id);
     const agir=(geste,a)=>atelier.c.agir(id,geste,a);
@@ -354,6 +354,24 @@ try{
     await assert.rejects(ffmpegDuCarnet(['-stats_period','60',...longue],{silenceMax:1000}),/ne répondait plus/);
     assert.ok(Date.now()-debut<20000,'Deux minutes de vidéo ne doivent pas être encodées jusqu’au bout.');
     console.log('FFmpeg arrêté sur demande, puis sur un silence d’une seconde.');
+    const {commandeMemoire}=await import('../lib/memoire-montage.mjs');
+    const ouvert={d:{espace:'moi'}};
+    commandeMemoire(ouvert,{action:'memoire-options',espace:'moi',suivre:true});
+    await avecCarnet('memoire',async({vue,agir,version,monter,vu,fini})=>{
+      const [x]=vue().idees;
+      await monter(x);
+      assert.equal(commandeMemoire(ouvert,{action:'memoire-etat'}).episodes.length,0);
+      agir('valider',{...version(x),sans_note:true});
+      const m=commandeMemoire(ouvert,{action:'memoire-etat'});
+      assert.equal(m.episodes.length,1);
+      assert.equal(m.episodes[0].plans,2);
+      agir('proposer',{jour:x.jour});await fini();
+      const dernier=vu.demandes.at(-1);
+      assert.equal(dernier.jour,x.jour);
+      assert.equal(dernier.reperes[0].de,3);
+      commandeMemoire(ouvert,{action:'memoire-effacer',espace:'moi',revision:m.revision,confirme:true});
+    },'moi');
+    console.log('Le carnet mémorise uniquement les épisodes validés et écarte les intervalles utilisés.');
     for(const [titre,essai] of issues){await essai();console.log('Issue vérifiée : '+titre+'.');}
   }
   ok=true;

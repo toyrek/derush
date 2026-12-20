@@ -1038,7 +1038,8 @@ function sauver(immediat = false) {
     try {
       // `sequence` : la vidéo du projet que montre la timeline. Un enregistrement parti juste avant un changement de vidéo
       // n'écrase pas l'autre : le serveur ne pose pas son montage (sequence_ignoree)
-      const r = await api('PUT', '/api/projet', {titre: P.titre, langue: P.langue, brief: P.brief, sortie: P.sortie, export: P.export, montage: P.montage, superpositions: P.superpositions, indications: P.indications, marqueurs: P.marqueurs ?? [], compteurs: P.compteurs, style: P.style, sequence: P.sequence});
+      const r = await api('PUT', '/api/projet', {correction_manuelle:true, titre: P.titre, langue: P.langue, brief: P.brief, sortie: P.sortie, export: P.export, montage: P.montage, superpositions: P.superpositions, indications: P.indications, marqueurs: P.marqueurs ?? [], compteurs: P.compteurs, style: P.style, sequence: P.sequence});
+      if(r.preference&&P===pour)note('« '+r.preference.nom+' » revient dans tes retouches. Ouvre Réalisation → Ma mémoire pour donner ton avis.');
       if (r.sequence_ignoree && P === pour && !SQ.occupe()) {
         // la timeline montrait une autre vidéo que celle du serveur (ne devrait pas arriver) : on relit le projet
         await relireProjet();

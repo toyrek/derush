@@ -82,6 +82,7 @@ try{
     Object.assign(P.d.montage[1],{entree:1,sortie:3,son:{actif:true,avant_s:.6,apres_s:.6,gain_db:-3}});
     fs.writeFileSync(path.join(P.dossierMedia(m.id),'mots.json'),JSON.stringify({mots:[{t:'[rires]',d:1,f:1.6,ev:true}]}));
     P.sauver();
+    P.appliquer({espace:'moi'});
     const cle=randomBytes(24).toString('hex');
     const ctx={P,file,natif:false,app:false,projetVivant:d=>P.racine===path.resolve(d)?P:null,fermer(){ctx.P=null;}};
     ({serveur}=await demarrerServeur(ctx,{port:0,cle}));
@@ -101,6 +102,9 @@ try{
       bouton('tout'),{jusqua:'document.querySelector(".real-film")?.readyState>=2'},bouton('stop'),
       onglet('brief'),voir('[data-real=controler]'),bouton('controler'),voir('[data-choix="0"]'),capture('controle'),
       onglet('diagnostic'),voir('[data-cache]'),capture('diagnostic'),
+      onglet('memoire'),voir('[data-observer]'),clic('[data-observer]'),clic('[data-suivre]'),bouton('options'),
+      voir('[data-real=episode]'),bouton('episode'),voir('[data-fiche=episode0]'),capture('memoire'),
+      bouton('comparer'),voir('[data-reprises] h5'),clic('[data-fiche=episode0] summary'),voir('[data-fiche=episode0][open]'),bouton('effacer0'),{jusqua:'!document.querySelector("[data-fiche=episode0]")'},
       onglet('reference'),voir('[data-real=analyser]'),bouton('analyser'),voir('[data-direction]'),capture('reference'),
       onglet('reactions'),voir('[data-real=chercher]'),bouton('chercher'),voir('[data-real=retenir]'),bouton('retenir'),voir('[data-choix] .real-ok'),
       onglet('scenario'),voir('[data-prop=voix]'),

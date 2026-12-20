@@ -87,3 +87,5 @@
   .real-lieu .real-ligne { grid-column:3; }
   .real-lieu small { grid-column:2/4; }
 }
+
+.real-corps [hidden] { display:none !important; }

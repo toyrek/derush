@@ -21,7 +21,7 @@ export function rechercheProjet(c) {
     ['voix','Studio voix','Inviter, réécouter et caler des prises','micro','voix off distance micro prompteur enregistrer lien invite telephone'],
     ['ia','Montage avec l’IA','Écrire une demande sans l’envoyer','etincelle','monter chatgpt codex claude gemini prompt gpt astra assistant'],
     ['impact','Impact','Repérer les blancs et les réactions oubliées','onde','rythme tiktok tendances viralite retention silence pause qualite analyse'],
-    ['realisation','Réalisation','Préparer le scénario et vérifier le film','rendu','rendu cache extraits contrôle du brief diagnostic changements aperçu final scénario réalisateur sources référence carte du voyage GPS réactions'],
+    ['realisation','Réalisation','Préparer le scénario et vérifier le film','rendu','rendu cache extraits contrôle du brief diagnostic changements aperçu final scénario réalisateur sources référence carte du voyage GPS réactions mémoire préférences anecdotes épisodes'],
     ['debutant','Mode débutant','Alléger l’écran ou retrouver tous les outils','grille','simplifier interface simple'],
     ['atelier','Atelier','Comparer les versions et revoir les gestes','tableau','prises variantes historique chapitres'],
     ['exporter','Exporter la vidéo','Choisir la résolution et le fichier de sortie','rendu','rendu mp4 livraison'],

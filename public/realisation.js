@@ -1,6 +1,7 @@
 // Outils ouverts à la demande. Les commandes gardent le projet et la vidéo du clic.
 import {realisateur,reactions} from './realisateur.js';
 import {inspiration,sourcesRecit} from './inspiration.js';
+import {memoireMontage} from './memoire-montage.js';
 import {carteTrajet} from './carte-trajet.js';
 const attente=ms=>new Promise(ok=>setTimeout(ok,ms));
 const temps=t=>Number(t).toLocaleString('fr-FR',{maximumFractionDigits:2})+' s';
@@ -15,6 +16,7 @@ const rubriques=[
   ['retouches','Retouches',retouches],
   ['brief','Contrôle du brief',brief],
   ['diagnostic','Diagnostic',diagnostic],
+  ['memoire','Ma mémoire',memoireMontage],
 ];
 
 export async function ouvrirRealisation(o,onglet='apercu',options={}){

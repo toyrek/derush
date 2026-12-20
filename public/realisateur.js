@@ -51,6 +51,7 @@ export async function realisateur(o){
        <label>Cible (s) <input data-duree type="number" value="60" min="5" max="300"></label></div>
        <label class="champ"><span>Sujet, facultatif</span><input data-sujet maxlength="180" placeholder="Le premier trajet en train" value="${esc(r?.sujet||'')}"></label>
        ${etat.reference?`<label class="real-option"><input data-direction type="checkbox" checked> Suivre la direction de « ${esc(etat.reference.nom)} »</label>`:''}
+       ${etat.episodes?'<label class="real-option"><input data-inedits type="checkbox" checked> Écarter les passages déjà utilisés dans les épisodes mémorisés, sauf pour la reprise de la timeline</label>':''}
        ${etat.prompteur?'<label class="real-option"><input data-texte type="checkbox"> Reprendre les phrases déjà calées du prompteur</label>':''}
        <label class="real-option"><input data-avis type="checkbox"> Confier les descriptions, les paroles et le sujet à mon IA pour écrire les intentions et la voix off</label>
        <div class="real-ligne">${bouton('proposer','Proposer un scénario',true)}${bouton('reference','Étudier une référence')}</div>
@@ -59,7 +60,7 @@ export async function realisateur(o){
     cliquer('proposer',async()=>{
       if(modifie)await sauver();
       proposition=await o.effectuer('scenario-proposer',{mode:lire('[data-mode]').value,duree:+lire('[data-duree]').value,sujet:lire('[data-sujet]').value,
-        direction:lire('[data-direction]')?.checked,texte:lire('[data-texte]')?.checked,avis:lire('[data-avis]').checked},'Lecture des rushes…');
+        inedits:lire('[data-inedits]')?.checked,direction:lire('[data-direction]')?.checked,texte:lire('[data-texte]')?.checked,avis:lire('[data-avis]').checked},'Lecture des rushes…');
       if(!r?.scenes.length)return adopter();
       lire('[data-proposition]').innerHTML=`<p>${proposition.scenes.length} scènes. Ton scénario enregistré reste en place jusqu’à ton choix.</p>
          <div class="real-rail">${proposition.scenes.map(s=>`<div>${vignette(o,s)}<small>${esc(s.titre)}</small></div>`).join('')}</div>
