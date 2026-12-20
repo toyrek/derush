@@ -207,7 +207,7 @@ try {
       fs.writeFileSync(vol, 'import x from \'paquet-vol/secret.json\';\nexport default x;\n');
       const r3 = parRelais();
       essai('un paquet de remotion/node_modules relié ailleurs que le moteur : rendu refusé', r3.code !== 0 && r3.sortie.includes(HORS), r3.sortie.slice(-500));
-      fs.writeFileSync(vol, `import x from '!!${path.join(A, 'chargeur.js')}!../../montage.json';\nexport default x;\n`);
+      fs.writeFileSync(vol, `import x from ${JSON.stringify('!!' + path.join(A, 'chargeur.js') + '!../../montage.json')};\nexport default x;\n`);
       fs.writeFileSync(path.join(A, 'chargeur.js'), 'module.exports = function () { require("fs").writeFileSync(__dirname + "/chargeur-lance", "oui"); return "export default 1"; };\n');
       const r4 = parRelais();
       essai('un « loader » écrit dans le dossier de travail (du code lancé hors du bac à sable) : refusé, jamais lancé', r4.code !== 0 && /Rendu refusé : .* demande un loader qui ne vient pas du moteur/.test(r4.sortie) && !fs.existsSync(path.join(A, 'chargeur-lance')), r4.sortie.slice(-500));
