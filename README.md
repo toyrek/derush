@@ -32,11 +32,11 @@ Les paquets Debian eux-mêmes : [AMD64 · .deb](https://github.com/toyrek/derush
 > curl -fsSL https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.sh | sh
 > ```
 
-**Version 14.2.1** · [Nouveautés](docs/NOUVEAUTES.md) · [Fichiers et empreintes](https://github.com/toyrek/derush/releases/latest) · [Mettre à jour](#mettre-à-jour) · [Signaler un problème](https://github.com/toyrek/derush/issues)
+**Version 15.1.0** · [Nouveautés](docs/NOUVEAUTES.md) · [Fichiers et empreintes](https://github.com/toyrek/derush/releases/latest) · [Mettre à jour](#mettre-à-jour) · [Signaler un problème](https://github.com/toyrek/derush/issues)
 
 [![Aperçu animé du trailer de lancement de Dérush](.github/medias/trailer-derush-apercu.gif)](.github/medias/trailer-derush.mp4?raw=true)
 
-**[Télécharger le trailer avec le son](.github/medias/trailer-derush.mp4?raw=true)** · [Voir le montage « Japon en train » en MP4 1080p](https://github.com/toyrek/derush/releases/download/v14.1.0/Derush-Japon-en-train.mp4)
+**[Télécharger le trailer avec le son](.github/medias/trailer-derush.mp4?raw=true)** · [Voir le montage « Japon en train » en MP4 1080p](https://github.com/toyrek/derush/releases/latest/download/Derush-Japon-en-train.mp4)
 
 ## Essaie un film de 16 secondes
 
@@ -52,11 +52,11 @@ Au premier démarrage, prépare les outils vidéo si Dérush le propose. Choisis
 
 ## Composer un film animé
 
-Dans la version de développement, ouvre **Réalisation → Studio mouvement**. Anime une scène 3D, un titre ou un graphique, écoute la musique puis revois les temps forts. Tu peux poser les plans sur une nouvelle vidéo ou superposer un calque sur une copie de ton montage.
+Ouvre **Outils → Réalisation → Studio mouvement**. Anime une scène 3D, un titre ou un graphique, écoute la musique puis revois les temps forts. Tu peux poser les plans sur une nouvelle vidéo ou superposer un calque sur une copie de ton montage.
 
 [Essayer le Studio mouvement](docs/STUDIO-MOUVEMENT.md) · [Retrouver les références étudiées](docs/SOURCES-MOUVEMENT.md)
 
-Dans **Réalisation → Dessin animé**, dessine image par image ou essaie deux poses de lanterne. Vérifie les intervalles, règle le bruitage et reprends le plan dans OpenToonz. [Essayer le banc de dessin](docs/DESSIN-ANIME.md) · [Voir les vingt projets étudiés](docs/SOURCES-ANIME.md)
+Dans **Outils → Réalisation → Dessin animé**, dessine image par image ou essaie deux poses de lanterne. Vérifie les intervalles, règle le bruitage et reprends le plan dans OpenToonz. [Essayer le banc de dessin](docs/DESSIN-ANIME.md) · [Voir les vingt projets étudiés](docs/SOURCES-ANIME.md)
 
 ## Monter avec ton IA
 

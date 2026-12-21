@@ -1,6 +1,6 @@
 # Ton premier montage dans Dérush
 
-[Installer l’application](TELECHARGER.md) · [Voir le MP4 en 1080p avec le son](https://github.com/toyrek/derush/releases/download/v14.1.0/Derush-Japon-en-train.mp4) · [Manuel complet](MANUEL.md)
+[Installer l’application](TELECHARGER.md) · [Voir le MP4 en 1080p avec le son](https://github.com/toyrek/derush/releases/latest/download/Derush-Japon-en-train.mp4) · [Manuel complet](MANUEL.md)
 
 ## 1. Ouvre « Japon en train »
 

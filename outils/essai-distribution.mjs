@@ -79,6 +79,7 @@ try {
   console.log('✓ Inscription facultative, information avant le clic, accès direct et comptes existants.');
 
   verifier.equal(objet('package.json').version, VERSION);
+  verifier.equal(lire('README.md').match(/^\*\*Version ([\d.]+)\*\*/m)?.[1], VERSION, 'Version affichée sur GitHub');
   const note = lireNouveautes(lire('docs/NOUVEAUTES.md'), '0')[0];
   verifier.equal(note.version, VERSION);
   verifier.ok(note.titre && note.resume);
@@ -91,6 +92,9 @@ try {
   const pages = ['README.md', 'docs/TELECHARGER.md', 'docs/DISTRIBUTION.md'];
   const lien = nom => 'https://github.com/toyrek/derush/releases/latest/download/' + nom;
   for (const fichier of pages) verifier.ok(lire(fichier).includes(lien(SCRIPT_LINUX)), fichier + ' · ' + SCRIPT_LINUX);
+  for (const fichier of ['README.md', 'docs/PREMIER-MONTAGE.md']) {
+    verifier.ok(lire(fichier).includes(lien('Derush-Japon-en-train.mp4')), fichier + ' doit proposer la démo de la dernière version.');
+  }
   for (const fichier of pages) verifier.ok(lire(fichier).includes(lien(SCRIPT_MAC)), fichier + ' · ' + SCRIPT_MAC);
   for (const [cible, nom] of Object.entries(NOM_INSTALLATEUR)) {
     for (const fichier of pages) verifier.ok(lire(fichier).includes(lien(nom)), fichier + ' · ' + nom);
