@@ -30,7 +30,7 @@ Les fiches viennent de trois dépôts publics (`SOURCE.md` dit lesquels, et leur
 
 Tout le mode d'emploi de la commande : `derush-toile --help`.
 
-La compétence `animation-illustree` décrit les autres pages de départ. Choisis `personnage` ou `dessin` pour une scène illustrée, `pixel` ou `manga` pour un effet, `papier` pour un pli, `esquisse` pour p5.js, `icones` pour Kubai, `explication` pour un schéma, `motion-canvas` pour une scène programmée et `objet-3d` pour faire tourner la caméra autour d’un objet.
+La compétence `animation-illustree` décrit les autres pages de départ. Choisis `personnage` ou `dessin` pour une scène illustrée, `pixel` ou `manga` pour un effet, `papier` pour un pli, `esquisse` pour p5.js, `icones` pour Kubai, `explication` pour un schéma, `motion-canvas` pour une scène programmée et `objet-3d` pour faire tourner la caméra autour d’un objet. Avec `plateau`, découpe le film en plans, règle la caméra et cale les accents sonores dans `partition.js`. Chaque image peut se calculer séparément.
 
 ## Le contrat d'une toile
 
