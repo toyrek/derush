@@ -250,6 +250,7 @@ export function creerCreateur(o) {
         try {
           await api('POST', '/api/lien', {url: lien.dataset.lien});
           if (ouverte() && lien.closest('[data-service="elevenlabs"]')) note('Une fois inscrit, reviens ici et clique sur « Brancher mon compte ».');
+          if (ouverte() && lien.closest('[data-service="treg"]')) note('Une fois inscrit, reviens ici et clique sur « Relier mes réseaux ».');
         } catch (err) { note(err.message, true); }
         return;
       }

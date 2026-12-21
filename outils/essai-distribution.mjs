@@ -31,6 +31,14 @@ const {machine, lignesMachine, commandeDerush, optionsMachine, lignesOptions} = 
 try {
   const partenaire = liensAffilies();
   verifier.deepEqual(partenaire, objet('asso.json').liensAffilies);
+  verifier.equal(partenaire.treg, 'https://go.treg.to/yabai');
+  for (const treg of ['http://go.treg.to/yabai', 'https://go.treg.to.example.org/yabai', 'https://go.treg.to@example.org/yabai',
+    'https://partners.dub.co/programs/treg/links', 'https://treg.to/mcp/', 'https://go.treg.to/autre',
+    partenaire.treg + '?source=essai', partenaire.treg + '#fragment', partenaire.treg + '/', true, [partenaire.treg], null]) {
+    verifier.deepEqual(liensAffilies({liensAffilies: {...partenaire, treg}}), {elevenlabs: partenaire.elevenlabs});
+  }
+  verifier.deepEqual(liensAffilies({liensAffilies: Object.create(partenaire)}), {});
+  verifier.deepEqual(liensAffilies({liensAffilies: {treg: partenaire.treg}}), {treg: partenaire.treg});
   verifier.match(partenaire.elevenlabs, /^https:\/\/try\.elevenlabs\.io\/[a-zA-Z0-9_-]+$/);
   for (const valeur of ['http://try.elevenlabs.io/a', 'https://try.elevenlabs.io.exemple.fr/a', 'https://try.elevenlabs.io@example.invalid/a',
     partenaire.elevenlabs + '?x=2', partenaire.elevenlabs + '"', partenaire.elevenlabs + '#fragment', true, null]) {
@@ -47,12 +55,25 @@ try {
   verifier.match(afficher({}, {}), /elevenlabs\.io\/fr/);
   verifier.doesNotMatch(afficher({}, {}), /affilié|try\./);
   verifier.equal(inscription('inconnu', {}, partenaire, s => s), '');
-  verifier.match(inscription('treg', {}, partenaire, s => s), /data-lien="https:\/\/treg\.to"/);
-  for (const etat of [{pret: true}, {jeton: true}, {connecteur: {etat: 'connecte'}}]) {
-    verifier.equal(inscription('treg', etat, partenaire, s => s), '');
+  // Le lien de création de compte ne remplace ni la connexion ni la gestion de la clé.
+  const adresses = html => [...html.matchAll(/data-lien="([^"]+)"/g)].map(m => m[1]);
+  const direct = inscription('treg', {}, {}, s => s);
+  verifier.deepEqual(adresses(direct), ['https://treg.to']);
+  verifier.doesNotMatch(direct, /affilié|commission/);
+  const {treg} = partenaire;
+  const proposer = etat => inscription('treg', etat, {treg}, s => s);
+  const offre = proposer({});
+  verifier.match(offre, /Publicité · Lien affilié.*Dub.*clics.*Treg.*YABAÏ.*commission.*recharges.*six mois.*premier paiement/);
+  verifier.ok(offre.indexOf('commission') < offre.indexOf('data-lien='));
+  verifier.deepEqual(adresses(offre), [treg, 'https://treg.to']);
+  verifier.doesNotMatch(offre, /<(a |img|script|iframe)|href=|src=|onclick/);
+  for (const etat of [{pret: true}, {jeton: true}, {connecteur: {etat: 'connecte'}}, {erreur: true}, {attente: true}]) {
+    verifier.equal(proposer(etat), '');
   }
+  verifier.equal(inscription('treg', {}, Object.create({treg}), s => s), direct);
   verifier.ok(lire('README.md').includes(lire('docs/message-d-installation.txt').trim()));
   verifier.ok(lire('README.md').includes('(' + partenaire.elevenlabs + ')'));
+  verifier.ok(lire('README.md').includes('(' + partenaire.treg + ')'));
   for (const id of ['claude', 'codex', 'gemini']) verifier.match(renseignements(id), /data-lien="https:\/\//);
   for (const id of ['claude', 'codex', 'claude-code']) verifier.match(telechargement(id), /data-lien="https:\/\//);
   console.log('✓ Inscription facultative, information avant le clic, accès direct et comptes existants.');

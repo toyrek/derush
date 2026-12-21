@@ -6,6 +6,8 @@
 //   pub.ouvrir(nom, 'analyse' | 'partage')    l'écran « Avant de publier » pour une vidéo finie
 //   pub.ouvrir(nom, 'analyse', {lancer: true})  le même, et l'analyse part tout de suite si la vidéo n'a pas de note
 //   pub.guideTreg()                            le guide « Relier mes réseaux », en trois gestes
+import {inscription} from './services.js';
+
 const RESEAUX = {tiktok: 'TikTok', instagram: 'Instagram Reels', youtube: 'YouTube Shorts', linkedin: 'LinkedIn'};
 const NOMS_COURTS = {tiktok: 'TikTok', instagram: 'Reels', youtube: 'Shorts', linkedin: 'LinkedIn'};
 const GAINS = {fort: 'Gros effet', moyen: 'Effet moyen', 'léger': 'Petit plus'};
@@ -491,13 +493,19 @@ export function creerPublication(o) {
     const rendreGuide = () => {
       const v = t.verification ?? {};
       const fait = !!t.jeton && v.ok;
+      const creer = inscription('treg', t, t.liensAffilies, esc);
+      const proposer = creer && t.liensAffilies?.treg;
+      const titreCompte = !creer ? 'Ton compte Treg' : proposer ? 'Tu as déjà un compte Treg ?' : 'Crée ton compte Treg ou connecte-toi';
       const pastilles = `<div class="tg-reseaux">${Object.entries(RESEAUX).map(([k, n]) => `<span class="${v.ok ? (v.reseaux?.[k] ? 'ok' : 'non') : ''}">${logo(k, 30)}<b>${n}</b>${v.ok ? `<i>${ic(v.reseaux?.[k] ? 'coche' : 'fermer')}</i>` : ''}</span>`).join('')}</div>`;
       f.innerHTML = `<div class="tg-tete"><div class="tg-dessin"><span class="tg-film">${ic('film')}</span><i></i>${['tiktok', 'instagram', 'youtube', 'linkedin'].map((k, i) => `<span class="tg-logo" style="--i:${i}">${logo(k, 30)}</span>`).join('')}</div>
           <div><h3>Relier tes réseaux</h3><p class="sous-titre">Une seule fois, en trois gestes. Ensuite, ton IA publie tes vidéos, lit tes chiffres et tes commentaires, et apprend ce qui marche chez toi.</p></div></div>
         <p class="tg-quoi">${ic('aide')}<span><b>Treg</b> est le service qui relie tes comptes à ton IA. Avec lui, elle peut <b>publier à ta place</b> (le bon titre, la bonne légende, les bons hashtags), <b>lire tes vidéos, tes chiffres et tes commentaires</b>, et <b>dresser ton profil de créateur</b> pour monter sur mesure.</span></p>
         <p class="tg-quoi tg-rassure">${ic('cadenas')}<span><b>Tu gardes la main.</b> Tu relies seulement les comptes que tu veux, un par un. Dérush ne voit jamais tes mots de passe. Rien n’est publié sans ton clic. Tu retires l’accès quand tu veux, depuis Treg.</span></p>
         <ol class="tg-etapes">
-          <li class="${t.jeton ? 'fait' : ''}"><span class="num">${t.jeton ? ic('coche') : '1'}</span><div><b>Crée ton compte Treg</b><small>Sur treg.to, avec ton adresse e-mail. La page s’ouvre dans ton navigateur.</small></div><button class="btn ${t.jeton ? '' : 'bleu'}" data-tg="ouvrir">Ouvrir Treg</button></li>
+          <li class="${creer ? '' : 'fait'}"><span class="num">${creer ? '1' : ic('coche')}</span><div>
+            <div class="tg-compte"><b>${titreCompte}</b><button type="button" class="btn petit" data-tg="ouvrir">Ouvrir Treg</button></div>
+            ${proposer ? `<div class="tg-inscription">${creer}</div>` : ''}
+          </div></li>
           <li class="${fait && Object.values(v.reseaux ?? {}).some(Boolean) ? 'fait' : ''}"><span class="num">${fait && Object.values(v.reseaux ?? {}).some(Boolean) ? ic('coche') : '2'}</span><div><b>Dans Treg, relie tes réseaux</b><small>Un clic par réseau : tu te connectes à ton compte TikTok, Instagram, YouTube ou LinkedIn, comme d’habitude.</small></div></li>
           <li class="${t.jeton ? 'fait' : ''}"><span class="num">${t.jeton ? ic('coche') : '3'}</span><div><b>Crée ta clé API dans Treg, copie-la, puis reviens ici</b><small>${t.jeton ? 'Ta clé est rangée sur cet ordinateur. Elle n’est jamais affichée ni envoyée ailleurs que chez Treg.' : 'Dans ton tableau de bord Treg, ouvre les clés API (« API keys »), crée une clé et copie-la. Un clic ici, et c’est fini. (Une ancienne clé « trg_… » marche toujours.)'}</small>
             ${t.jeton ? '' : `<div class="tg-cle"><input type="password" id="tg-cle" placeholder="ou colle ta clé API ici" autocomplete="off" spellcheck="false" value="${esc(cle)}"><button class="btn petit" data-tg="enregistrer">Enregistrer</button></div>`}</div>
@@ -529,6 +537,8 @@ export function creerPublication(o) {
       recharger(false);
     });
     f.addEventListener('click', async (e) => {
+      const lien = e.target.closest('[data-lien]')?.dataset.lien;
+      if (lien) return api('POST', '/api/lien', {url: lien}).catch((err) => note(err.message, true));
       const a = e.target.closest('[data-tg]')?.dataset.tg;
       if (!a) return;
       if (a === 'fermer') { o.fermerFeuille(); return apres?.(t); }

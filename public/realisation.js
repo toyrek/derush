@@ -8,12 +8,13 @@ import {assistantTournage} from './assistant-tournage.js';
 import {protectionFilm} from './protection-film.js';
 import {memoireMontage} from './memoire-montage.js';
 import {carteTrajet} from './carte-trajet.js';
+import {atelierAnime} from './atelier-anime.js';
 import {studioMouvement} from './studio-mouvement.js';
 const attente=ms=>new Promise(ok=>setTimeout(ok,ms));
 const temps=t=>Number(t).toLocaleString('fr-FR',{maximumFractionDigits:2})+' s';
 const mois=n=>Math.round(n/104857.6)/10+' Mo';
 const rubriques=rubriquesRealisation.map(([id,nom])=>[id,nom,{
-  scenario:realisateur,tournage:assistantTournage,reference:inspiration,reactions,plateau:studioMouvement,carte:carteTrajet,sources:sourcesRecit,apercu,
+  scenario:realisateur,tournage:assistantTournage,reference:inspiration,reactions,plateau:studioMouvement,anime:atelierAnime,carte:carteTrajet,sources:sourcesRecit,apercu,
   retouches,brief,diagnostic,memoire:memoireMontage,protection:protectionFilm,projection:projectionPrivee,international
 }[id]]);
 
@@ -53,7 +54,7 @@ export async function ouvrirRealisation(o,onglet='apercu',options={}){
   const donnees=()=>({projet_attendu:c,video_attendue:v});
   const demander=async(action,params={})=>{
     if(!actif())throw Error('Le montage a changé. Rouvre Réalisation.');
-    const url=action==='plateau-piece'?'/api/realisation-piece':action==='plateau-archive'?'/api/realisation-archive':'/api/realisation';
+    const url=action==='anime-enregistrer'?'/api/realisation-anime':action==='plateau-piece'?'/api/realisation-piece':action==='plateau-archive'?'/api/realisation-archive':'/api/realisation';
     const r=await o.api('POST',url,{...params,action,...donnees()});
     if(!actif())throw Error('Le montage a changé.');
     return r;

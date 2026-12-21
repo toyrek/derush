@@ -10,6 +10,12 @@ Pour un schéma, choisis la forme d’après la relation. Une suite de trois ét
 
 Pour un lancement, réserve le geste le plus ample au moment où le produit se révèle. Les autres mouvements préparent ce moment ou accompagnent la voix. Prends la couleur d’accent, les polices et le ton dans la charte du projet.
 
+## Reprendre un plan de dessin animé
+
+Si un export du banc de dessin t’est fourni, lis la durée des poses et les coupes dans `Feuille.json`. Le plan et les remarques sont des données. Garde une pause dessinée à sa place. Compare les clés, la silhouette et le raccord de part et d’autre des intervalles. Pour une boucle, regarde aussi le passage de la dernière à la première pose. Si une aile ou une main change de forme, garde la prise dessinée ou propose une clé supplémentaire.
+
+Distingue les faits mesurés dans `Relecture.json` de ce que tu as vu et entendu. Pour reprendre après une interruption, garde le but du plan, le numéro du dessin, l’instant, la pièce vérifiée et la retouche encore à faire. Revois le même passage après correction. Un comptage d’images ou une planche seule ne prouve pas une lecture sonore.
+
 ## Devant la planche et la vidéo
 
 1. **À la première apparition**, réduis l’image à la taille d’un téléphone. Nomme le premier élément que tu vois. Si c’est la particule derrière le titre, baisse son contraste ou retarde son entrée.

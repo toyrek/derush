@@ -10,8 +10,8 @@ const applications = {
   'claude-code': ['Installer Claude Code', 'https://code.claude.com/docs/en/setup'],
 };
 const sites = {
-  elevenlabs: {nom: 'ElevenLabs', lien: 'https://elevenlabs.io/fr', service: 'd’ElevenLabs', condition: 'un abonnement payant'},
-  treg: {nom: 'Treg', lien: 'https://treg.to'},
+  elevenlabs: {nom: 'ElevenLabs', lien: 'https://elevenlabs.io/fr', mention: 'YABAÏ, affiliée indépendante d’ElevenLabs, peut recevoir une commission sur un abonnement payant.'},
+  treg: {nom: 'Treg', lien: 'https://treg.to', mention: 'Dub enregistre les clics sur le lien Treg de YABAÏ. L’association peut recevoir une commission de 20 % sur les recharges éligibles de ta première équipe pendant les six mois qui suivent son premier paiement.'},
 };
 const bouton = ([libelle, url]) => `<button type="button" class="btn lien petit service-lien" data-lien="${url}">${libelle} <span aria-hidden="true">↗</span></button>`;
 export const renseignements = (id) => bouton(offres[id]);
@@ -20,12 +20,12 @@ export const telechargement = (id) => bouton(applications[id]);
 /** Rien à charger ni à ouvrir avant un clic. Le lien direct reste disponible au même endroit. */
 export function inscription(id, etat, liens, esc) {
   if (etat?.ok || etat?.attente || etat?.a_reconnecter || etat?.erreur || etat?.pret || etat?.jeton || etat?.connecteur?.etat === 'connecte') return '';
+  if (!Object.hasOwn(sites, id)) return '';
   const site = sites[id];
-  if (!site || !Object.hasOwn(sites, id)) return '';
-  const lien = site.condition && liens?.[id];
-  if (!lien) return bouton([`Créer un compte ${site.nom}`, site.lien]);
-  return `<div class="service-inscription">
-    <div><strong>Publicité · Lien affilié</strong> YABAÏ, affiliée indépendante ${site.service}, peut recevoir une commission sur ${site.condition}. Elle sert à faire vivre l’association et à financer les projets des jeunes.</div>
+  const lien = liens && Object.hasOwn(liens, id) && liens[id];
+  if (typeof lien !== 'string' || !lien) return bouton([`Créer un compte ${site.nom}`, site.lien]);
+  return `<div class="service-inscription" role="group" aria-label="Inscription à ${site.nom}">
+    <div><strong>Publicité · Lien affilié</strong> ${site.mention} Ces commissions financent les projets des jeunes.</div>
     <div class="service-choix">
       <button type="button" class="btn petit" data-lien="${esc(lien)}" aria-label="Créer un compte ${site.nom} via le lien affilié de YABAÏ">Créer un compte via YABAÏ <span aria-hidden="true">↗</span></button>
       ${bouton(['Continuer sans affiliation', site.lien])}

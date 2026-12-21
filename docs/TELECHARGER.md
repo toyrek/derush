@@ -76,9 +76,9 @@ Dans **Menu → Mise en route**, tu peux revenir sur tes choix. L’inscription 
 
 - **Montage avec ton IA** propose ChatGPT, Claude et Gemini. Si tu n’as pas de compte, déplie **Pas encore de compte IA ?** pour consulter les offres des services.
 - **Son et voix avec ElevenLabs** propose **Brancher mon compte** pour ouvrir l’autorisation officielle. Si tu veux t’inscrire, **Créer un compte via YABAÏ** est un lien affilié. Sur un abonnement payant, YABAÏ peut recevoir une commission qui aide l’association et finance les projets des jeunes. Tu peux aussi choisir **Continuer sans affiliation**. Après l’inscription, reviens dans Dérush pour brancher ton compte.
-- **Réseaux avec Treg** permet de créer un compte sur le site officiel ou de relier tes réseaux. Dérush ne publie rien sans ton accord.
+- **Réseaux avec Treg** permet de relier tes réseaux. Si tu as déjà un compte, choisis **Relier mes réseaux → Ouvrir Treg**. Pour une inscription, **Créer un compte via YABAÏ** ouvre le lien affilié. Dub enregistre les clics sur ce lien. YABAÏ peut toucher une commission sur les recharges éligibles de ta première équipe pendant les six mois suivant le premier paiement, selon les [conditions de Treg](https://treg.to/terms#affiliate-program). **Continuer sans affiliation** ouvre directement Treg. Dérush ne publie rien sans ton accord.
 
-![Les trois services proposés dès la mise en route et le bouton Essayer sans compte](images/capture-mise-en-route.jpg)
+![Mise en route de Dérush avec les accès affiliés et directs à ElevenLabs et Treg et le bouton Essayer sans compte](images/capture-mise-en-route.jpg)
 
 ## Tes fichiers
 

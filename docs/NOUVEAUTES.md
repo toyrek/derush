@@ -1,5 +1,11 @@
 # Dérush — ce qui est nouveau, version après version
 
+**15.1.0 — Studio mouvement et dessin animé.** Dans Outils → Réalisation, crée un film plan par plan ou dessine chaque pose. Essaie les exemples sur une vidéo vide, puis place le résultat sur une nouvelle vidéo pour garder ton montage d’origine.
+- Dans le Studio mouvement, personnalise Équinoxe, Carnet de voyage ou Fiche produit. Ajuste le cadrage, les titres et le son, revois les temps forts et reprends un seul plan. Exporte aussi les prises et le mix pour HyperFrames.
+- Dans Dessin animé, dessine sur la feuille ou importe tes images. Affiche les poses voisines, règle leur durée, cale un son et compare le film au dessin image par image. Deux exemples sont inclus, Premier envol et Vent du soir.
+- Sur Windows x64, tu peux ajouter séparément OpenToonz, ToonCrafter et Anime4K. Ils servent à retoucher une scène, proposer des dessins intermédiaires et affiner un agrandissement. Le dessin manuel fonctionne sans ces moteurs.
+- Pour créer un compte Treg, tu peux soutenir YABAÏ avec le lien affilié ou choisir l’accès direct.
+
 **15.0.0 — Les histoires du voyage et les versions internationales.** Dans les Carnets de vlogs, les journées se croisent. Cherche les détours, les coulisses, les regards des jeunes, les petits moments, l’évolution du groupe ou ton propre sujet. Regarde et écoute les extraits du dossier choisi, ajuste les coupes, puis garde une idée ou retiens-la pour le montage.
 - Dans Réalisation, prépare une ou plusieurs langues. Les titres, les lieux de la carte, les sous-titres et le prompteur gardent leurs temps. Relis le vocabulaire, les références culturelles et les chiffres avant de valider.
 - Écoute le doublage phrase par phrase. Les voix de l’ordinateur fonctionnent localement. ElevenLabs demande un accord pour cette demande et le nombre de caractères est affiché. Une phrase trop longue est signalée. Chaque copie reste modifiable dans la timeline, avec son propre mixage et ses sous-titres.

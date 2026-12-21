@@ -17,13 +17,17 @@ Tu peux essayer Dérush sans compte. Dans la bibliothèque, clique sur **Essayer
 | Créer une voix, une musique ou un bruitage | **Créer** | Ton propre compte ElevenLabs et ses crédits. Tu peux aussi importer tes sons et enregistrer ta voix. |
 | Transcrire, analyser et monter localement | **Menu → Réglages et moteurs** | Les outils facultatifs, dont Whisper pour la parole et Python pour les compétences de traitement d’image. |
 
-Dérush restera gratuit et open source. Les services tiers peuvent avoir leurs propres tarifs. Le lien d’inscription affilié à ElevenLabs est indiqué avant le clic dans **Mise en route**, **Connexions** et **Créer**. Les commissions éventuelles soutiennent YABAÏ et les projets des jeunes. Tu peux choisir **Continuer sans affiliation**, ou **Brancher** si tu as déjà un compte. [Détails et liens](../README.md#soutenir-les-jeunes-de-yabaï).
+Dérush restera gratuit et open source. Les services tiers peuvent avoir leurs propres tarifs. Les liens d’inscription affiliés sont signalés avant le clic dans **Mise en route** et **Connexions**, ainsi que dans **Créer** pour ElevenLabs et **Relier mes réseaux** pour Treg. Les commissions éventuelles soutiennent YABAÏ et les projets des jeunes. Tu peux choisir **Continuer sans affiliation**. Si tu as déjà un compte, utilise **Brancher mon compte** pour ElevenLabs ou **Ouvrir Treg** dans le guide des réseaux. [Détails et liens](../README.md#soutenir-les-jeunes-de-yabaï).
 
 ## Réalisation
 
 Le [guide du premier plan à la dernière version](REALISATION.md) propose un essai sur « Japon en train ». Tu y trouveras le scénario et la voix, les lieux, l’assistant de tournage, la mémoire, les masques, la projection privée, les histoires du voyage et les versions internationales.
 
 Dans **Outils → Réalisation** ou avec Ctrl K (⌘ K), retrouve les étapes de création et de vérification. Pour alléger l’écran, active **Outils → Mode débutant**. Les réglages de la timeline restent en place. **Revenir à tous les outils** te ramène à ta disposition.
+
+### Dessiner un mouvement
+
+**Dessin animé** ouvre une feuille de dessins avec leurs durées de pose. Commence par **Premier envol**, ou choisis **Vent du soir** dans les exemples pour essayer deux images clés. **Sortie → Calculer le film** ouvre le lecteur, la planche et la loupe. [Suivre le guide du dessin animé](DESSIN-ANIME.md).
 
 ### Vérifier une retouche
 

@@ -11,6 +11,7 @@ Pars de ce que le spectateur doit voir changer. Pour « les deux pièces s’emb
 
 | Image ou geste voulu | Point de départ dans le montage |
 |---|---|
+| Des poses dessinées, deux images clés, un plan OpenToonz | Dans **Outils → Réalisation → Dessin animé**, la personne peut charger une série PNG, retoucher les poses et demander des intervalles locaux. Si elle fournit l’export, rapproche les notes de `Relecture.json` et le film. Un numéro d’image y commence à zéro, un dessin à un. |
 | Une caméra en relief, une vue éclatée, un laser, des données ou un titre | Copie le gabarit `plateau` du Studio mouvement. Choisis l’une de ses neuf scènes et place son temps fort sur le geste ou le mot de la voix. |
 | Un tracé à la main ou une matière peinte | `croquis` utilise Rough.js. `tableau` utilise le moteur de huashu-art-motion. Les 53 fiches de peinture, 32 matières d’anidoodle et 15 directions de mg-styles-15 sont dans `tableaux-en-mouvement`. |
 | Un personnage qui marche, un petit théâtre dessiné, une esquisse générative | `personnage` et `dessin` rejouent tels quels l’exemple de leur atelier : le marcheur de line-art-animation et le théâtre de papier d’anidoodle. Pour un autre personnage, écris ta scène avec les briques de l’atelier (`/animations/personnage/personnages.js` donne `ink`, `gait`, `motion` et `daynight`). Pour un autre dessin, pars de `croquis` ou de `tableau`. `esquisse` fournit un canevas p5.js. |

@@ -50,6 +50,9 @@ Les logos et leurs règles d'usage sont décrits dans [public/logos/LISEZMOI.md]
 
 | Quoi | Pour quoi | Licence |
 |---|---|---|
+| [OpenToonz 1.8.0](https://github.com/opentoonz/opentoonz/tree/v1.8.0) et [innoextract](https://github.com/dscharrer/innoextract/tree/1.9) | Ouvrir et retoucher une scène de dessin animé. innoextract sert à installer OpenToonz. | Voir les notices d’OpenToonz, de ses composants et d’innoextract dans leurs dépôts |
+| [ToonCrafter](https://github.com/Doubiiu/ToonCrafter/tree/b0c47ff339c5e5ec45b84d0c6587850f242d41ef) | Proposer les dessins entre deux poses | Code sous Apache-2.0. Pour les poids et les dépendances, voir [les sources de l’atelier](docs/SOURCES-ANIME.md). |
+| [Anime4K](https://github.com/bloc97/Anime4K) et [Video2X 6.4.0](https://github.com/k4yt3x/video2x/releases/tag/6.4.0) | Affiner le dessin agrandi avec un programme séparé | MIT pour Anime4K, AGPL-3.0 pour Video2X |
 | Remotion | Le moteur de rendu (animations, titres, sous-titres) | Licence Remotion : gratuit pour les particuliers et les structures de trois personnes au plus, licence payante au-delà — https://remotion.dev/license |
 | Les bibliothèques du kit de rendu : three, @react-three/fiber, @react-three/postprocessing, animejs, konva, react-konva, lottie-web, planck, regl, scenejs, zdog, React | Animer, la 3D, les effets de lumière de la 3D | MIT |
 | postprocessing (avec n8ao, maath, three-stdlib) | Les effets de lumière de la 3D | Zlib (n8ao : ISC ; maath, three-stdlib : MIT) |

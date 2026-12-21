@@ -237,7 +237,7 @@ Sur Windows, les moteurs supplémentaires sont rangés sous `%APPDATA%\Dérush\m
 
 La démo et le montage manuel fonctionnent sans compte. Pour déléguer le montage, une seule IA suffit. La personne choisit **Claude Code**, **Codex** avec ChatGPT ou **Gemini** avec Antigravity (commande `agy`). Les modèles et les quotas varient selon le compte. Consulte le bilan avant toute nouvelle installation.
 
-Dans **Connexions**, les boutons **Installer** et **Me connecter** utilisent les services officiels. Laisse la personne se connecter elle-même. N’ouvre aucun lien d’affiliation à sa place. L’inscription facultative à ElevenLabs propose le choix entre un lien affilié à YABAÏ et un accès direct. Si elle a déjà un compte, indique **Brancher**.
+Dans **Connexions**, les boutons **Installer** et **Me connecter** utilisent les services officiels. Laisse la personne se connecter elle-même. N’ouvre aucun lien d’affiliation à sa place. Pour une nouvelle inscription à ElevenLabs ou Treg, laisse-la choisir entre le lien affilié à YABAÏ, s’il est proposé, et le site officiel. Si elle a déjà un compte, indique **Brancher mon compte** pour ElevenLabs ou **Relier mes réseaux → Ouvrir Treg** pour Treg.
 
 ## 5. Vérifie
 

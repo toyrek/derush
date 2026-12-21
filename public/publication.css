@@ -226,6 +226,9 @@
 .tg-etapes > li:nth-child(3) { animation-delay: .12s; }
 .tg-etapes > li > div { flex: 1; min-width: 0; }
 .tg-etapes b { display: block; font-size: 14px; }
+.tg-compte { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.tg-inscription { margin-top: 9px; }
+.tg-inscription .service-inscription { padding-top: 9px; }
 .tg-etapes small { display: block; color: var(--dim); font-size: 12px; line-height: 1.45; margin-top: 2px; }
 .tg-etapes .num { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; font-family: var(--affiche); font-size: 19px; background: rgba(255, 255, 255, .08); color: var(--texte); }
 .tg-etapes .fait .num { background: rgba(48, 209, 88, .18); color: var(--vert); }

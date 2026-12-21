@@ -11,7 +11,7 @@ import {setTimeout as attendre} from 'node:timers/promises';
 import {promisify} from 'node:util';
 
 const depot = fileURLToPath(new URL('../', import.meta.url));
-const lien = JSON.parse(fs.readFileSync(path.join(depot, 'asso.json'), 'utf8')).liensAffilies.elevenlabs;
+const liens = JSON.parse(fs.readFileSync(path.join(depot, 'asso.json'), 'utf8')).liensAffilies;
 const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'dr-accueil-'));
 const env = {...process.env,
   DERUSH_SUPPORT: path.join(dossier, 'support'), DERUSH_BIBLIOTHEQUE: path.join(dossier, 'projets'),
@@ -23,28 +23,56 @@ const env = {...process.env,
 for (const nom of Object.keys(env)) if (/TOKEN|PASSW|ELEVENLABS|PRIVATE|TREG_|API_KEY|SECRET|OPENAI_|ANTHROPIC_/i.test(nom)) delete env[nom];
 
 const accueil = '!!document.querySelector("#voile:not(.cache) .accueil [data-ac=fini]")';
+// Vérifier l'adresse demandée par chaque bouton sans jamais la transmettre au navigateur du système.
+const ouvrirEnLocal = `(() => {
+  const origine = window.fetch;
+  window.ouvertures = [];
+  window.fetch = (url, options) => {
+    if (new URL(url, location.href).pathname !== '/api/lien') return origine(url, options);
+    window.ouvertures.push(JSON.parse(options.body).url);
+    return Promise.resolve(Response.json({ok: true}));
+  };
+  window.verifierInscription = (selecteur, partenaire, site) => {
+    const zone = document.querySelector(selecteur);
+    const boutons = [...zone.querySelectorAll('button[data-lien]')];
+    const attendus = partenaire ? [partenaire, site] : [site];
+    const mention = zone.querySelector('.service-inscription strong');
+    if (boutons.length !== attendus.length || !!mention !== !!partenaire || window.ouvertures.length) return false;
+    if (partenaire && (!mention.innerText.includes('Lien affilié') || !zone.innerText.includes('commission') ||
+        !(mention.compareDocumentPosition(boutons[0]) & Node.DOCUMENT_POSITION_FOLLOWING) ||
+        !boutons[1].innerText.includes('Continuer sans affiliation'))) return false;
+    for (const b of boutons) b.click();
+    return JSON.stringify(window.ouvertures.splice(0)) === JSON.stringify(attendus);
+  };
+})()`;
+const verifierTreg = selecteur => `window.verifierInscription(${JSON.stringify(selecteur)}, ${JSON.stringify(liens.treg)}, 'https://treg.to')`;
 const etapes = [
   {jusqua: '!!document.querySelector("[data-tuto=passer]")'}, {attendre: 500},
   // L'animation de sortie du tutoriel est encore là quand la mise en route prend le relais.
   {clic: '[data-tuto=passer]'}, {jusqua: accueil}, {attendre: 500},
+  {js: ouvrirEnLocal},
   {js: `(() => {
     const f = document.querySelector('#feuille');
-    const choix = f.querySelector('[data-service=elevenlabs] .service-inscription');
-    const [via, direct] = choix.querySelectorAll('button[data-lien]');
-    const mention = choix.querySelector('strong');
     const essai = f.querySelector('[data-ac=fini]');
-    return f.querySelectorAll('.service-inscription').length === 1 &&
-      /affilié/.test(mention.innerText) && /commission/.test(choix.innerText) &&
-      !!(mention.compareDocumentPosition(via) & Node.DOCUMENT_POSITION_FOLLOWING) &&
-      via.dataset.lien === ${JSON.stringify(lien)} && direct.dataset.lien === 'https://elevenlabs.io/fr' &&
-      f.querySelectorAll('[data-service=ia] [data-lien]').length === 3 &&
-      f.querySelector('[data-service=treg] [data-lien]').dataset.lien === 'https://treg.to' &&
+    return f.querySelectorAll('[data-service=ia] [data-lien]').length === 3 &&
+      window.verifierInscription('[data-service=elevenlabs]', ${JSON.stringify(liens.elevenlabs)}, 'https://elevenlabs.io/fr') &&
+      ${verifierTreg('[data-service=treg]')} &&
       /sans compte/.test(essai.innerText) && essai.getBoundingClientRect().bottom <= innerHeight;
   })()`, dire: 'Services et choix'},
   {clic: '[data-ac=fini]'}, {attendre: 800},
   {js: 'location.reload()'}, {attendre: 800}, {jusqua: '!!document.querySelector("[data-b=accueil]")'}, {attendre: 2000},
   {js: `!(${accueil}) && !document.querySelector(".tuto")`, dire: 'Choix conservé'},
   {js: 'document.querySelector("[data-b=accueil]").click()'}, {jusqua: accueil},
+  {js: ouvrirEnLocal},
+  {clic: '[data-service=ia] [data-ac=connexions]'}, {jusqua: '!!document.querySelector(".connexions [data-guide-treg]")'},
+  {js: verifierTreg('.connexions .cx-carte:has([data-guide-treg])'), dire: 'Inscription dans Connexions'},
+  {clic: '.connexions [data-guide-treg]'}, {jusqua: '!!document.querySelector(".tg [data-tg=ouvrir]")'},
+  {js: liens.treg ? verifierTreg('.tg-inscription') : '!document.querySelector(".tg [data-lien]")', dire: 'Inscription dans le guide'},
+  {js: `(() => {
+    document.querySelector('.tg [data-tg=ouvrir]').click();
+    return window.ouvertures.length === 1 && window.ouvertures[0] === 'https://treg.to' &&
+      document.querySelector('#tg-cle').value === '';
+  })()`, dire: 'Compte existant'},
 ];
 
 let app;
@@ -73,7 +101,10 @@ try {
   assert.doesNotMatch(stdout, /jamais vrai|introuvable|ERREURS DE LA PAGE/);
   assert.match(stdout, /Services et choix : true/);
   assert.match(stdout, /Choix conservé : true/);
-  console.log('✓ Tutoriel, mise en route, lien affilié et accès direct, essai sans compte, réouverture depuis le menu.');
+  assert.match(stdout, /Inscription dans Connexions : true/);
+  assert.match(stdout, /Inscription dans le guide : true/);
+  assert.match(stdout, /Compte existant : true/);
+  console.log('✓ Tutoriel, inscriptions, accès direct et comptes existants, essai sans compte, Connexions et guide Treg.');
 } finally {
   if (app?.pid && app.exitCode == null && !app.signalCode) {
     const fin = once(app, 'close');

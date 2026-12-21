@@ -115,4 +115,6 @@ Le jour où le fichier publié est notarisé, retire de la page du site les éta
 
 Les liens publics approuvés par YABAÏ sont dans `asso.json`, sous `liensAffilies`. Seul un lien d’inscription approuvé et accepté par `lib/asso.mjs` peut apparaître dans les emplacements prévus. La mention publicitaire et le choix sans affiliation s’affichent avant le clic. Le lien du partenaire ne remplace jamais l’installateur, la connexion, la documentation technique ou l’accès aux clés.
 
+Pour Treg, seul le lien public de parrainage de YABAÏ dans la rubrique **Links** de Dub convient. Le [programme Treg](https://partners.dub.co/treg) décrit les recharges concernées. L’adresse du tableau de bord, les liens de connexion reçus par e-mail et l’adresse du serveur MCP sont réservés à d’autres usages.
+
 Pour ajouter un service, confirme d’abord son programme, le lien public et ce qui ouvre droit à commission. Mets à jour la validation du domaine et du chemin, la carte dans `public/services.js` et les documents concernés. Si aucun lien n’est fourni, garde le site officiel. Ne copie aucun accès privé, jeton ou invitation personnelle dans le dépôt. Vérifie les clics localement en interceptant la demande d’ouverture, sans visiter le lien rémunéré.
