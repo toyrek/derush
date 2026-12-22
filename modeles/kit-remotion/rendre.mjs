@@ -178,16 +178,31 @@ const ajouterApercu = (avec) => (avec ? ({type, args: a}) => {
  * coupé, pour que chaque import passe par cette vérification.
  */
 const REFUS = 'Rendu refusé :';
+/** Le dossier node_modules du moteur de rendu (celui d'où vient @remotion/bundler), par son vrai chemin, ou null. */
+function modulesDuMoteur() {
+  let d = null;
+  try { d = fs.realpathSync(fileURLToPath(import.meta.resolve('@remotion/bundler'))); } catch { return null; }
+  while (d && path.basename(d) !== 'node_modules') d = path.dirname(d) === d ? null : path.dirname(d);
+  return d;
+}
 function gardien() {
   const vrai = (f) => { try { return fs.realpathSync(f); } catch { return null; } };
   const dedans = (d, f) => { if (!d || !f) return false; const rel = path.relative(d, f); return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)); };
   const atelier = vrai(path.join(ICI, '..'));
-  let moteur = vrai(fileURLToPath(import.meta.resolve('@remotion/bundler')));
-  while (moteur && path.basename(moteur) !== 'node_modules') moteur = path.dirname(moteur) === moteur ? null : path.dirname(moteur);
+  const moteur = modulesDuMoteur();
   const permis = (f) => { const r = vrai(f); return dedans(atelier, r) || dedans(moteur, r); };
   const refus = (quoi) => new Error(`${REFUS} ${quoi} mène à un fichier hors du dossier de travail. Copie dans le dossier de travail ce dont le kit a besoin (un fichier de remotion/public se charge avec staticFile()).`);
   return {
     apply(compiler) {
+      // Le cache de l'assemblage se range dans le moteur, jamais sous <kit>/node_modules/.cache : webpack fait confiance
+      // à ce qu'il y relit (il charge les modules que ce cache lui nomme), et l'IA peut remplacer le lien node_modules de
+      // son kit par un dossier à elle (essayé le 18 déc. 2026 : le cache s'écrivait alors chez elle). Il se règle ici, pas
+      // dans « garder » : Remotion pose son réglage du cache après cette retouche, et webpack ne choisit le dossier qu'après
+      // avoir lancé ses plugins. Sans moteur retrouvé : pas de cache.
+      if (compiler.options?.cache && typeof compiler.options.cache === 'object') {
+        if (moteur) compiler.options.cache.cacheDirectory = path.join(moteur, '.cache', 'webpack');
+        else compiler.options.cache = false;
+      }
       compiler.hooks.normalModuleFactory.tap('DerushDossierDeTravail', (usine) => usine.hooks.afterResolve.tap('DerushDossierDeTravail', (donnees) => {
         const c = donnees.createData ?? {};
         const fichier = c.resourceResolveData?.path || String(c.resource ?? '').replace(/[?#].*$/s, '');
@@ -202,6 +217,8 @@ function gardien() {
     },
   };
 }
+// (Le même contrôle que lib/gardien-rendu.mjs de l'app : ce script est recopié seul à côté du moteur, les deux doivent
+// rester pareils.)
 const garder = process.env.DERUSH_PROJET_REMOTION
   ? (config) => ({...config, module: {...config.module, unsafeCache: false}, plugins: [...(config.plugins ?? []), gardien()]})
   : undefined;

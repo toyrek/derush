@@ -58,6 +58,10 @@ const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 const a = process.argv;
 noter({quoi: 'lance', cwd: path.basename(process.cwd()), reprise: a.includes('--resume') ? a[a.indexOf('--resume') + 1] : null, treg: 'TREG_TOKEN' in process.env, graphiste: process.env.DERUSH_GRAPHISTE ?? null, dossier: process.env.CLAUDE_CONFIG_DIR ?? null, api: 'ANTHROPIC_API_KEY' in process.env});
 out({type: 'system', subtype: 'init', session_id: 'faux-' + process.pid, mcp_servers: []});
+// des lignes qui ne sont pas des événements (Dérush les laisse passer), une vidéo livrée, et rendu/ remplacé par un lien
+if (process.env.FAUX_MODE === 'lignes') process.stdout.write('null\\n12\\n"texte"\\n[]\\n');
+if (process.env.FAUX_MODE === 'jonction') fs.symlinkSync(process.env.FAUX_AILLEURS, 'rendu', 'junction');
+if (['livre', 'jonction'].includes(process.env.FAUX_MODE)) { fs.mkdirSync('rendu', {recursive: true}); fs.writeFileSync('rendu/final.mp4', Buffer.alloc(20000, 1)); }
 if (process.env.FAUX_MODE === 'casse') setTimeout(() => { fs.mkdirSync(process.env.FAUX_ECRITURE_ETAT); process.exit(1); }, 300);
 let tampon = '';
 process.stdin.on('data', (d) => {
@@ -100,6 +104,9 @@ process.stdin.on('end', () => {
 });
 `);
 // un faux Codex (le monteur qui prend la suite en Mode Hollywood) : il lit la demande, répond, et note ce qu'il a reçu
+// La commande Gemini simulée garde, dans ce banc jetable seulement, le texte reçu.
+const FAUX_GEMINI = path.join(B, 'faux-agy.mjs');
+fs.writeFileSync(FAUX_GEMINI,fs.readFileSync(path.join(D,'outils','faux-agy.mjs'),'utf8').replace('reference_suivie:', 'demande_film:prompt,reference_suivie:'));
 const FAUX_CODEX = path.join(B, 'faux-codex.mjs');
 fs.writeFileSync(FAUX_CODEX, `import fs from 'node:fs';
 const noter = (x) => fs.appendFileSync(process.env.FAUX_JOURNAL, JSON.stringify({pid: process.pid, ...x}) + '\\n');
@@ -177,11 +184,11 @@ export const FAUX = true;
 export async function etatIA() {
   await new Promise((r) => setTimeout(r, Number(process.env.DELAI_ETAT ?? 0)));
   return {claude: {ok: true, chemin: ${JSON.stringify(FAUX_CLAUDE)}, version: '0.0.0', modeles: []},
-    codex: process.env.FAUX_CODEX_OK === '1' ? {ok: true, chemin: ${JSON.stringify(FAUX_CODEX)}, version: '0.0.0', modeles: []} : {ok: false, pourquoi: 'absent (essai)'}, gemini: {ok: false, pourquoi: 'absent (essai)'}, choisi: 'claude'};
+    codex: process.env.FAUX_CODEX_OK === '1' ? {ok: true, chemin: ${JSON.stringify(FAUX_CODEX)}, version: '0.0.0', modeles: []} : {ok: false, pourquoi: 'absent (essai)'}, gemini: process.env.FAUX_GEMINI_OK === '1' ? {ok:true,chemin:${JSON.stringify(FAUX_GEMINI)},version:'1.5.6',modeles:[]} : {ok: false, pourquoi: 'absent (essai)'}, choisi: 'claude'};
 }
-// jamais un autre programme que le faux Claude (et le faux Codex)
+// jamais un autre programme que les trois fausses commandes
 export function commandeLancement(chemin) {
-  if (chemin !== ${JSON.stringify(FAUX_CLAUDE)} && chemin !== ${JSON.stringify(FAUX_CODEX)}) throw new Error('essai : programme inattendu ' + chemin);
+  if (chemin !== ${JSON.stringify(FAUX_CLAUDE)} && chemin !== ${JSON.stringify(FAUX_CODEX)} && chemin !== ${JSON.stringify(FAUX_GEMINI)}) throw new Error('essai : programme inattendu ' + chemin);
   return {cmd: process.execPath, prefixe: [chemin]};
 }
 `);
@@ -220,7 +227,17 @@ fs.writeFileSync(path.join(B, 'faux-disque.mjs'), `import {verifierPlace as vrai
 export * from '${vrai('disque.mjs')}';
 export function verifierPlace(dossier, o = {}) { return vraie(dossier, {...o, lire: () => Number(process.env.FAUX_PLACE ?? 50 * 1024 ** 3)}); }
 `);
-const remplaces = Object.fromEntries(['ia', 'sons', 'rendu', 'hyperframes', 'pack', 'disque', 'gemini-api'].map((n) => [pathToFileURL(path.join(D, 'lib', `${n}.mjs`)).href, pathToFileURL(path.join(B, `faux-${n}.mjs`)).href]));
+// le catalogue de Codex (lib/modeles-ia.mjs) peut tarder (DELAI_MODELES) : l'essai agit pendant qu'une suite l'attend
+fs.writeFileSync(path.join(B, 'faux-modeles-ia.mjs'), `import fs from 'node:fs';
+import {modelesCodexDuCompte as vraie} from '${vrai('modeles-ia.mjs')}';
+export * from '${vrai('modeles-ia.mjs')}';
+export async function modelesCodexDuCompte(...a) {
+  const ms = Number(process.env.DELAI_MODELES ?? 0);
+  if (ms) { fs.appendFileSync(process.env.FAUX_JOURNAL, JSON.stringify({quoi: 'catalogue'}) + '\\n'); await new Promise((r) => setTimeout(r, ms)); }
+  return vraie(...a);
+}
+`);
+const remplaces = Object.fromEntries(['ia', 'sons', 'rendu', 'hyperframes', 'pack', 'disque', 'gemini-api', 'modeles-ia'].map((n) => [pathToFileURL(path.join(D, 'lib', `${n}.mjs`)).href, pathToFileURL(path.join(B, `faux-${n}.mjs`)).href]));
 fs.writeFileSync(path.join(B, 'crochets.mjs'), `const R = ${JSON.stringify(remplaces)};
 export async function resolve(specifier, context, next) {
   const r = await next(specifier, context);
@@ -749,6 +766,60 @@ if(process.env.DERUSH_ESSAI_RELECTURE==='1'){
     ()=>!fs.existsSync(passages) && !fs.existsSync(path.join(repPassages,'derush-extraits.jpg')) &&
       !fs.existsSync(path.join(repPassages,'derush-extraits.wav')) && fs.readFileSync(personnel,'utf8')==='gardé');
   delete process.env.FAUX_RELECTURE;
+
+  // Même premier montage depuis la fenêtre. La porte MCP n'est pas nécessaire.
+  process.env.FAUX_GEMINI_OK='1';
+  process.env.AGY_FAUX='normal';
+  process.env.AGY_FAUX_TRACE=B;
+  const {retenir}=await import('../lib/cahier-realisation.mjs');
+  const {premierScript}=await import('../lib/ecriture-longue.mjs');
+  for(const moteur of ['claude','codex','gemini']){
+    nouvelEssai();
+    P=projet('film-'+moteur);
+    P.appliquer({mode:'longue',brief:{genre_long:'science',duree_visee:'1 h 20 min',plateformes:'YouTube'}});
+    retenir(P,'film-long',null,{script:premierScript(P.d)});
+    if(moteur==='claude'){
+      process.env.FAUX_MODE='prompteur';
+      process.env.FAUX_FIN_MONTAGE=path.join(T,'fin-film-deux-chapitres');
+    }
+    Object.assign(P.d.medias[0],{chemin:base+'apres.mp4',duree:3,fps:25,audio:true,etat:'pret'});
+    fs.writeFileSync(path.join(P.dossierMedia('M1'),'mots.json'),JSON.stringify({mots:repere.split(' ').map((t,i)=>({t,d:.1+i*.36,f:.4+i*.36,p:.95}))}));
+    fs.writeFileSync(path.join(P.racine,lireEtat(P).atelier,'montage.json'),JSON.stringify({sources:[{id:'M1',type:'video'}]}));
+    P.sauver();
+    const options=moteur==='codex'?{modele:'gpt-6.2-astra',persistant:240}:{};
+    await C.demander(P,{message:'Monte le film sur les gares.',moteur,...options});
+    if(moteur==='claude'){
+      try{
+        if(!await attendre(()=>journal().some(x=>x.quoi==='lit')))throw Error('Le monteur n’a pas reçu le conducteur.');
+        const lieu=path.join(P.racine,lireEtat(P).atelier);
+        const {suivi}=JSON.parse(fs.readFileSync(path.join(lieu,'.derush','film.json'),'utf8'));
+        const avancement=path.join(lieu,'rendu','avancement.md');
+        fs.mkdirSync(path.dirname(avancement),{recursive:true});
+        fs.writeFileSync(avancement,suivi.modele.replace('[ ] 1','[x] 1 Note confidentielle').replace('[ ] 2','[>] 2'));
+        const compte=C.etatDemande(P).en_cours?.chapitres;
+        const distant=donnees(await appeler('suivre_montage'))?.chapitres;
+        await essai('Le monteur signale une partie montée et la deuxième en cours. Aucun texte du carnet par MCP.',
+          ()=>compte?.montees?.[0]===1&&compte?.en_cours===2&&distant?.total===suivi.total&&
+            JSON.stringify(compte)===JSON.stringify(distant)&&!JSON.stringify(distant).includes('confidentielle'));
+      }finally{fs.writeFileSync(process.env.FAUX_FIN_MONTAGE,'fin');delete process.env.FAUX_FIN_MONTAGE;}
+    }
+    await attendre(()=>!C.claudeTravaille(),45000);
+    const texte=moteur==='gemini'?(JSON.parse(fs.readFileSync(path.join(B,'.agy-faux.json'),'utf8')).demande_film??''):
+      (moteur==='codex'?codexLances()[0]:journal().find(e=>e.quoi==='lit'))?.texte??'';
+    const atelier=path.join(P.racine,lireEtat(P).atelier);
+    const lireLocal=f=>fs.readFileSync(path.join(atelier,f),'utf8');
+    await essai('Premier montage direct par '+moteur+' avec contrôle des effets et des raccords dans la demande',
+      ()=>texte.includes('deux débuts')&&texte.includes('Retire les effets gratuits')&&texte.includes('contexte/passages.json')&&texte.includes('rendu/avancement.md'));
+    await essai('Film de 80 minutes par '+moteur+' avec le bon genre, ses images et son index',
+      ()=>JSON.parse(lireLocal('.derush/film.json')).genre==='science'&&lireLocal('MOTION.md').includes('Le paradoxe')&&
+        JSON.parse(lireLocal('contexte/passages.json')).film.duree_visee_s===4800&&JSON.parse(lireLocal('contexte/passages.json')).film.parcours.length===1&&
+        fs.existsSync(path.join(atelier,'contexte','derush-extraits.jpg'))&&!fs.existsSync(path.join(atelier,'contexte','derush-extraits.wav')));
+    if(moteur==='codex')await essai('Le choix de quatre heures accompagne la seule demande ChatGPT',
+      ()=>texte.includes('240 minutes au plus')&&lireEtat(P).echanges.at(-1)?.persistant===240&&codexLances().length===1);
+  }
+  delete process.env.FAUX_GEMINI_OK;
+  delete process.env.AGY_FAUX_TRACE;
+  delete process.env.AGY_FAUX;
   finEquipe();
 }
 // Le mode persistant de Codex (GPT-6.3 Astra, 11 déc. 2026) : seulement demandé, en minutes, pour une seule demande, et
@@ -760,7 +831,7 @@ await essai('lister_ia_montage marque le modèle qui a un mode persistant, et lu
   && !('persistant' in disponibles.find(x=>x.ia==='codex').modeles.find(m=>m.id==='modele-court')));
 const refusPersistant=[];
 for (const o of [{moteur:'codex',modele:'modele-court',persistant:60},{moteur:'codex',modele:'gpt-6.2-astra',persistant:5},{moteur:'codex',modele:'gpt-6.2-astra',persistant:999},
-  {moteur:'codex',modele:'gpt-6.2-astra',persistant:'toujours'},{moteur:'claude',persistant:60}]) {
+  {moteur:'codex',modele:'gpt-6.2-astra',persistant:'toujours'},{moteur:'claude',persistant:60},{moteur:'codex',modele:'gpt-6.2-astra',persistant:60,effort:'max'}]) {
   try { await C.demander(P,{message:'Monte un vlog.',...o}); refusPersistant.push(null); } catch(e) { refusPersistant.push(e.message); }
 }
 await essai('refusés avant tout lancement : un modèle sans mode persistant, moins d’un quart d’heure, plus de quatre heures, une durée illisible, une autre IA que ChatGPT',
@@ -1004,6 +1075,131 @@ let refH = '';
 try { refH = fs.readFileSync(path.join(P.racine, lireEtat(P).atelier, 'contexte', 'gemini', 'REFERENCE.md'), 'utf8'); } catch { /* absent */ }
 await essai('… en Mode Hollywood, il part chez le réalisateur (REFERENCE.md), et le monteur n’a qu’une consigne, celle du réalisateur', () => (/# Le Motion\.md joint par la personne : « Dia launch motion\.md »/.test(refH) && /The glowing shape becomes the send arrow/.test(refH)
   && /contexte\/gemini\/REFERENCE\.md/.test(consignes) && !/d'après un Motion\.md : la personne a joint/.test(consignes)) || {refH: refH.slice(0, 300), consignes: consignes.slice(-900)});
+
+// ——— ce que Dérush relit : claude/etat.json (dans le projet) et le dossier de travail, où l'IA écrit ce qu'elle veut ———
+console.log('\n— Ce que Dérush relit du projet et du dossier de travail de l’IA —');
+{
+  const {slug} = await import('../lib/commun.mjs');
+  const {lancerConseil, etatConseil} = await import('../lib/conseil.mjs');
+  const DEHORS_IA = path.join(T, 'dehors-ia');
+  fs.mkdirSync(DEHORS_IA, {recursive: true});
+  const rangees = () => { try { return fs.readdirSync(path.join(P.racine, 'vidéos')).filter((f) => f.endsWith('.mp4')); } catch { return []; } };
+  const nomVersion = (n) => `${slug(P.d.titre) || 'montage'}-claude-v${n}.mp4`;
+  const kitIA = () => path.join(P.racine, 'exports', 'pack-essai', 'remotion');
+
+  nouvelEssai();
+  P = projet('conversation-option', {etat: {moteur: 'claude', sessions: {claude: '--dangerously-skip-permissions'}}});
+  await C.demander(P, {message: 'Continue'});
+  await attendre(() => !C.claudeTravaille());
+  await essai('une conversation notée dans etat.json qui ressemble à une option ne part pas dans la commande de l’IA', () => (lancements().length === 1 && lancements()[0].reprise === null) || lancements());
+
+  nouvelEssai();
+  process.env.FAUX_MODE = 'livre';
+  P = projet('numero-de-version', {etat: {versions: [{n: '/../../../hors-du-projet'}]}});
+  const victime = path.join(BIBLIO, 'hors-du-projet1.mp4');
+  fs.writeFileSync(victime, 'à garder');
+  await C.demander(P, {message: 'Monte'});
+  await attendre(() => !C.claudeTravaille());
+  await essai('un numéro de version mal écrit dans etat.json ne fait rien ranger hors du dossier « vidéos »', () => (fs.readFileSync(victime, 'utf8') === 'à garder' && rangees().join() === nomVersion(1)) || {victime: fs.statSync(victime).size, rangees: rangees()});
+
+  nouvelEssai();
+  process.env.FAUX_MODE = 'livre';
+  P = projet('video-deja-rangee');
+  fs.mkdirSync(path.join(P.racine, 'vidéos'), {recursive: true});
+  fs.writeFileSync(path.join(P.racine, 'vidéos', nomVersion(1)), 'ancienne livraison');
+  await C.demander(P, {message: 'Monte'});
+  await attendre(() => !C.claudeTravaille());
+  await essai('une vidéo déjà rangée n’est jamais remplacée par la suivante (conversation refaite à vide)', () => (fs.readFileSync(path.join(P.racine, 'vidéos', nomVersion(1)), 'utf8') === 'ancienne livraison' && rangees().includes(nomVersion(2))) || rangees());
+
+  P = projet('versions-mal-ecrites', {etat: {versions: [{n: 1, videos: 'abc'}, null, {n: 2, nom: 'x.mp4'}]}});
+  await essai('des versions mal écrites dans etat.json ne font pas tomber la lecture de la conversation', () => { const v = C.etatDemande(P); return Array.isArray(v.versions) || v; });
+
+  // un dossier de travail est repris d'une demande à l'autre : l'IA a pu y remplacer un dossier ou un fichier par un lien
+  nouvelEssai();
+  P = projet('dossier-detourne');
+  const ailleurs = path.join(DEHORS_IA, 'kit');
+  fs.mkdirSync(ailleurs, {recursive: true});
+  fs.rmSync(kitIA(), {recursive: true});
+  fs.symlinkSync(ailleurs, kitIA(), 'junction');
+  const detour = await C.demander(P, {message: 'Continue'});
+  await attendre(() => !C.claudeTravaille());
+  await essai('un dossier de travail dont « remotion » a été remplacé par un lien n’est pas repris, et rien n’est écrit à travers ce lien', () => (detour.reprise === false && !fs.readdirSync(ailleurs).length && lancements()[0]?.cwd !== 'pack-essai') || {detour, ailleurs: fs.readdirSync(ailleurs), lance: lancements()[0]});
+
+  nouvelEssai();
+  process.env.FAUX_MODE = 'jonction';
+  process.env.FAUX_AILLEURS = path.join(DEHORS_IA, 'rendus-d-ailleurs');
+  fs.mkdirSync(process.env.FAUX_AILLEURS, {recursive: true});
+  P = projet('lien-en-route');
+  await C.demander(P, {message: 'Monte'});
+  await attendre(() => !C.claudeTravaille());
+  await essai('« rendu » remplacé par un lien pendant le travail : aucune vidéo d’un autre dossier n’est reprise, et la conversation le dit', () => (!rangees().length && lireEtat(P).echanges.at(-1)?.erreur === true && /lien/.test(lireEtat(P).echanges.at(-1)?.texte ?? '')) || {rangees: rangees(), fin: lireEtat(P).echanges.at(-1)});
+  delete process.env.FAUX_AILLEURS;
+
+  P = projet('fichier-de-l-ia');
+  fs.mkdirSync(path.join(kitIA(), 'public'), {recursive: true});
+  fs.writeFileSync(path.join(kitIA(), 'public', 'logo.png'), 'un fichier de l’IA');
+  fs.mkdirSync(path.join(DEHORS_IA, 'album'), {recursive: true});
+  fs.writeFileSync(path.join(DEHORS_IA, 'album', 'photo.png'), 'une photo de la personne');
+  fs.symlinkSync(path.join(DEHORS_IA, 'album'), path.join(kitIA(), 'public', 'album'), 'junction');
+  await essai('un fichier de l’IA se retrouve par son nom, jamais à travers un lien posé dans son dossier', () => {
+    const sien = C.cheminFichierDeLIA(P, 'logo.png');
+    let passe = null;
+    try { passe = C.cheminFichierDeLIA(P, 'album/photo.png'); } catch { /* refusé */ }
+    return (fs.readFileSync(sien, 'utf8') === 'un fichier de l’IA' && passe === null) || {sien, passe};
+  });
+
+  nouvelEssai();
+  P = projet('script-lie');
+  const aGarder = path.join(DEHORS_IA, 'fichier-de-la-personne.txt');
+  fs.writeFileSync(aGarder, 'à garder');
+  let lienPose = true;
+  try { fs.symlinkSync(aGarder, path.join(kitIA(), 'rendre.mjs'), 'file'); } catch { lienPose = false; /* Windows sans le droit de créer un lien vers un fichier */ }
+  await C.demander(P, {message: 'Continue'});
+  await attendre(() => !C.claudeTravaille());
+  await essai('un lien posé à la place d’un script que Dérush repose : c’est le lien qui est remplacé, pas le fichier visé', () => (fs.readFileSync(aGarder, 'utf8') === 'à garder' && (!lienPose || fs.lstatSync(path.join(kitIA(), 'rendre.mjs')).isFile())) || fs.readFileSync(aGarder, 'utf8').slice(0, 80));
+
+  // la suite d'un travail (ce qui a été écrit pendant) démarre en lisant le catalogue de Codex : ce temps compte aussi
+  nouvelEssai();
+  Object.assign(process.env, {FAUX_CODEX_OK: '1', FAUX_CODEX_RESTE: '1'});
+  P = projet('arret-suite');
+  await C.demander(P, {message: 'Monte', moteur: 'codex'});
+  await attendre(() => codexLances().length === 1);
+  C.ajouterMessage(P, 'Et ajoute un titre');
+  process.env.DELAI_MODELES = '1500';
+  await attendre(() => journal().some((x) => x.quoi === 'catalogue'));
+  const arretSuite = C.arreterDemande(P);
+  delete process.env.DELAI_MODELES;
+  await attendre(() => !C.claudeTravaille());
+  await pause(400);
+  await essai('« Arrêter » pendant que la suite d’un travail démarre : elle ne part pas', () => (arretSuite === true && codexLances().length === 1) || {arretSuite, lances: codexLances().length});
+
+  nouvelEssai();
+  P = projet('message-tardif');
+  await C.demander(P, {message: 'Monte', moteur: 'codex'});
+  await attendre(() => codexLances().length === 1);
+  C.ajouterMessage(P, 'PREMIER AJOUT');
+  process.env.DELAI_MODELES = '1500';
+  await attendre(() => journal().some((x) => x.quoi === 'catalogue'));
+  C.ajouterMessage(P, 'SECOND AJOUT');
+  delete process.env.DELAI_MODELES;
+  await attendre(() => !C.claudeTravaille(), 30000);
+  const recus = codexLances().map((x) => x.texte).join('\n———\n');
+  await essai('un message écrit pendant que cette suite démarre n’est pas perdu : Codex le reçoit', () => (recus.includes('PREMIER AJOUT') && recus.includes('SECOND AJOUT')) || recus.slice(-900));
+  delete process.env.FAUX_CODEX_RESTE;
+  delete process.env.FAUX_CODEX_OK;
+
+  // en dernier : avant la correction, une seule de ces lignes arrêtait Dérush (et cet essai avec lui)
+  nouvelEssai();
+  process.env.FAUX_MODE = 'lignes';
+  P = projet('lignes-sans-objet');
+  await C.demander(P, {message: 'Monte'});
+  await attendre(() => !C.claudeTravaille());
+  await essai('des lignes qui ne sont pas des événements (« null », un nombre) dans le flux de l’IA n’arrêtent pas Dérush', () => lireEtat(P).echanges.at(-1)?.texte === 'Réponse du faux Claude.' || lireEtat(P).echanges.at(-1));
+  lancerConseil({cle: 'essai-lignes', dossier: path.join(T, 'conseil-lignes'), consigne: 'Réponds', systeme: 'Essai', moteur: 'claude'});
+  await attendre(() => etatConseil('essai-lignes')?.etat !== 'en_cours');
+  await essai('… ni dans une consultation (lib/conseil.mjs)', () => ['fini', 'erreur'].includes(etatConseil('essai-lignes')?.etat) || etatConseil('essai-lignes'));
+  nouvelEssai();
+}
 
 // ——— le suivi sur téléphone (lib/telephone.mjs) : ce que le téléphone voit et fait, avec le faux Claude ———
 console.log('\n— Le téléphone : écrire à l’IA, la suivre, l’arrêter —');

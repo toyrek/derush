@@ -2,6 +2,7 @@
 // Les derniers mots rendent les gestes et leur vocabulaire accessibles au clavier.
 export const rubriquesRealisation=[
   ['scenario','Réalisateur','Préparer et approuver un scénario illustré','scénario scènes intentions prompteur histoire plans'],
+  ['longue','Vidéo longue','Préparer un film YouTube, du script aux sources','vidéo longue chapitres YouTube prompteur extraits crédits documentaire vlog fitness veille'],
   ['tournage','À tourner','Lister les plans manquants pour le téléphone','tournage checklist prises manquantes filmer terrain'],
   ['reference','Vidéo de référence','Étudier le rythme, les plans et les couleurs','direction artistique palette inspiration cadrage'],
   ['reactions','Réactions','Retrouver les moments spontanés','rire émotion surprise hésitation spontané'],

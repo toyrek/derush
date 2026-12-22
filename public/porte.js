@@ -1,7 +1,7 @@
 // Dérush — la porte des IA, côté fenêtre : les gestes d'une IA branchée sur Dérush (lib/porte-ia.mjs) sont joués ici,
 // sur le montage tel qu'il est à l'écran. Chacun passe par modifier() : un seul ⌘Z l'annule, comme un geste fait à la
 // main. Pendant qu'elle travaille, un curseur à son nom glisse sur la timeline et dit ce qu'elle fait.
-import {FORMATS, CADENCES, GENRES_BLOC, sequence, segmentA, surGrille, borner, arrondi, nouvelId, couleurPropre, couleurAuto, dureeLisible, REGLAGES_COULEUR, vitesseDe, sourceDe, fonduPropre, VITESSE_MIN, VITESSE_MAX, nomVitesse, transitionPropre, transitionsDuMontage, AMBIANCES, verifierProtections} from '/commun.js';
+import {FORMATS, CADENCES, GENRES_BLOC, sequence, segmentA, surGrille, borner, arrondi, nouvelId, couleurPropre, couleurAuto, dureeLisible, REGLAGES_COULEUR, vitesseDe, sourceDe, fonduPropre, partagerFondus, VITESSE_MIN, VITESSE_MAX, nomVitesse, transitionPropre, transitionsDuMontage, AMBIANCES, verifierProtections} from '/commun.js';
 import {CATALOGUE, LOOKS, POLICES, STYLES_SOUS_TITRES, styleComplet, reglagesDe, resumeEffet} from '/moteur.js';
 import {jpegMiniature} from './miniatures.js';
 import {PARAMETRES_CLES, clesPropres} from '/moteur.js';
@@ -14,6 +14,11 @@ const COULEURS_IA = {Claude: '#D97757', 'Claude Code': '#D97757', ChatGPT: '#10A
 /** Une erreur dite à l'IA (rien n'a changé). */
 const refus = (texte) => { throw new Error(texte); };
 const nombre = (v) => (v === undefined || v === null || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : refus(`« ${v} » n’est pas un nombre.`));
+/**
+ * Un choix d’une table (un effet, un format, un style, une ambiance). Jamais un nom que tout objet connaît : « constructor »
+ * passait pour un effet (posé sans modèle, puis une erreur), un format (la vidéo sans largeur ni hauteur) ou une ambiance.
+ */
+const connu = (table, cle) => typeof cle === 'string' && Object.hasOwn(table, cle);
 
 /**
  * `c` : ce que la fenêtre donne à la porte (le projet ouvert, modifier(), la tête de lecture…). Rend {demarrer, etat}.
@@ -299,8 +304,8 @@ export function creerPorte(c) {
       presence(ia, {texte: 'ouvre le projet'});
       return {texte: 'Projet ouvert.', donnees: r ?? null};
     },
-    async creer_projet({titre, format = 'auto', genre = 'trend', espace = null}, ia) {
-      const r = await c.creerProjet({titre: String(titre ?? ''), format, genre, espace});
+    async creer_projet({titre, format, genre = 'trend', espace = null, mode, genre_long, duree_visee}, ia) {
+      const r = await c.creerProjet({titre: String(titre ?? ''), format, genre, espace, mode, genre_long, duree_visee});
       presence(ia, {texte: 'crée le projet'});
       return {texte: 'Projet créé.', donnees: r ?? null};
     },
@@ -427,6 +432,7 @@ export function creerPorte(c) {
         c.modifier(() => {
           deux = {...structuredClone(s), id: nouvelId(P(), 'S'), entree: s.entree + dans, debut: s.debut + dans};
           s.sortie = s.entree + dans;
+          partagerFondus(s, deux); // comme la coupe de la fenêtre : pas de fondu recopié des deux côtés de la coupe
           P().superpositions.push(deux);
         });
         presence(ia, {t, id: deux.id, texte: `coupe ${s.id}`});
@@ -450,6 +456,7 @@ export function creerPorte(c) {
         c.modifier(() => {
           deux = {...structuredClone(s.it), id: nouvelId(P(), 'P'), entree: ts};
           s.it.sortie = ts;
+          partagerFondus(s.it, deux);
           P().montage.splice(s.k + 1, 0, deux);
         });
       }
@@ -486,7 +493,7 @@ export function creerPorte(c) {
       return {texte: `${copie.id} : la copie de ${x.it.id}, de ${t3(s?.debut)} s à ${t3(s?.fin)} s.`, donnees: {id: copie.id, debut: t3(s?.debut), fin: t3(s?.fin)}};
     },
     ajouter_case(args, ia) {
-      const genre = GENRES_BLOC[args.genre] ? args.genre : 'scene';
+      const genre = connu(GENRES_BLOC, args.genre) ? args.genre : 'scene';
       const F = P().sortie.fps;
       const duree = surGrille(borner(nombre(args.duree) ?? 3, 1 / F, 3600), F);
       const k = place(args);
@@ -509,6 +516,7 @@ export function creerPorte(c) {
       const liste = args.ids.map((id) => trouver(id));
       for (const x of liste) if (x.ou !== 'montage' && x.ou !== 'dessus' || x.it.type === 'bloc') refus(`${x.it.id} n’a pas de son à régler.`);
       const g = nombre(args.gain_db);
+      if (args.version && !['original', 'voix', 'fond', 'clair'].includes(args.version)) refus('« version » : original, voix, fond ou clair.');
       if (args.version) {
         for (const x of liste) {
           const m = c.media(x.it.media);
@@ -655,7 +663,7 @@ export function creerPorte(c) {
       if (!Array.isArray(args.ids) || !args.ids.length) refus('« ids » : les plans du montage.');
       const liste = args.ids.map((id) => trouver(id));
       for (const x of liste) if (x.ou !== 'montage' || x.it.type !== 'plan' || c.media(x.it.media)?.type === 'audio') refus(`${x.it.id} n’est pas une image du montage : la couleur se règle sur les plans du montage.`);
-      if (args.ambiance && !AMBIANCES[args.ambiance]) refus(`« ambiance » : ${Object.keys(AMBIANCES).join(', ')}.`);
+      if (args.ambiance && !connu(AMBIANCES, args.ambiance)) refus(`« ambiance » : ${Object.keys(AMBIANCES).join(', ')}.`);
       const valeurs = {};
       for (const k of Object.keys(REGLAGES_COULEUR)) { const v = nombre(args[k]); if (v != null) valeurs[k] = borner(Math.round(v), -100, 100); }
       let autos = null;
@@ -678,7 +686,7 @@ export function creerPorte(c) {
       return {texte: `Couleur réglée : ${liste.map((x) => x.it.id).join(', ')}.`, donnees: liste.map(({it}) => ({id: it.id, couleur: it.couleur ?? null}))};
     },
     poser_effet(args, ia) {
-      const d = CATALOGUE[args.modele] ?? refus(`Effet inconnu : ${args.modele}. lister_effets donne les modèles.`);
+      const d = connu(CATALOGUE, args.modele) ? CATALOGUE[args.modele] : refus(`Effet inconnu : ${args.modele}. lister_effets donne les modèles.`);
       if (d.interne) refus('Une animation se pose avec poser_animation (son code), pas avec poser_effet.');
       const sq = seq();
       if (!sq.segs.length) refus('Le montage est vide : pose d’abord un plan.');
@@ -707,7 +715,7 @@ export function creerPorte(c) {
       }
       const donnes = args.reglages && typeof args.reglages === 'object' ? args.reglages : {};
       const complets = reglagesDe(args.modele, donnes);
-      const inconnus = Object.keys(donnes).filter((k) => !(k in d.reglages));
+      const inconnus = Object.keys(donnes).filter((k) => !Object.hasOwn(d.reglages, k));
       if (inconnus.length) refus(`Réglage${inconnus.length > 1 ? 's' : ''} inconnu${inconnus.length > 1 ? 's' : ''} pour « ${args.modele} » : ${inconnus.join(', ')}. lister_effets donne ses réglages.`);
       const reglages = Object.fromEntries(Object.keys(donnes).map((k) => [k, complets[k]]));
       let e;
@@ -752,7 +760,7 @@ export function creerPorte(c) {
       const e = x.it;
       const d = CATALOGUE[e.modele];
       const donnes = args.reglages && typeof args.reglages === 'object' ? args.reglages : {};
-      const inconnus = Object.keys(donnes).filter((k) => !(k in d.reglages));
+      const inconnus = Object.keys(donnes).filter((k) => !Object.hasOwn(d.reglages, k));
       if (inconnus.length) refus(`Réglage${inconnus.length > 1 ? 's' : ''} inconnu${inconnus.length > 1 ? 's' : ''} pour « ${e.modele} » : ${inconnus.join(', ')}.`);
       const complets = reglagesDe(e.modele, {...(e.reglages ?? {}), ...donnes});
       const debut = nombre(args.debut);
@@ -769,11 +777,11 @@ export function creerPorte(c) {
     regler_style(args, ia) {
       P();
       const err = (k, v) => refus(`« ${k} » : ${v} n’est pas permis.`);
-      if (args.look && !LOOKS[args.look]) err('look', args.look);
-      if (args.sous_titres && !STYLES_SOUS_TITRES[args.sous_titres]) err('sous_titres', args.sous_titres);
+      if (args.look && !connu(LOOKS, args.look)) err('look', args.look);
+      if (args.sous_titres && !connu(STYLES_SOUS_TITRES, args.sous_titres)) err('sous_titres', args.sous_titres);
       if (args.position_sous_titres && !['bas', 'centre'].includes(args.position_sous_titres)) err('position_sous_titres', args.position_sous_titres);
       if (args.accent && !/^#[0-9a-f]{6}$/i.test(args.accent)) err('accent', `${args.accent} (une couleur #rrggbb)`);
-      for (const k of ['police_titres', 'police_textes']) if (args[k] && !POLICES[args[k]]) err(k, args[k]);
+      for (const k of ['police_titres', 'police_textes']) if (args[k] && !connu(POLICES, args[k])) err(k, args[k]);
       if (args.transition_auto && args.transition_auto !== 'aucune' && CATALOGUE[args.transition_auto]?.categorie !== 'transition') err('transition_auto', args.transition_auto);
       c.modifierStyle((s) => {
         if (args.look) Object.assign(s, LOOKS[args.look].style, {look: args.look, sous_titres: {...LOOKS[args.look].style.sous_titres}});
@@ -790,7 +798,7 @@ export function creerPorte(c) {
     },
     regler_format(args, ia) {
       const p = P();
-      if (args.format && !FORMATS[args.format]) refus(`« format » : ${args.format} n’existe pas (vertical, horizontal, carre, portrait).`);
+      if (args.format && !connu(FORMATS, args.format)) refus(`« format » : ${args.format} n’existe pas (vertical, horizontal, carre, portrait).`);
       const fps = nombre(args.fps);
       if (fps != null && !CADENCES.includes(fps)) refus(`« fps » : ${fps} n’est pas permis (${CADENCES.join(', ')}).`);
       if (!args.format && fps == null) refus('« format » ou « fps ».');

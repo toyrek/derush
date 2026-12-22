@@ -431,6 +431,25 @@ await essai('une retouche humaine pendant la rédaction a priorité', () => suiv
 activerSequence(film, premiere);
 await essai('retrouver la première vidéo retrouve aussi ses mots et son repère source', () => premiere !== deuxieme && V.texteALire(film)?.moments[0].source_s === 2 && V.texteALire(film)?.source === 'prompteur');
 
+console.log('— Un projet reçu de quelqu’un —');
+const Recu = projet('Recu', {titre: 'Reçu'});
+media(Recu, {id: 'M1', nom: 'rue.mov', duree: 30, son: false});
+media(Recu, {id: 'M20', nom: 'voix-off-20261114-101500.m4a', type: 'audio', duree: 18, dossier: path.join(Recu.racine, 'enregistrements')});
+const atR = path.join(Recu.racine, 'exports', 'pack-essai');
+const dehors = path.join(T, 'dehors');
+for (const d of [atR, dehors, path.join(Recu.cache, 'voix-off')]) fs.mkdirSync(d, {recursive: true});
+// l'identifiant d'une question nomme les fichiers posés pour l'IA (contexte/voix-off/reponses/<question>-<média>)
+const idPiege = path.relative(path.join(atR, 'contexte', 'voix-off', 'reponses'), path.join(dehors, 'piege'));
+fs.writeFileSync(path.join(Recu.cache, 'voix-off', 'etat.json'), JSON.stringify({v: 1, compteur: 1, choix: 'reponses',
+  questions: [null, 'du texte', {id: 7, texte: 'x'}, {id: idPiege, texte: 'Une question', medias: ['M1']}, {id: 'Q1', texte: 'La vraie question', medias: 'M1'}],
+  reponses: {[idPiege]: {media: 'M20'}, Q1: {media: 'M20'}}}));
+await essai('un etat.json écrit ailleurs : seules les questions numérotées par Dérush sont gardées, et rien ne s’écrit hors du dossier de l’IA', () => {
+  const pose = V.installerVoixOff(atR, Recu, {elevenlabs: false});
+  const etat = V.etatVoixOff(Recu, {elevenlabs: false});
+  return (pose?.mode === 'reponses' && fs.readdirSync(dehors).length === 0 && fs.existsSync(path.join(atR, 'contexte', 'voix-off', 'reponses', 'Q1-M20.m4a'))
+    && etat.questions.length === 1 && etat.questions[0].id === 'Q1' && etat.questions[0].moment === null) || {pose, dehors: fs.readdirSync(dehors), questions: etat.questions};
+});
+
 // la fin : seul le dossier que cet essai a créé est effacé (gardé si un essai a échoué, pour regarder)
 const {ajouterLecons}=await import('../lib/carnet.mjs'),{creerClient}=await import('../lib/espaces.mjs');
 const client=creerClient({nom:'Atelier démo'});vide.d.espace=client.id;

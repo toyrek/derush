@@ -80,6 +80,106 @@ console.log('— Un projet reçu : l’id d’un média sert de nom de dossier �
   essai('un projet dont les médias ne sont pas une liste s’ouvre quand même, vide', ouvert instanceof Projet && Array.isArray(ouvert.d.medias) && !ouvert.d.medias.length, String(ouvert));
 }
 
+console.log('— Un derush.json qui ne se lit plus : la dernière copie de sécurité —');
+{
+  const dossier = path.join(racine, 'Projet coupé');
+  const P = new Projet(dossier);
+  P.d.medias.push({id: 'M1', type: 'video', nom: 'a.mp4', chemin: path.join(racine, 'a.mp4'), duree: 10, etat: 'pret', etapes: {}});
+  P.d.montage = [P.nettoyerItem({id: 'P1', type: 'plan', media: 'M1', entree: 0, sortie: 4, titre: 'Le plan gardé'})];
+  P.sauver(); // garde une copie du projet tel qu'il était : encore vide
+  P.derniereSauvegarde = 0; // plus de cinq minutes après : l'enregistrement suivant garde une copie, avec le plan
+  P.d.titre = 'Avant la panne';
+  P.sauver();
+  const bon = fs.readFileSync(P.fichier, 'utf8');
+  const copies = () => fs.readdirSync(path.join(dossier, '.derush', 'sauvegardes'));
+  const ouvrir = (contenu) => {
+    fs.writeFileSync(P.fichier, contenu);
+    const avertir = console.warn;
+    const avis = [];
+    console.warn = (...a) => avis.push(a.join(' '));
+    try { return {R: new Projet(dossier), avis}; } catch (e) { return {R: e, avis}; } finally { console.warn = avertir; }
+  };
+  // une écriture coupée en route (une panne de courant, un disque plein) : la moitié du fichier
+  const n = copies().length;
+  const {R, avis} = ouvrir(bon.slice(0, Math.floor(bon.length / 2)));
+  essai('un derush.json coupé en route s’ouvre sur la dernière copie de sécurité : le montage est là', R instanceof Projet && R.d.medias.length === 1 && R.d.montage.length === 1 && R.d.montage[0].titre === 'Le plan gardé',
+    R instanceof Projet ? JSON.stringify({medias: R.d.medias.length, plans: R.d.montage.length}) : String(R));
+  essai('… c’est noté dans le journal, et le projet repris est aussitôt enregistré', avis.some((a) => a.includes('copie de sécurité')) && JSON.parse(fs.readFileSync(P.fichier, 'utf8')).montage?.length === 1, JSON.stringify(avis));
+  essai('… le fichier illisible est gardé avec les copies, rien n’est effacé', copies().length === n + 1 && copies().some((f) => fs.readFileSync(path.join(dossier, '.derush', 'sauvegardes', f), 'utf8') === bon.slice(0, Math.floor(bon.length / 2))));
+  for (const [quoi, contenu] of [['vide', ''], ['un tableau', '[]'], ['un nombre', '5'], ['un texte', '"x"']]) {
+    const o = ouvrir(contenu).R;
+    essai(`un derush.json qui n’est pas un projet (${quoi}) : la copie de sécurité aussi, sans erreur`, o instanceof Projet && o.d.montage.length === 1 && JSON.parse(fs.readFileSync(P.fichier, 'utf8')).montage?.length === 1, String(o?.message ?? ''));
+  }
+  // sans aucune copie de sécurité : un projet vide, comme avant, et le fichier illisible part dans les copies au premier enregistrement
+  const seul = path.join(racine, 'Projet sans copie');
+  fs.mkdirSync(seul, {recursive: true});
+  fs.writeFileSync(path.join(seul, 'derush.json'), '{"titre": "Coupé", "medias": [');
+  let S = null;
+  try { S = new Projet(seul); } catch (e) { S = e; }
+  essai('sans copie de sécurité, un derush.json illisible donne un projet vide', S instanceof Projet && !S.d.medias.length && fs.readFileSync(path.join(seul, 'derush.json'), 'utf8') === '{"titre": "Coupé", "medias": [', String(S?.message ?? ''));
+  if (S instanceof Projet) S.sauver();
+  essai('… et ce fichier est gardé dans les copies au premier enregistrement', fs.existsSync(path.join(seul, '.derush', 'sauvegardes')) && fs.readdirSync(path.join(seul, '.derush', 'sauvegardes')).some((f) => fs.readFileSync(path.join(seul, '.derush', 'sauvegardes', f), 'utf8') === '{"titre": "Coupé", "medias": ['));
+  // derush.json est là mais ne se lit pas du tout (un autre programme le tient ; ici, un dossier à sa place) : ce n'est
+  // ni un projet vide ni un projet abîmé. Il ne s'ouvre pas, et ni lui ni ses copies ne sont touchés.
+  const tenu = path.join(racine, 'Projet tenu');
+  fs.mkdirSync(path.join(tenu, 'derush.json'), {recursive: true});
+  fs.mkdirSync(path.join(tenu, '.derush', 'sauvegardes'), {recursive: true});
+  fs.writeFileSync(path.join(tenu, '.derush', 'sauvegardes', 'derush-2026-01-01T00-00-00-000Z.json'), JSON.stringify({titre: 'Une copie plus ancienne', medias: []}));
+  let Tn = null;
+  try { Tn = new Projet(tenu); } catch (e) { Tn = e; }
+  essai('un derush.json qui est là mais ne se lit pas : le projet ne s’ouvre pas, et sa copie plus ancienne ne le remplace pas',
+    Tn instanceof Error && typeof Tn.code === 'string' && fs.statSync(path.join(tenu, 'derush.json')).isDirectory() && fs.readdirSync(path.join(tenu, '.derush', 'sauvegardes')).length === 1, String(Tn?.code ?? Tn?.constructor?.name));
+}
+
+console.log('— Un derush.json retouché à la main : des nombres et des textes, rien d’autre —');
+{
+  const dossier = path.join(racine, 'Projet retouché');
+  fs.mkdirSync(dossier, {recursive: true});
+  fs.writeFileSync(path.join(dossier, 'derush.json'), JSON.stringify({titre: 'Retouché',
+    sortie: {preset: 'horizontal', largeur: '<img src=x onerror=alert(1)>', hauteur: '1080"><b>', fps: 'trente'},
+    brief: {duree_visee: 30, objectif: ['a'], ton: 'calme'},
+    medias: [{id: 'M1', type: 'video', nom: 5, chemin: path.join(racine, 'plan large.mp4'), duree: 10, etat: 'pret', etapes: {}}]}));
+  const R = new Projet(dossier);
+  essai('le format relu : un format connu, des tailles et une cadence en nombres', JSON.stringify(R.d.sortie) === JSON.stringify({preset: 'horizontal', largeur: 1920, hauteur: 1080, fps: 30}), JSON.stringify(R.d.sortie));
+  essai('le brief relu : des textes (« duree_visee »: 30 devient « 30 », une liste est écartée)', R.d.brief.duree_visee === '30' && R.d.brief.objectif === '' && R.d.brief.ton === 'calme', JSON.stringify(R.d.brief));
+  essai('un média sans nom lisible prend celui de son fichier', R.d.medias[0]?.nom === 'plan large.mp4', JSON.stringify(R.d.medias[0]?.nom));
+  // un format à soi, déjà en nombres, n'est pas touché
+  fs.writeFileSync(path.join(dossier, 'derush.json'), JSON.stringify({titre: 'Retouché', sortie: {preset: 'vertical', largeur: 2160, hauteur: 3840, fps: 60, auto: true}}));
+  essai('un format déjà en nombres est gardé tel quel', JSON.stringify(new Projet(dossier).d.sortie) === JSON.stringify({preset: 'vertical', largeur: 2160, hauteur: 3840, fps: 60, auto: true}));
+}
+
+console.log('— Un projet reçu : le chemin d’un média n’est jamais une adresse —');
+{
+  const dossier = path.join(racine, 'Projet adresses');
+  fs.mkdirSync(dossier, {recursive: true});
+  const m = (id, chemin) => ({id, type: 'video', nom: `${id}.mp4`, chemin, duree: 10, etat: 'pret', etapes: {}});
+  fs.writeFileSync(path.join(dossier, 'derush.json'), JSON.stringify({titre: 'Adresses', medias: [
+    m('M1', 'http://exemple.invalid/suivi.mp4'), m('M2', 'concat:a.mp4|b.mp4'), m('M3', 'C:\\Rushes\\c.mp4'), m('M4', '/Users/moi/Movies/d.mp4'), m('M5', '\\\\nas\\rushes\\e.mp4'), m('M6', 'D:/Vlog 2026/f.mp4'),
+  ], montage: [{id: 'P1', type: 'plan', media: 'M1', entree: 0, sortie: 2}, {id: 'P2', type: 'plan', media: 'M3', entree: 0, sortie: 2}]}));
+  const R = new Projet(dossier);
+  essai('un média dont le chemin est une adresse (http://…, concat:…) est écarté avec ses plans ; les chemins de fichiers d’un Mac, d’un PC ou du réseau sont gardés',
+    R.d.medias.map((x) => x.id).join() === 'M3,M4,M5,M6' && R.d.montage.map((p) => p.id).join() === 'P2', JSON.stringify(R.d.medias.map((x) => x.id)));
+}
+
+console.log('— La copie de sécurité n’empêche jamais d’enregistrer —');
+{
+  const dossier = path.join(racine, 'Projet copie bloquée');
+  const P = new Projet(dossier);
+  P.d.titre = 'Avant';
+  P.sauver();
+  const dir = path.join(dossier, '.derush', 'sauvegardes');
+  fs.mkdirSync(dir, {recursive: true});
+  for (let i = 10; i < 40; i++) fs.writeFileSync(path.join(dir, `derush-2020-01-01T00-00-${i}-000Z.json`), '{}');
+  // la plus vieille copie ne s'efface pas (ici un dossier de ce nom ; chez les gens, un fichier qu'un antivirus tient un instant)
+  fs.mkdirSync(path.join(dir, 'derush-2019-01-01T00-00-00-000Z.json'));
+  P.derniereSauvegarde = 0; // cinq minutes ont passé
+  P.d.titre = 'Mon changement';
+  let erreur = null;
+  try { P.sauver(); } catch (e) { erreur = e; }
+  essai('un ménage des copies refusé n’empêche pas d’enregistrer le projet', !erreur && JSON.parse(fs.readFileSync(P.fichier, 'utf8')).titre === 'Mon changement', String(erreur?.message ?? ''));
+  essai('… et les autres vieilles copies partent quand même (30 gardées, plus celle qui résiste)', fs.readdirSync(dir).length === 31, String(fs.readdirSync(dir).length));
+}
+
 console.log('— Ce que garde l’enregistrement (PUT /api/projet → appliquer) —');
 {
   const dossier = path.join(racine,'Lecture seule');
@@ -98,6 +198,17 @@ console.log('— Ce que garde l’enregistrement (PUT /api/projet → appliquer)
   essai('une modification en mémoire est sauvée même si elle ne vient pas du formulaire',JSON.parse(disque()).brief.objectif==='À conserver');
   fenetre.appliquer({titre:'Le retour'});
   essai('la lecture suivante retrouve le vrai changement',new Projet(dossier).d.titre==='Le retour');
+  // « constructor », « toString », « valueOf » : des noms que tout objet connaît, pas ceux d'un format, d'une langue,
+  // d'un genre, d'un style, d'une police ou d'une courbe de fondu
+  const {fonduPropre} = await import('../lib/commun.mjs');
+  const etatAvant = JSON.stringify({sortie: fenetre.d.sortie, langue: fenetre.d.langue, mode: fenetre.d.mode});
+  fenetre.appliquer({langue: 'constructor', mode: 'toString', brief: {type: 'constructor'}, sortie: {preset: 'constructor'},
+    style: {look: 'constructor', police_titres: 'constructor', police_textes: 'valueOf', plateforme: 'toString', sous_titres: {style: 'constructor'}}});
+  const fd = fonduPropre({entree: 1, courbe: 'constructor', quoi: 'toString'});
+  essai('un nom que tout objet connaît (« constructor ») n’est ni un format, ni une langue, ni un genre, ni un style, ni une courbe',
+    JSON.stringify({sortie: fenetre.d.sortie, langue: fenetre.d.langue, mode: fenetre.d.mode}) === etatAvant && Number.isFinite(fenetre.d.sortie.largeur) && fenetre.d.brief.type === ''
+      && !fenetre.d.style.look && !fenetre.d.style.police_titres && !fenetre.d.style.police_textes && !fenetre.d.style.plateforme && fenetre.d.style.sous_titres.style === 'karaoke'
+      && fd.entree === 1 && !('courbe' in fd) && !('quoi' in fd), JSON.stringify([fenetre.d.sortie, fenetre.d.style, fenetre.d.brief.type, fd]));
 }
 {
   const dossier = path.join(racine, 'Projet étalonné');

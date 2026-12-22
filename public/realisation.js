@@ -10,11 +10,12 @@ import {memoireMontage} from './memoire-montage.js';
 import {carteTrajet} from './carte-trajet.js';
 import {atelierAnime} from './atelier-anime.js';
 import {studioMouvement} from './studio-mouvement.js';
+import {videoLongue} from './video-longue.js';
 const attente=ms=>new Promise(ok=>setTimeout(ok,ms));
 const temps=t=>Number(t).toLocaleString('fr-FR',{maximumFractionDigits:2})+' s';
 const mois=n=>Math.round(n/104857.6)/10+' Mo';
 const rubriques=rubriquesRealisation.map(([id,nom])=>[id,nom,{
-  scenario:realisateur,tournage:assistantTournage,reference:inspiration,reactions,plateau:studioMouvement,anime:atelierAnime,carte:carteTrajet,sources:sourcesRecit,apercu,
+  scenario:realisateur,longue:videoLongue,tournage:assistantTournage,reference:inspiration,reactions,plateau:studioMouvement,anime:atelierAnime,carte:carteTrajet,sources:sourcesRecit,apercu,
   retouches,brief,diagnostic,memoire:memoireMontage,protection:protectionFilm,projection:projectionPrivee,international
 }[id]]);
 

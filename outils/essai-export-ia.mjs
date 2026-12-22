@@ -115,7 +115,7 @@ export const Racine: React.FC = () => (
     fs.writeFileSync(path.join(AT, 'montage.json'), JSON.stringify({sortie: {largeur: 270, hauteur: 480, fps: 30, images: 150}}));
     // l'IA rend l'image de ses deux films (comme son kit : le journal note le fichier), puis mixe le son à part
     const rendre = (comp, sortie) => {
-      const r = spawnSync(process.execPath, [path.join(D, 'outils', 'exporter-ia.mjs'), REM, comp, path.join(AT, sortie), '--echelle', '1', '--muet'], {cwd: REM, encoding: 'utf8'});
+      const r = spawnSync(process.execPath, [path.join(D, 'outils', 'exporter-ia.mjs'), REM, comp, path.join(AT, sortie), '--moteur', MOTEUR, '--echelle', '1', '--muet'], {cwd: MOTEUR, encoding: 'utf8'});
       if (r.status !== 0) throw new Error(`rendu de ${comp} : ${(r.stderr || r.stdout).slice(-400)}`);
     };
     rendre('FilmA', 'rendu/film-a-image.mp4');
@@ -132,7 +132,7 @@ export const Racine: React.FC = () => (
     const trouver = (d, n = 4) => fs.readdirSync(d, {withFileTypes: true}).flatMap((e) => (e.isDirectory() ? (n > 0 ? trouver(path.join(d, e.name), n - 1) : []) : /^chrome-headless-shell(\.exe)?$/.test(e.name) ? [path.join(d, e.name)] : []));
     const parLeLien = trouver(path.join(LONG, 'node_modules', '.remotion', 'chrome-headless-shell'))[0] ?? '';
     const sortieLong = path.join(tmp, 'chemin-long.mp4');
-    const rl = spawnSync(process.execPath, [path.join(D, 'outils', 'exporter-ia.mjs'), LONG, 'FilmB', sortieLong, '--echelle', '1', '--muet'], {cwd: LONG, encoding: 'utf8'});
+    const rl = spawnSync(process.execPath, [path.join(D, 'outils', 'exporter-ia.mjs'), LONG, 'FilmB', sortieLong, '--moteur', MOTEUR, '--echelle', '1', '--muet'], {cwd: MOTEUR, encoding: 'utf8'});
     essai(`un projet au nom long (le navigateur à ${parLeLien.length} caractères par le lien du dossier de travail) : le rendu démarre quand même`,
       parLeLien.length > 260 && rl.status === 0 && fs.existsSync(sortieLong), (rl.stderr || rl.stdout).slice(-500));
     journal(AT, [
@@ -161,7 +161,20 @@ export const Racine: React.FC = () => (
     const miniature = path.join(tmp, 'miniature.jpg');
     ff(['-i', path.join(VID, a.nom), '-frames:v', '1', miniature]);
     poserCouverture(P, {video: a.nom}, miniature, {source: 'miniature', nom_image: 'Film A'});
+    const {fichierLivre}=await import('../lib/livraison.mjs');
+    const {carteFilm}=await import('../lib/credits-film.mjs');
+    const ficheA=path.join(VID,a.nom.replace(/\.mp4$/,'.json'));
+    const premiereRevision=fichierLivre(P,a.nom);
+    const fiche={revision:premiereRevision,duree:2,sequence:{id:'V1'},edition_youtube:{longue:true,titre:'Un film d’essai',
+      genre:'science',sources:[{titre:'Le voyage',auteur:'Y.',url:'https://example.org/voyage'}],essai_prive:'ne pas recopier'}};
+    fs.writeFileSync(ficheA,JSON.stringify({...fiche,revision:'autre'}));
+    essai('les crédits d’un autre montage sont ignorés',carteFilm(P,a.nom)===null);
+    fs.writeFileSync(ficheA,JSON.stringify(fiche));
     const r = await exporter(P, {source: 'ia', video: 'essai-claude-v1-1.mp4', qualite: 1080});
+    const grande=carteFilm(P,r.nom);
+    essai('l’export agrandi garde le titre, le genre et le crédit avec sa nouvelle révision',grande?.revision===fichierLivre(P,r.nom)&&grande?.revision!==premiereRevision&&
+      grande?.sequence?.id==='V1'&&grande?.edition_youtube?.titre==='Un film d’essai'&&grande?.edition_youtube?.genre==='science'&&grande?.edition_youtube?.sources?.[0]?.url==='https://example.org/voyage'&&
+      !fs.readFileSync(path.join(VID,r.nom.replace(/\.mp4$/,'.json')),'utf8').includes('ne pas recopier'));
     essai('la miniature choisie suit la vidéo de l’IA dans son nouvel export', fs.readFileSync(fichierCouverture(P, r.nom)).equals(fs.readFileSync(miniature)));
     const s = sonde(r.video);
     essai('l’export refait la bonne composition à la bonne taille (1080 × 1920, 60 images)', s.width === 1080 && s.height === 1920 && Number(s.nb_frames) === 60, JSON.stringify(s));

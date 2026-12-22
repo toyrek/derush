@@ -281,12 +281,17 @@ try {
   const sansNavigateur = [
     ...['modeles/kit-remotion/rendre.mjs', 'modeles/kit-remotion/images.mjs', 'outils/exporter-ia.mjs'].filter((f) => !/ensureBrowser\(\)/.test(lance(f)) || !/realpathSync\(n\.path\)/.test(lance(f))
       || (lance(f).match(/avecNavigateur/g) ?? []).length < 3),
-    ...['lib/rendu.mjs', 'lib/animations-ia.mjs'].filter((f) => !/\.\.\.argNavigateur\(\)/.test(lance(f))),
+    ...['lib/rendu.mjs'].filter((f) => !/\.\.\.argNavigateur\(\)/.test(lance(f))),
+    // une animation de l'IA ne passe plus par la ligne de commande de Remotion mais par le script de Dérush
+    // (outils/rendre-animation.mjs), qui reçoit le navigateur par son vrai chemin et le redonne à Remotion
+    ...['lib/animations-ia.mjs'].filter((f) => !/navigateurRendu\(\)/.test(lance(f)) || !/'--navigateur', navigateur/.test(lance(f))),
+    ...['outils/rendre-animation.mjs'].filter((f) => !/browserExecutable: navigateurDonne/.test(lance(f))),
     ...['modeles/kit-remotion/remotion.config.ts'].filter((f) => !/Config\.setBrowserExecutable\(navigateur\)/.test(lance(f))),
   ];
   essai('chaque rendu Remotion nomme son navigateur par son vrai chemin (kit, export, Créer la vidéo, animations, configuration)', sansNavigateur.length === 0, sansNavigateur);
   essai('les outils du kit sont reposés à chaque demande dans un dossier de travail repris (rendre.mjs, recouper.mjs, images.mjs)',
-    ['rendre.mjs', 'recouper.mjs', 'images.mjs'].every((f) => lance('lib/claude.mjs').includes(`fs.copyFileSync(path.join(kit, '${f}'), path.join(atelier, 'remotion', '${f}'));`)) && !/existsSync\(path\.join\(atelier, 'remotion', 'images\.mjs'\)\)/.test(lance('lib/claude.mjs')));
+    // (par copierDansAtelier : posés sans suivre un lien que l'IA aurait mis à leur place)
+    ['rendre.mjs', 'recouper.mjs', 'images.mjs'].every((f) => lance('lib/claude.mjs').includes(`copierDansAtelier(path.join(kit, '${f}'), path.join(atelier, 'remotion', '${f}'));`)) && !/existsSync\(path\.join\(atelier, 'remotion', 'images\.mjs'\)\)/.test(lance('lib/claude.mjs')));
   // dans le code (les commentaires mis à part), chaque lancement de PowerShell est accompagné d'un appel à envPowerShell
   const sansEnv = [];
   for (const f of sources) {

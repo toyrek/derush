@@ -210,6 +210,15 @@ try {
   ok(image.equals(fs.readFileSync(f)));
   ok(!JSON.stringify(src.resumeSource(vrai)).includes('donnee-privee'));
   ok(!fs.readdirSync(path.dirname(f)).some(n=>n.endsWith('.part')));
+  // Un média dont l’en-tête passe mais que l’ordinateur ne sait pas lire : sa copie ne reste pas dans les rushes du projet.
+  const vraiFetch=globalThis.fetch, rushesAvant=new Set(fs.readdirSync(path.join(ctx.P.racine,'rushes')));
+  globalThis.fetch=async()=>flux(Buffer.concat([image.subarray(0,32),Buffer.alloc(6000,7)]));
+  try {
+    await lire('completer_montage_distance',{reference,identifiant:randomUUID(),lien:lienTest});
+    await ctx.regie.attendre();
+  } finally { globalThis.fetch=vraiFetch; }
+  egal((await donnees('etat_montage_distance',{reference})).importation.etat,'erreur');
+  egal(fs.readdirSync(path.join(ctx.P.racine,'rushes')).filter(n=>!rushesAvant.has(n)),[]);
   const config={site:'https://test-derush.exemple.chatgpt.site',active:true,cle:'0'.repeat(64),billet:'0'.repeat(44)};
   const signer=corps=>createHmac('sha256',config.cle).update(corps).digest('hex');
   const simuler=async(url,o)=>{
@@ -240,6 +249,16 @@ try {
   await refuse(()=>copie.lancer_montage_distance(demande,{}),/déjà reçue/);
   ok(!fs.readFileSync(path.join(env.DERUSH_SUPPORT,'recus-montage-distance.json'),'utf8').includes(numerod));
   console.log('Liens directs, validation du média, connexion privée, protection contre les doublons après redémarrage validés.');
+  const appelsAvant=demandes.length;
+  const doc=await donnees('lancer_montage_distance',{identifiant:randomUUID(),titre:'Un documentaire',lien,mode:'longue',genre_long:'documentaire',duree_visee:'1 h 20',direct:false});
+  await ctx.regie.attendre();
+  egal(ctx.P.d.mode,'longue');
+  egal(ctx.P.d.brief.genre_long,'documentaire');
+  egal(ctx.P.d.brief.duree_visee,'1 h 20');
+  egal(ctx.P.d.sortie.preset,'horizontal');
+  egal((await donnees('etat_montage_distance',{reference:doc.reference})).rushes,1);
+  egal(demandes.length,appelsAvant);
+  console.log('Film long à distance, genre et durée vérifiés sans appel de montage.');
 } finally {
   passerelle?.fermer();
   ctx.regie.fermer();

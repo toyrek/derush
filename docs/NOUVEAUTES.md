@@ -1,5 +1,16 @@
 # Dérush — ce qui est nouveau, version après version
 
+**16.0.0 — Vidéo longue pour YouTube.** Choisis **Vidéo longue** à la création du projet ou ouvre **Outils → Réalisation → Vidéo longue**. [Guide du premier film](VIDEO-LONGUE.md) · [Étude et exemples](ETUDE-YOUTUBE.md)
+
+- Prépare le déroulé du film, la voix, les animations, les raccords et une invitation éventuelle. Seize genres permettent de partir d’une trame adaptée, même sans rushes.
+- En **Feat and fun**, indique la règle, les invités et ce que sait le public. Note les indices, les choix, les verdicts et les réactions pour chaque manche. Anime les réponses et le score de deux à quatre invités ou équipes.
+- Exporte le conducteur en texte et en JSON. Une autre personne peut reprendre le JSON dans son brouillon. Avec un script enregistré, la fenêtre et le suivi MCP indiquent aussi les parties que le monteur a cochées.
+- Trois autres titres modifiables affichent un chapitre, un nom ou une source et une comparaison chiffrée. Les marqueurs choisis peuvent devenir des chapitres YouTube.
+- Cherche des illustrations sur Wikimedia Commons ou découpe une vidéo locale ou publique autorisée. Le crédit reste en bas de l’extrait et les sources accompagnent la description.
+- Le premier montage reçoit les repères des rushes sur les trois moteurs. Le monteur vérifie les passages clés et les raccords. Dans **Qui monte ?**, un modèle ChatGPT compatible peut consacrer jusqu’à quatre heures à une demande.
+- Mesure le rythme sur cet ordinateur et compare-le à huit films. Clique sur les barres pour revoir les changements d’image, les variations ou les silences. Tu peux copier les mesures seules. L’analyse par l’IA peut aussi tenir compte de tes chiffres de rétention. Avec le web activé, Dérush actualise les guides de YouTube et cherche des exemples récents.
+- Ouvre un brouillon YouTube sans IA ou demande des propositions de titres, des pistes de miniature et une description. Tu peux reprendre les textes avant tout envoi.
+
 **15.1.0 — Studio mouvement et dessin animé.** Dans Outils → Réalisation, crée un film plan par plan ou dessine chaque pose. Essaie les exemples sur une vidéo vide, puis place le résultat sur une nouvelle vidéo pour garder ton montage d’origine.
 - Dans le Studio mouvement, personnalise Équinoxe, Carnet de voyage ou Fiche produit. Ajuste le cadrage, les titres et le son, revois les temps forts et reprends un seul plan. Exporte aussi les prises et le mix pour HyperFrames.
 - Dans Dessin animé, dessine sur la feuille ou importe tes images. Affiche les poses voisines, règle leur durée, cale un son et compare le film au dessin image par image. Deux exemples sont inclus, Premier envol et Vent du soir.

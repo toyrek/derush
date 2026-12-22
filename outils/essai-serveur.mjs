@@ -41,9 +41,14 @@ process.env.DERUSH_DRIVE = path.join(T, 'pas-de-drive'); // jamais le Drive de l
 process.env.HOME = MAISON;
 process.env.USERPROFILE = MAISON;
 process.env.TMPDIR = path.join(T, 'tmp');
+// Windows ne lit pas TMPDIR, seulement TEMP et TMP : sans eux, le ménage que fait le serveur à son démarrage effaçait
+// les dossiers « derush-… » de plus de six heures du VRAI dossier temporaire, ceux d'un Dérush au travail compris
+process.env.TEMP = process.env.TMPDIR;
+process.env.TMP = process.env.TMPDIR;
 fs.mkdirSync(process.env.TMPDIR, {recursive: true});
 delete process.env.TREG_TOKEN; // jamais la vraie clé
 if (os.homedir() !== MAISON) { console.error('Le dossier personnel d’essai n’est pas pris en compte : essais abandonnés.'); process.exit(1); }
+if (os.tmpdir() !== process.env.TMPDIR) { console.error('Le dossier temporaire d’essai n’est pas pris en compte : essais abandonnés.'); process.exit(1); }
 
 // une erreur que personne n'attrape faisait tomber Dérush : ici elle est comptée, et l'essai le dit
 const tombes = [];
@@ -113,6 +118,10 @@ try {
   };
   const ctx = nouveauCtx();
   ({serveur} = await demarrerServeur(ctx, {port: 0}));
+  // Le banc gèle parfois ce programme plus de cinq secondes d'affilée (PowerShell lit la corbeille de Windows). Le
+  // serveur, qui tourne dans le même programme, refermait alors sa connexion au repos à l'instant où la demande suivante
+  // la reprenait : « fetch failed », et les essais s'arrêtaient là. Une vraie fenêtre, elle, renvoie sa demande.
+  serveur.keepAliveTimeout = 0;
   const PORT = serveur.address().port;
   const base = `http://127.0.0.1:${PORT}`;
   const pageAccueil = await fetch(`${base}/`);
@@ -208,6 +217,25 @@ try {
   essai('… et Dérush est toujours là', await vivant() && tombes.length === 0, tombes.map((e) => String(e?.message ?? e)));
   r = await api('PUT', '/api/projet', {titre: 'Projet solide'});
   essai('… l’enregistrement suivant passe', r.code === 200, r);
+  // 1 a. la fenêtre dit quel projet elle enregistre : un autre projet ouvert entre-temps sans elle (par la porte, la
+  // fenêtre en veille) ne reçoit ni le titre ni le montage de l'ancien
+  const {cleProjetFenetre} = await lib('commun.mjs');
+  r = await api('PUT', '/api/projet', {titre: 'Le titre d’un autre projet', montage: [], projet_attendu: cleProjetFenetre(path.join(path.dirname(P1.racine), 'Un autre projet'))});
+  essai('un enregistrement fait pour un autre projet que celui qui est ouvert est refusé (409), et rien n’est changé', r.code === 409 && r.j?.projet_change === true && ctx.P === P1 && P1.d.titre === 'Projet solide', [r, P1.d.titre]);
+  r = await api('PUT', '/api/projet', {titre: 'Projet solide', projet_attendu: cleProjetFenetre(P1.racine)});
+  essai('… celui qui est fait pour le projet ouvert passe', r.code === 200 && P1.d.titre === 'Projet solide', r);
+  // 1 b. claude/etat.json est un fichier du projet : ses clés ne remplacent pas ce que le serveur calcule (l'IA choisie,
+  // les comptes, les quotas), que la fenêtre lit dans la même réponse
+  const etatIA = path.join(P1.racine, 'claude', 'etat.json');
+  const avantPiege = (await api('GET', '/api/claude')).j;
+  fs.mkdirSync(path.dirname(etatIA), {recursive: true});
+  fs.writeFileSync(etatIA, JSON.stringify({atelier: null, echanges: [{role: 'humain', texte: 'Un vrai échange', quand: new Date().toISOString()}], versions: [],
+    ia: {choisi: 'gemini', qualite: 'piege'}, comptes: {claude: [{id: 'piege', nom: 'Compte inventé'}]}, quotas: 'piege', claude: {ok: 'piege'}, claude_api: {ok: 'piege'}}));
+  r = await api('GET', '/api/claude');
+  essai('un etat.json reçu avec des clés « ia », « comptes », « quotas » : la fenêtre reçoit toujours celles du serveur, et l’échange du fichier',
+    r.code === 200 && JSON.stringify(r.j.ia) === JSON.stringify(avantPiege.ia) && JSON.stringify(r.j.comptes) === JSON.stringify(avantPiege.comptes) && r.j.quotas !== 'piege'
+      && r.j.claude?.ok !== 'piege' && r.j.claude_api?.ok !== 'piege' && r.j.echanges?.[0]?.texte === 'Un vrai échange', [r.j?.ia, r.j?.comptes, r.j?.quotas, r.j?.echanges?.length]);
+  fs.rmSync(etatIA, {force: true});
   // 1 bis. un passage protégé refuse un enregistrement : une phrase pour la personne (423), pas une panne (500)
   P1.d.medias.push({id: 'M1', type: 'video', nom: 'Rush', chemin: path.join(T, 'rush-protege.mp4'), duree: 4});
   const deuxPlans = [{id: 'P1', type: 'plan', media: 'M1', entree: 0, sortie: 2}, {id: 'P2', type: 'plan', media: 'M1', entree: 2, sortie: 4}];

@@ -2,6 +2,8 @@
 
 ## Première ouverture
 
+Pour un vlog, un jeu entre invités (**Feat and fun**), un cours, un documentaire ou un film, choisis **Vidéo longue** à la création du projet. [Préparer le script, monter par chapitres ou par manches et analyser le film pour YouTube](VIDEO-LONGUE.md).
+
 [Télécharger pour Windows, Mac ou Linux](TELECHARGER.md) · [Faire ton premier montage en images](PREMIER-MONTAGE.md) · [Guide du montage assisté et du MCP](MONTAGE-AUTOMATISE.md)
 
 Tu peux essayer Dérush sans compte. Dans la bibliothèque, clique sur **Essayer « Japon en train »** ou retrouve l’exemple sous **Menu**. Dérush crée une copie avec cinq plans illustrés et deux pistes audio. Essaie **Espace**, **Couper ici** et **Exporter**. L’autre exemple, **Essayer une interview**, télécharge deux extraits à partir d’une interview de Wikimedia Commons.

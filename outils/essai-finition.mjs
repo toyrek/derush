@@ -12,6 +12,7 @@ const {FFMPEG}=await import('../lib/outils.mjs');
 const {effortMaximumCodex}=await import('../lib/ia.mjs');
 const {profilMontage,retenirImpact,verifierRepliques}=await import('../lib/impact.mjs');
 const {guidesDeMontage}=await import('../lib/recettes.mjs');
+const {LOOKS,preparerEtat,transitionDuStyle}=await import('../public/moteur.js');
 let n=0;
 function egal(a,b,t){assert.deepEqual(a,b,t);console.log('✓ '+t);n++;}
 try {
@@ -75,5 +76,15 @@ try {
   egal(fs.readFileSync(e.secours.fichier).equals(avant),true,'la première version reste lisible après une interruption');
   await e.nettoyer();
   egal(conseilsDeMontage({profil,voixOff:{mode:'invitee'},prises:14}).includes('14 prises'),true,'la vérification doit couvrir les prises reçues');
+  const coupe={sortie:{fps:25,largeur:1920,hauteur:1080},duree:25,coupes:[3,7,9,13]};
+  const trend=LOOKS.trend.style;
+  const avec=preparerEtat({...coupe,style:trend,effets:[{id:'I3',modele:'fondu',debut:6.7,fin:7.3}]});
+  egal(avec.effets.filter(e=>e.auto).map(e=>e.pivot),[3,9,13],'le style épargne la coupe où un effet est déjà posé');
+  egal(avec.sons.map(e=>e.fichier),Array(3).fill('passage.wav'),'trois zooms du style ajoutent trois passages sonores');
+  egal(conseilsDeMontage({style:trend}).includes('Coup de zoom » avec bruitage'),true,'le monteur connaît les effets du style de départ');
+  egal(transitionDuStyle({...trend,bruitages:false}).son,false,'pas de bruitage annoncé après désactivation');
+  egal(transitionDuStyle({transition_auto:'constructor'}),null,'un nom de transition inconnu est ignoré');
+  const reportage=preparerEtat({...coupe,style:LOOKS.reportage.style});
+  egal([reportage.effets.length,reportage.sons.length],[0,0],'en vidéo longue les raccords du style Reportage restent francs');
   console.log(n+' vérifications réussies.');
 } finally {fs.rmSync(tmp,{recursive:true,force:true});}

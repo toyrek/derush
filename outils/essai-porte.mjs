@@ -200,18 +200,24 @@ titre('Le protocole MCP (sans fenêtre)');
 const faux = {lister_effets: () => ({texte: 'deux', donnees: [1, 2]}), lire_transcription: () => { throw new Error('pas prête'); },
   // 13.7 : une réponse avec un message à recopier dans le chat, et une réponse avec une image
   suivre_montage: () => ({texte: 'Le montage est fini.', donnees: {etat: 'fini'}, message_chat: 'Dis à la personne que sa vidéo est prête.'}),
-  voir_image: () => ({texte: 'Le montage à 1 s.', donnees: {temps: 1}, image: {data: 'QUJD', type: 'image/jpeg'}})};
+  voir_image: () => ({texte: 'Le montage à 1 s.', donnees: {temps: 1}, image: {data: 'QUJD', type: 'image/jpeg'}}),
+  // rend ce qu'il a reçu : pour voir ce que la porte a lu du corps de la demande
+  noter_media: (a) => ({texte: String(a.notes)}), examiner_coupe: () => ({texte: 'planche', donnees: {}})};
 const PORTE = PI.creerPorte({P: null}, {cle, serveur: faux});
-/** Une demande HTTP à la porte, sans serveur : un faux req/res. */
-async function demander(corps, {methode = 'POST', entetes = {}} = {}) {
+/**
+ * Une demande HTTP à la porte, sans serveur : un faux req/res. `coupe` : le corps arrive en deux morceaux, coupé à cet
+ * octet (comme une longue demande sur le réseau) ; `porte` : une autre porte que celle de l'essai (Dérush relancé).
+ */
+async function demander(corps, {methode = 'POST', entetes = {}, coupe = 0, porte = PORTE} = {}) {
   const brut = corps === undefined ? '' : typeof corps === 'string' ? corps : JSON.stringify(corps);
-  const req = (async function* () { if (brut) yield Buffer.from(brut); })();
+  const octets = Buffer.from(brut);
+  const req = (async function* () { if (!brut) return; if (coupe) { yield octets.subarray(0, coupe); yield octets.subarray(coupe); } else yield octets; })();
   req.method = methode;
   req.headers = {authorization: `Bearer ${cle}`, ...entetes};
   return new Promise((ok) => {
     const res = {writableEnded: false, code: 0, h: {}, writeHead(c, h = {}) { this.code = c; this.h = Object.fromEntries(Object.entries(h).map(([k, v]) => [k.toLowerCase(), v])); },
       end(b = '') { this.writableEnded = true; ok({code: this.code, entetes: this.h, corps: b ? JSON.parse(b) : null}); }};
-    PORTE.traiter(req, res);
+    porte.traiter(req, res);
   });
 }
 const init = await demander({jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-03-26', capabilities: {}, clientInfo: {name: 'claude-code', version: '3.1'}}});
@@ -289,6 +295,82 @@ essai('… le contenu simple reste complet (phrase, données, message), et une a
 essai('… une image ne voyage que dans le contenu simple : pas de contenu structuré à côté',
   imageRecente.content[0].type === 'image' && imageRecente.content[0].data === 'QUJD' && /Le montage à 1 s\./.test(imageRecente.content[1].text) && !('structuredContent' in imageRecente), imageRecente);
 
+// Une longue demande arrive en plusieurs morceaux : une lettre de plusieurs octets (é, 東, 🎬) coupée entre deux morceaux
+// reste entière. Avant, chaque morceau était lu seul, et la lettre coupée arrivait abîmée.
+const texteCoupe = 'été à Tōkyō 東京 🎬';
+const corpsCoupe = json({jsonrpc: '2.0', id: 30, method: 'tools/call', params: {name: 'noter_media', arguments: {media: 'M1', notes: texteCoupe}}});
+const lusCoupes = [];
+for (const lettre of ['é', 'ō', '東', '🎬']) {
+  const r = await demander(corpsCoupe, {coupe: Buffer.from(corpsCoupe).indexOf(Buffer.from(lettre)) + 1});
+  lusCoupes.push(r.corps?.result?.content?.[0]?.text);
+}
+essai('le corps d’une demande coupé au milieu d’une lettre accentuée, d’un kanji ou d’un émoji : le texte arrive intact', lusCoupes.every((t) => t === texteCoupe), lusCoupes);
+const tropGros = await demander(json({jsonrpc: '2.0', id: 31, method: 'tools/call', params: {name: 'noter_media', arguments: {media: 'M1', notes: 'a'.repeat(4.2 * 1024 * 1024)}}}), {coupe: 3 * 1024 * 1024});
+essai('… et une demande de plus de 4 Mo reste refusée (413)', tropGros.code === 413 && tropGros.corps.error?.code === -32600, tropGros.code);
+
+// Dérush relancé ne connaît plus les sessions des apps restées ouvertes : elles continuent avec leur identifiant, et
+// disent leur version à chaque demande (en-tête MCP-Protocol-Version). Avant, la session repartait sans version : plus de
+// contenu structuré, plus d'icônes, et « examiner_coupe » refusait le son à une app qui sait le lire.
+const RELANCEE = PI.creerPorte({P: null}, {cle, serveur: faux});
+const apresRelance = (id, corps, version) => demander({jsonrpc: '2.0', id, ...corps}, {porte: RELANCEE, entetes: {'mcp-session-id': sid3, ...(version ? {'mcp-protocol-version': version} : {})}});
+const effRelance = (await apresRelance(40, {method: 'tools/call', params: {name: 'lister_effets', arguments: {}}}, '2025-11-25')).corps.result;
+const sonRelance = (await apresRelance(41, {method: 'tools/call', params: {name: 'examiner_coupe', arguments: {reference: 'x', son: true}}}, '2025-11-25')).corps.result;
+const listeRelance = (await apresRelance(42, {method: 'tools/list'}, '2025-11-25')).corps.result;
+essai('Dérush relancé : une app restée ouverte garde sa version (contenu structuré, son, icônes) grâce à l’en-tête de sa demande',
+  json(effRelance.structuredContent) === json({texte: 'deux', donnees: [1, 2]}) && !sonRelance.isError && listeRelance.tools.every((t) => t.icons?.length === 1), {effRelance, sonRelance});
+const RELANCEE2 = PI.creerPorte({P: null}, {cle, serveur: faux});
+const sansEntete = (await demander({jsonrpc: '2.0', id: 43, method: 'tools/call', params: {name: 'lister_effets', arguments: {}}}, {porte: RELANCEE2, entetes: {'mcp-session-id': sid3}})).corps.result;
+const versionFausse = (await demander({jsonrpc: '2.0', id: 44, method: 'tools/call', params: {name: 'lister_effets', arguments: {}}}, {porte: RELANCEE2, entetes: {'mcp-session-id': 'autre', 'mcp-protocol-version': '2099-01-01'}})).corps.result;
+essai('… sans cet en-tête (une app ancienne), ou avec une version que Dérush ne parle pas : le contenu simple, comme avant',
+  sansEntete.content[0].text === 'deux\n[1,2]' && !('structuredContent' in sansEntete) && !('structuredContent' in versionFausse), {sansEntete, versionFausse});
+
+const ressources = await demander({jsonrpc: '2.0', id: 50, method: 'resources/list'});
+const guideLu = await demander({jsonrpc: '2.0', id: 51, method: 'resources/read', params: {uri: 'derush://guide'}});
+const ressourceInconnue = await demander({jsonrpc: '2.0', id: 52, method: 'resources/read', params: {uri: 'derush://inconnue'}});
+essai('les ressources : le guide et le catalogue ; une ressource inconnue rend le code du protocole (−32002), pas une panne (−32603)',
+  ressources.corps.result.resources.length === 2 && guideLu.corps.result.contents[0].text.length > 200 && ressourceInconnue.corps.error?.code === -32002, ressourceInconnue.corps);
+
+// ——— le gardien de l'assemblage : une animation de l'IA est assemblée par Dérush, hors du bac à sable de cette IA ———
+titre('Le gardien de l’assemblage : rien hors du dossier de travail, aucun loader hors du moteur');
+{
+  const G = await lib('gardien-rendu.mjs');
+  const base = fs.mkdtempSync(path.join(T, 'gardien-'));
+  const atelierG = path.join(base, 'atelier'), moteurG = path.join(base, 'moteur', 'node_modules'), dehorsG = path.join(base, 'dehors');
+  for (const d of [path.join(atelierG, 'remotion', 'src'), path.join(moteurG, 'esbuild-loader'), dehorsG]) fs.mkdirSync(d, {recursive: true});
+  const dansAtelier = path.join(atelierG, 'remotion', 'src', 'A.tsx'), loaderIA = path.join(atelierG, 'remotion', 'src', 'mon-loader.cjs'), bonLoader = path.join(moteurG, 'esbuild-loader', 'index.js');
+  for (const x of [dansAtelier, loaderIA, bonLoader, path.join(dehorsG, 'cle.local')]) fs.writeFileSync(x, 'x');
+  // un lien du dossier de travail vers un dossier d'ailleurs (une jonction : sans droit particulier sous Windows)
+  fs.symlinkSync(dehorsG, path.join(atelierG, 'remotion', 'src', 'lien'), 'junction');
+  const modules = [], dossiers = [];
+  const fauxWebpack = {hooks: {
+    normalModuleFactory: {tap: (_n, poser) => poser({hooks: {afterResolve: {tap: (_m, g) => modules.push(g)}}})},
+    contextModuleFactory: {tap: (_n, poser) => poser({hooks: {afterResolve: {tap: (_m, g) => dossiers.push(g)}}})},
+  }};
+  G.gardienRendu({atelier: atelierG, moteur: moteurG}).apply(fauxWebpack);
+  const juger = (resource, loaders = []) => { try { modules[0]({request: resource, createData: {resource, loaders: loaders.map((loader) => ({loader}))}}); return 'pris'; } catch (e) { return e.message; } };
+  const pris = juger(dansAtelier, [bonLoader]);
+  const parChemin = juger(path.join(dehorsG, 'cle.local'));
+  const parLien = juger(path.join(atelierG, 'remotion', 'src', 'lien', 'cle.local'));
+  const parLoader = juger(dansAtelier, [loaderIA]);
+  let parDossier = 'pris';
+  try { dossiers[0]({request: './lien', resource: path.join(atelierG, 'remotion', 'src', 'lien')}); } catch (e) { parDossier = e.message; }
+  essai('un fichier du dossier de travail, assemblé par un loader du moteur, est pris', pris === 'pris', pris);
+  essai('un fichier d’ailleurs est refusé, par son chemin comme par un lien du dossier de travail (import et require.context)',
+    [parChemin, parLien, parDossier].every((r) => r.startsWith(G.REFUS_RENDU) && /hors du dossier de travail/.test(r)), [parChemin, parLien, parDossier]);
+  essai('un loader qui ne vient pas du moteur est refusé : ce serait du code de l’IA lancé hors de son bac à sable',
+    parLoader.startsWith(G.REFUS_RENDU) && /loader/.test(parLoader) && /mon-loader.cjs/.test(parLoader), parLoader);
+  const garde = G.garderAssemblage({atelier: atelierG, moteur: moteurG});
+  const c = garde({module: {rules: []}, plugins: ['p']});
+  // comme webpack : le plugin reçoit les réglages avant que le dossier du cache soit choisi
+  const reglages = {cache: {type: 'filesystem', name: 'n'}}, sansCache = {cache: false};
+  for (const options of [reglages, sansCache]) c.plugins[1].apply({...fauxWebpack, options});
+  essai('l’assemblage gardé : chaque import repasse par le gardien, et son cache est rangé dans le moteur (jamais là où l’IA écrit)',
+    c.module.unsafeCache === false && Array.isArray(c.module.rules) && c.plugins.length === 2 && reglages.cache.name === 'n' && reglages.cache.cacheDirectory === path.join(fs.realpathSync(moteurG), '.cache', 'webpack') && sansCache.cache === false, reglages.cache);
+  let sansMoteur = null;
+  try { G.gardienRendu({atelier: atelierG, moteur: path.join(base, 'absent')}); } catch (e) { sansMoteur = e.message; }
+  essai('sans moteur de rendu (ou sans dossier de travail), rien ne s’assemble', !!sansMoteur?.startsWith(G.REFUS_RENDU), sansMoteur);
+}
+
 // ——— 1 bis. par où une IA commence : faire_le_point et chercher_outils (13.7) ———
 titre('Par où une IA commence (13.7) : faire_le_point, chercher_outils');
 const {Projet: ProjetDuPoint} = await lib('projet.mjs');
@@ -301,6 +383,23 @@ essai('faire_le_point sans projet : rien n’est ouvert, la fenêtre est fermée
 const pt0i = await sansProjet.faire_le_point({}, {vivante: () => true, interne: true});
 essai('… l’IA lancée par Dérush ne se voit proposer aucun outil réservé aux IA extérieures', pt0i.donnees.derush.fenetre_ouverte === true && pt0i.donnees.ensuite.every((x) => !O.RESERVES_EXTERIEUR.has(x.outil)), pt0i.donnees.ensuite);
 
+// Un nom que tout objet JavaScript connaît (« constructor ») n’est ni un format ni un genre : avant, le projet était créé
+// avec un format sans largeur ni hauteur, ou le genre « constructor ».
+const refusHerites = [];
+for (const a of [{titre: 'Essai', format: 'constructor'}, {titre: 'Essai', genre: 'constructor'}, {titre: 'Essai', format: 'toString'},
+  {titre:'Essai',mode:'constructor'}, {titre:'Essai',genre_long:'constructor'}, {titre:'Essai',genre_long:['vlog']}]) {
+  try { await sansProjet.creer_projet(a, {vivante: () => false}); refusHerites.push('accepté'); } catch (e) { refusHerites.push(e.message); }
+}
+essai('creer_projet : « constructor » n’est ni un format ni un genre de vidéo', refusHerites.every((m) => /n’existe pas/.test(m)), refusHerites);
+
+const sansPage={P:null};
+const porteFilm=PI.outilsServeur(sansPage,{creerSansFenetre:({titre})=>sansPage.P=new ProjetDuPoint(path.join(T,titre))});
+const essaiFilm=await porteFilm.creer_projet({titre:'Cours du soir',genre_long:'cours',duree_visee:'1 h 20'},{vivante:()=>false});
+const relu=new ProjetDuPoint(sansPage.P.racine).d;
+essai('creer_projet sans fenêtre prépare un film horizontal avec le style Reportage et garde la durée visée',
+  essaiFilm.donnees.mode==='longue'&&relu.mode==='longue'&&relu.brief.genre_long==='cours'&&relu.brief.plateformes==='YouTube'&&relu.sortie.preset==='horizontal'&&!relu.sortie.auto&&relu.style.look==='reportage'&&relu.brief.duree_visee==='1 h 20');
+essai('Le choix du cadre reste possible pour le film et le montage court garde ses réglages',
+  PI.reglagesNeuf('auto','trend',{mode:'longue'}).sortie.auto&&PI.reglagesNeuf().mode==='montage'&&PI.reglagesNeuf().style.look==='trend');
 const dossierDuPoint = path.join(BIBLIO, 'Le point');
 const filmDuPoint = new ProjetDuPoint(dossierDuPoint);
 filmDuPoint.d.titre = 'Le point';
@@ -604,20 +703,11 @@ const sortie = a[3];
 const M = JSON.parse(fs.readFileSync(path.join(process.cwd(), '..', 'montage.json'), 'utf8'));
 const {largeur, hauteur, fps} = M.sortie;
 if (a.includes('--sequence')) {
-  // 12.1 : une animation de l'IA, rendue image par image (un rectangle rouge à moitié transparent). L'entrée écrite par
-  // Dérush dit le composant (dans une copie du kit, ou dans le kit de l'IA) et le nombre d'images
-  const entree = fs.readFileSync(path.join(process.cwd(), a[1]), 'utf8');
-  const imp = /import AnimationIA from '\\.\\/([^']+)'/.exec(entree)[1];
-  const code = fs.readFileSync(path.join(process.cwd(), 'src', imp + '.tsx'), 'utf8');
-  M.sortie.images = Number(/durationInFrames=\\{(\\d+)\\}/.exec(entree)[1]);
-  if (code.includes('ERREUR_EXPRES')) { console.error('Error: src/AnimationIA.tsx(3,7): Cannot find name ERREUR_EXPRES.'); process.exit(1); }
-  fs.mkdirSync(sortie, {recursive: true});
-  // un rectangle rouge (opaque à 90 %) sur un fond transparent : le pavé de couleur, agrandi par un bord vide
-  execFileSync(${json(FFMPEG)}, ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=red@0.9:s=' + Math.round(largeur / 2) + 'x' + Math.round(hauteur / 6) + ':r=' + fps + ',format=rgba,pad=' + largeur + ':' + hauteur + ':40:80:color=black@0',
-    '-frames:v', String(M.sortie.images), path.join(sortie, 'element-%04d.png')]);
-  fs.appendFileSync(${json(path.join(T, 'animations.jsonl'))}, JSON.stringify({images: M.sortie.images, largeur, hauteur, fps}) + '\\n');
-  console.log('Rendered ' + M.sortie.images + '/' + M.sortie.images);
-  process.exit(0);
+  // 12.1 : une animation de l'IA ne passe plus par la ligne de commande (dans le dossier d'une IA en bac à sable, elle
+  // exécutait son remotion.config.ts hors du bac à sable) : outils/rendre-animation.mjs la fabrique, avec le faux
+  // moteur écrit plus bas (@remotion/bundler, @remotion/renderer)
+  console.error('La ligne de commande de Remotion ne sert plus aux animations de l’IA.');
+  process.exit(1);
 }
 const duree = Math.max(0.5, M.sortie.duree.s);
 fs.appendFileSync(${json(RENDUS)}, JSON.stringify({plans: M.montage.map((x) => x.id), largeur, hauteur, images: a.find((x) => x.startsWith('--frames=')) ?? null,
@@ -626,6 +716,50 @@ execFileSync(${json(FFMPEG)}, ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'testsr
   '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-c:a', 'aac', '-shortest', sortie]);
 console.log('Rendered 1/1');
 console.log('Encoded 1/1');
+`);
+    // 12.1 : une animation de l'IA, fabriquée par outils/rendre-animation.mjs avec l'API du moteur (jamais sa ligne de
+    // commande). L'entrée écrite par Dérush dit le composant (dans une copie du kit, ou dans le kit de l'IA) et le nombre
+    // d'images ; le faux assemblage note ce que Dérush lui impose (le gardien, le cache rangé dans le moteur).
+    for (const nom of ['bundler', 'renderer']) fs.mkdirSync(path.join(MOTEUR, 'node_modules', '@remotion', nom), {recursive: true});
+    fs.writeFileSync(path.join(MOTEUR, 'node_modules', '@remotion', 'bundler', 'index.js'), `const fs = require('node:fs');
+const path = require('node:path');
+exports.bundle = async ({entryPoint, rootDir, outDir, webpackOverride}) => {
+  const entree = fs.readFileSync(entryPoint, 'utf8');
+  const imp = /import AnimationIA from '\\.\\/([^']+)'/.exec(entree)[1];
+  const code = fs.readFileSync(path.join(rootDir, 'src', imp + '.tsx'), 'utf8');
+  if (code.includes('ERREUR_EXPRES')) throw new Error('src/AnimationIA.tsx(3,7): Cannot find name ERREUR_EXPRES.');
+  const c = webpackOverride ? webpackOverride({module: {}, plugins: []}) : null;
+  // comme Remotion puis webpack : le cache est réglé après la retouche, et les plugins reçoivent les réglages avant que
+  // son dossier soit choisi
+  const reglages = {cache: {type: 'filesystem'}};
+  const rien = {tap: () => {}};
+  if (c) for (const p of c.plugins) p.apply({options: reglages, hooks: {normalModuleFactory: rien, contextModuleFactory: rien}});
+  fs.writeFileSync(path.join(outDir, 'essai.json'), JSON.stringify({racine: rootDir, images: Number(/durationInFrames=\\{(\\d+)\\}/.exec(entree)[1]),
+    garde: !!c && c.module.unsafeCache === false && c.plugins.some((p) => typeof p.apply === 'function'), cache: reglages.cache.cacheDirectory || null, cwd: process.cwd()}));
+  return outDir;
+};
+`);
+    fs.writeFileSync(path.join(MOTEUR, 'node_modules', '@remotion', 'renderer', 'index.js'), `const fs = require('node:fs');
+const path = require('node:path');
+const {execFileSync} = require('node:child_process');
+const lire = (serveUrl) => JSON.parse(fs.readFileSync(path.join(serveUrl, 'essai.json'), 'utf8'));
+exports.openBrowser = async () => ({close: async () => {}});
+exports.selectComposition = async ({serveUrl, id}) => {
+  const e = lire(serveUrl);
+  const M = JSON.parse(fs.readFileSync(path.join(e.racine, '..', 'montage.json'), 'utf8'));
+  return {id, width: M.sortie.largeur, height: M.sortie.hauteur, fps: M.sortie.fps, durationInFrames: e.images, props: {}, defaultProps: {}};
+};
+exports.renderFrames = async ({composition, serveUrl, outputDir, imageFormat, onFrameUpdate}) => {
+  const e = lire(serveUrl);
+  const {width: largeur, height: hauteur, fps, durationInFrames: images} = composition;
+  fs.mkdirSync(outputDir, {recursive: true});
+  // un rectangle rouge (opaque à 90 %) sur un fond transparent : le pavé de couleur, agrandi par un bord vide
+  execFileSync(${json(FFMPEG)}, ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=red@0.9:s=' + Math.round(largeur / 2) + 'x' + Math.round(hauteur / 6) + ':r=' + fps + ',format=rgba,pad=' + largeur + ':' + hauteur + ':40:80:color=black@0',
+    '-frames:v', String(images), path.join(outputDir, 'element-%04d.png')]);
+  fs.appendFileSync(${json(path.join(T, 'animations.jsonl'))}, JSON.stringify({images, largeur, hauteur, fps, format: imageFormat, garde: e.garde, cache: e.cache, cwd: e.cwd, kit: e.racine}) + '\\n');
+  if (onFrameUpdate) onFrameUpdate(images, images - 1, 1);
+  return {frameCount: images, assetsInfo: null};
+};
 `);
     fs.writeFileSync(path.join(MOTEUR, '.navigateur-pret'), 'essai');
     if (!etatRendu().ok) throw new Error('le faux moteur de rendu n’est pas reconnu');
@@ -776,6 +910,22 @@ console.log('Encoded 1/1');
     const fm = await ia.outil('regler_format', {format: 'carre'});
     essai('regler_format : carré 1080×1080', !fm.isError && (await page()).sortie.preset === 'carre' && (await page()).sortie.hauteur === 1080);
     await ia.outil('regler_format', {format: 'vertical'});
+    // Un nom que tout objet JavaScript connaît (« constructor ») n’est pas un choix : avant, poser_effet posait un effet sans
+    // modèle puis rendait une erreur du programme, regler_format laissait la vidéo sans largeur ni hauteur, et une
+    // ambiance « constructor » effaçait l’étalonnage du plan.
+    const avantHerites = await page();
+    const herites = [await ia.outil('poser_effet', {modele: 'constructor'}), await ia.outil('poser_effet', {modele: 'titre', reglages: {constructor: 'x'}}), await ia.outil('regler_format', {format: 'constructor'}),
+      await ia.outil('regler_style', {look: 'constructor'}), await ia.outil('regler_style', {sous_titres: 'constructor'}), await ia.outil('regler_style', {police_titres: 'toString'}),
+      await ia.outil('regler_couleur', {ids: ['P1'], ambiance: 'constructor'}), await ia.outil('regler_son', {ids: ['P1'], version: 'constructor'})];
+    const apresHerites = await page();
+    essai('un nom que tout objet connaît (« constructor ») n’est ni un effet, ni un réglage, ni un format, ni un style, ni une ambiance : refusé en clair, rien ne change',
+      herites.every((r) => r.isError && !/undefined|Cannot|function/.test(r.content[0].text)) && json(apresHerites.indic) === json(avantHerites.indic) && json(apresHerites.sortie) === json(avantHerites.sortie)
+      && json(apresHerites.style) === json(avantHerites.style) && json(apresHerites.montage) === json(avantHerites.montage), herites.map((r) => r.content[0].text));
+    const positions = O.DEFINITIONS.find((d) => d.name === 'regler_style').inputSchema.properties.position_sous_titres.enum;
+    const posees = [];
+    for (const position_sous_titres of positions) posees.push(await ia.outil('regler_style', {position_sous_titres}));
+    essai('regler_style : chaque position de sous-titres annoncée aux IA est acceptée (« haut » était annoncée, puis refusée)', positions.length === 2 && posees.every((r) => !r.isError), posees.map((r) => r.content[0].text));
+    await ia.outil('regler_style', {position_sous_titres: 'bas'});
     const av = (await page()).montage.length;
     const sp = await ia.outil('supprimer', {ids: [idDup, 'P9']});
     const sp2 = await ia.outil('supprimer', {ids: [idDup]});
@@ -1056,6 +1206,8 @@ console.log('Encoded 1/1');
     essai('lister_medias dit ce qu’on voit dans chaque média (en français)', json(lmv.find((m) => m.id === 'M2').montre) === json(['plage', 'nuit']), lmv.find((m) => m.id === 'M2'));
     const rm = await ia.outil('regarder_media', {media: 'M2', images: 4});
     essai('regarder_media : une planche JPEG de 4 images, et leurs temps dans le texte', !rm.isError && rm.content[0].type === 'image' && rm.content[0].mimeType === 'image/jpeg' && Buffer.from(rm.content[0].data, 'base64').subarray(0, 2).toString('hex') === 'ffd8' && /4 images/.test(rm.content[1].text), rm.content.at(-1));
+    const imagesDeTravail = path.join(PROJET, '.derush', 'porte', 'images');
+    essai('… et l’image de travail ne reste pas dans le projet (avant : une de plus à chaque regard)', !fs.existsSync(imagesDeTravail) || fs.readdirSync(imagesDeTravail).length === 0, fs.existsSync(imagesDeTravail) ? fs.readdirSync(imagesDeTravail) : []);
     const mini = donneesDe(await ia.outil('etat_miniatures'));
     const cibleMini = {sequence: mini.sequence, contexte: mini.contexte};
     const calques = [{type: 'image', source: 'F1', x: 0, y: 0, l: 100, h: 100}, {type: 'texte', texte: 'En cuisine', x: 1, y: 30, l: 60, h: 30}];
@@ -1078,7 +1230,14 @@ console.log('Encoded 1/1');
     essai('noter_media : la note revient dans lister_medias, gardée dans le projet (.derush)',
       !nt.isError && JSON.parse(lm2.content[0].text.split('\n').slice(1).join('\n')).find((m) => m.id === 'M2').notes === '0-5 s mire de couleurs, fixe, aucun mouvement.' && fs.existsSync(path.join(PROJET, '.derush', 'porte', 'notes.json')));
     const le = await ia.outil('lister_effets');
-    essai('lister_effets : les 19 effets de Dérush, avec leurs réglages', JSON.parse(le.content[0].text.split('\n').slice(1).join('\n')).length === 19);
+    const catalogue=(await lib('../public/moteur.js')).CATALOGUE;
+    const attendus=Object.keys(catalogue).filter(k=>!catalogue[k].interne);
+    const effetsLus=JSON.parse(le.content[0].text.split('\n').slice(1).join('\n'));
+    essai('lister_effets propose tous les effets publics du catalogue et les réglages des trois titres vidéo longue',
+      json(effetsLus.map(x=>x.modele).sort())===json(attendus.sort())&&['chapitre-film','mention-film','comparaison-film'].every(nom=>{
+        const x=effetsLus.find(v=>v.modele===nom);
+        return x?.reglages&&json(Object.keys(x.reglages).sort())===json(Object.keys(catalogue[nom].reglages).sort());
+      }));
 
     titre('Une seconde IA, en direct (comme Claude Code)');
     const direct = async (corps, sid = null) => { const r = await fetch(`${base}/mcp`, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${cle}`, ...(sid ? {'Mcp-Session-Id': sid} : {})}, body: json(corps)}); return {code: r.status, sid: r.headers.get('mcp-session-id'), corps: r.status === 202 ? null : await r.json()}; };
@@ -1203,6 +1362,14 @@ console.log('Encoded 1/1');
     essai('poser_animation : 45 images (1,5 s à 30 i/s) en WebP dans animations/A…, le code gardé à côté, le bloc posé dans la piste des effets à 0,5 s',
       !paA.isError && blocA && dpa?.id === blocA.id && imagesA === 45 && fs.existsSync(path.join(dossierA, 'source.tsx')) && Math.abs(blocA.debut - 0.5) < 0.02 && Math.abs(blocA.fin - 2) < 0.02 && blocA.animation.images === 45,
       {texte: paA.content[0].text.slice(0, 300), blocA, imagesA});
+    // l'animation est fabriquée par le script de Dérush, lancé depuis le dossier du moteur : l'assemblage est gardé (loaders
+    // du moteur seulement, rien hors du dossier de travail), son cache est rangé dans le moteur, et la ligne de commande de
+    // Remotion (qui exécutait remotion.config.ts et lisait .env dans le dossier d'une IA en bac à sable) ne sert plus
+    const fabriquees = fs.existsSync(path.join(T, 'animations.jsonl')) ? fs.readFileSync(path.join(T, 'animations.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
+    const derniereA = fabriquees.at(-1);
+    const dansLeMoteur = (d) => !!d && !path.relative(fs.realpathSync(MOTEUR), d).startsWith('..') && !path.isAbsolute(path.relative(fs.realpathSync(MOTEUR), d));
+    essai('… fabriquée par le script de Dérush depuis le dossier du moteur : assemblage gardé, cache rangé dans le moteur, images en PNG',
+      derniereA?.images === 45 && derniereA.garde === true && derniereA.format === 'png' && dansLeMoteur(derniereA.cache) && fs.realpathSync(derniereA.cwd) === fs.realpathSync(MOTEUR), derniereA);
     const alpha = (x, y) => { const r = fs.existsSync(path.join(dossierA, 'a_00000.webp')) ? spawnSync(FFMPEG, ['-v', 'error', '-i', path.join(dossierA, 'a_00000.webp'), '-vf', `alphaextract,crop=8:8:${x}:${y}`, '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'], {maxBuffer: 1 << 20}) : null; return r?.status === 0 && r.stdout.length ? [Math.min(...r.stdout), Math.max(...r.stdout)] : null; };
     const coin = alpha(0, 0);
     const dessin = alpha(120, 160);
@@ -1317,6 +1484,10 @@ console.log('Encoded 1/1');
     await interne.fermer();
     essai('l’IA lancée par Dérush ne peut ni créer un projet, ni se relancer : ces outils servent à une IA extérieure', ri.isError && rd.isError && /IA extérieure/.test(ri.content[0].text) && !fs.existsSync(path.join(BIBLIO, 'Pas permis')), ri.content[0].text);
 
+    const film=await ob.outil('creer_projet',{titre:'Tokyo de nuit',mode:'longue',genre_long:'documentaire',duree_visee:'1:02:30'});
+    essai('creer_projet dans la fenêtre donne le même cadre et le même style au documentaire YouTube',
+      !film.isError&&dd(film).genre_long==='documentaire'&&await jusqua("window.derush.projet()?.mode==='longue'&&derush.projet().brief.duree_visee==='1:02:30'&&derush.projet().sortie.preset==='horizontal'&&derush.projet().style.look==='reportage'",10000),
+      film.content.at(-1).text.slice(0,200));
     const cp = await ob.outil('creer_projet', {titre: 'Japon à distance', format: 'vertical', genre: 'trend'});
     const JAPON = path.join(BIBLIO, 'Japon à distance');
     const jdisque = () => JSON.parse(fs.readFileSync(path.join(JAPON, 'derush.json'), 'utf8'));

@@ -1,17 +1,27 @@
 #!/usr/bin/env node
 // Dérush — la commande « derush-controle », donnée à l'IA (et utilisable à la main) : le contrôle d'une vidéo finie,
-// sur le Mac, avant de la livrer. Tout le mode d'emploi est dans AIDE (derush-controle --help).
+// avant de la livrer. Le contrôle par chapitres est disponible sur tous les systèmes. Tout le mode d'emploi est dans AIDE (derush-controle --help).
 import fs from 'node:fs';
 import path from 'node:path';
 import {aide, options} from './commande.mjs';
 
-const AIDE = `derush-controle — le contrôle d'une vidéo finie, avant de la livrer (sur le Mac, rien n'est envoyé en ligne).
+const AIDE = `derush-controle — le contrôle d'une vidéo finie, avant de la livrer. Tout reste sur cet ordinateur.
 
 Usage :
   derush-controle <vidéo.mp4> [--pack dossier] [--textes fichier]… [--plateforme tiktok|reels|shorts|youtube|libre]
                   [--ips 3] [--langue fr] [--sans-rythme] [--sans-voix] [--sans-mouvement] [--sortie dossier]
 
-Ce qu'il regarde :
+  derush-controle <vidéo.mp4> --film [--instants 30,125.5,340] [--sortie dossier]
+
+Film sur Mac, Windows et Linux
+  Si rendu/timeline.json décrit ce fichier, vérifie aussi les effets brefs
+  répétés et les doublons entre titre et sous-titres.
+  Le mode vidéo longue ou --film vérifie le début, des passages répartis dans le film et la conclusion.
+  Donne les secondes des raccords séparées par des virgules pour les contrôler de part et d'autre.
+  Sans --instants, les temps du script restent des estimations. Les planches et les éventuels noirs,
+  plans fixes et silences servent à guider la relecture. Aucun appel à une IA.
+
+Autres vidéos (lecture des textes sur Mac) :
   1. Les textes à l'écran (Apple Vision lit 3 images par seconde) — À CORRIGER :
      - les mots collés (« cettecollection » : un contour épais mange l'espace entre les mots) ;
      - un texte coupé au bord de l'image (« DEKO » pour « HIDEKO ») ;
@@ -61,10 +71,14 @@ try {
   pack = pack ? path.resolve(pack) : null;
   let plateforme = opt('--plateforme');
   let langue = opt('--langue');
+  let film=drapeau('--film'),parties=[];
+  const instants=opt('--instants');
   let voixSources = []; // les rushes du montage qui parlent : leur brillance mesurée à l'import, leurs mots dits (nombre, texte)
   if (pack) {
     try {
       const m = JSON.parse(fs.readFileSync(path.join(pack, 'montage.json'), 'utf8'));
+      film ||= m.mode==='longue';
+      parties=m.film?.script?.parties??[];
       plateforme ??= m.style?.plateforme ?? m.habillage?.style?.plateforme ?? (m.sortie?.hauteur > m.sortie?.largeur ? 'tiktok' : null);
       langue ??= m.projet?.langue ?? m.langue ?? null;
       const motsDe = (f) => { try { const t = JSON.parse(fs.readFileSync(path.join(pack, f), 'utf8')); return (t.mots ?? t.words ?? []).filter((w) => !w.ev && !w.evenement).map((w) => String(w.t ?? w.mot ?? w.word ?? w.text ?? '')); } catch { return []; } };
@@ -79,6 +93,15 @@ try {
   const video = args.find((x) => !x.startsWith('--'));
   if (!video) throw new Error('Usage : derush-controle <vidéo.mp4> [--pack dossier] [--plateforme tiktok] (derush-controle --help)');
   if (!fs.existsSync(video)) throw new Error(`Vidéo introuvable : ${video}`);
+  const {effetsDuFichier}=await import('../lib/table-montage.mjs');
+  if(film||instants!=null) {
+    const {controlerFilm}=await import('../lib/controle-film.mjs');
+    const resultat=await controlerFilm(path.resolve(video),sortie,{instants,parties,sansVoix,sansMouvement});
+    const effets=effetsDuFichier(pack,video,resultat.duree,true);
+    resultat.a_regarder.push(...effets);
+    if(effets.length)resultat.bilan+=' '+effets.length+' point(s) de la table de montage à comparer.';
+    sortir(resultat);
+  }
   const {controlerTextes, plancheEntiere, couleursVideo} = await import('../lib/controle.mjs');
   const {brillance, avisBrillance, brillanceSource, voixEntendues} = await import('../lib/son.mjs');
   const {controlerRythme} = await import('../lib/rythme.mjs');
@@ -95,7 +118,7 @@ try {
   ]);
   // le second regard (le contrôle « jusqu'à 8 sur 10 ») : la planche de toute la vidéo, à regarder et à noter
   const secondRegard = pl ? {planche: pl.fichier, pas_s: pl.pas_s, cases: pl.cases,
-    consigne: `Ouvre la planche (une case = ${pl.pas_s} s, de gauche à droite puis ligne par ligne). Regarde-la comme si un autre avait monté la vidéo et note-la sur 10 : les deux premières secondes, la lisibilité sur un téléphone, le mouvement, la variété, le son et sa synchro. Sous 8 : corrige les trois pires défauts, rends de nouveau et refais ce contrôle (deux passes de correction au plus). Dis ta note finale dans ton compte rendu.`} : null;
+    consigne: `Ouvre la planche (une case = ${pl.pas_s} s, de gauche à droite puis ligne par ligne). Vérifie si l’ouverture donne envie de rester. Compare le rythme, le son et le sens des coupes au brief. Regarde sur petit écran les mots et les visages. Vérifie ce que chaque ajout apporte. Retire les effets gratuits. Compare avant et après sur une scène réelle. Corrige les défauts confirmés, rends à nouveau puis relis la dernière version, deux passes au plus. Distingue les mesures des choix artistiques.`} : null;
   // la voix d'origine : celle des rushes dont on entend les paroles dans la vidéo (Whisper vient de la réécouter pour le
   // rythme) ; sans cela (--sans-rythme, pas de paroles), tous les rushes du montage qui parlent
   const origine = brillanceSource(voixEntendues(ry?.paroles, voixSources) ?? voixSources);
@@ -103,6 +126,7 @@ try {
   // des étiquettes de couleur absentes : une ligne de FFmpeg les pose, sans réencoder (à corriger) ; un autre espace : à juger
   const aCorriger = [...(r.ok ? r.phrases.slice(0, r.problemes.length) : []), ...(co?.avis && co.manque ? [co.avis] : [])];
   const aRegarder = [
+    ...effetsDuFichier(pack,video,r.duree),
     ...(r.ok ? r.phrases.slice(r.problemes.length) : []),
     ...(voix?.avis ? [voix.avis] : []),
     ...(ry?.ok ? ry.attention : []),
@@ -113,7 +137,7 @@ try {
   const nonFait = [r.ok ? null : `Textes : ${r.pourquoi}`, ry && !ry.ok ? `Rythme : ${ry.pourquoi}` : null, mv && !mv.ok ? `Mouvement : ${mv.pourquoi}` : null].filter(Boolean);
   const bilan = aCorriger.length ? `${aCorriger.length} problème(s) à corriger avant de livrer.`
     : aRegarder.length ? `Rien de sûr à corriger ; ${aRegarder.length} point(s) à regarder.`
-      : 'Aucun mot collé, aucun texte coupé ni caché ; accroche, voix, rythme, mouvement et couleurs sans remarque.';
+      : nonFait.length?'Aucune anomalie signalée par les contrôles disponibles. Vérifie les points non contrôlés.':'Les contrôles réalisés ne signalent aucune anomalie.';
   const {phrases: _p, ...textesDetail} = r;
   sortir({ok: r.ok, bilan, a_corriger: aCorriger, a_regarder: aRegarder, ...(nonFait.length ? {non_controle: nonFait} : {}),
     ...(secondRegard ? {second_regard: secondRegard} : {}), ...textesDetail, voix, rythme: ry, mouvement, ...(co?.couleurs ? {couleurs: {ok: co.ok, fichier: co.couleurs.join(' / ')}} : {}), phrases: r.phrases ?? []}, aCorriger.length ? 2 : 0);

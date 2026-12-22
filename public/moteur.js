@@ -3,6 +3,8 @@
 // Aucune dépendance. Tout se calcule à partir du temps t (en secondes) : rien ne dépend d'une horloge.
 
 const borner = (x, a, b) => Math.min(b, Math.max(a, x));
+/** Une clé que la table a vraiment : « constructor » ou « toString », que tout objet connaît, n'en sont pas. */
+const connu = (table, cle) => typeof cle === 'string' && Object.hasOwn(table, cle);
 export const PARAMETRES_CLES = {gain:[-60,24,0],x:[-100,100,0],y:[-100,100,0],zoom:[0.1,8,1],opacite:[0,1,1]};
 export function clesPropres(cles) {
   const resultat = {};
@@ -107,6 +109,29 @@ export const CATALOGUE = {
     position: choix('Position', {haut: 'En haut', centre: 'Au centre', bas: 'En bas'}, 'centre'),
     animation: choix('Animation', {lettres: 'Lettre par lettre', pop: 'Pop', glisse: 'Glisse'}, 'lettres'),
     couleur: COULEUR, fond: choix('Fond', {aucun: 'Aucun', bandeau: 'Bandeau'}, 'aucun')}},
+  'chapitre-film': {nom:'Chapitre',categorie:'titre',duree:3.6,description:'Un titre sur l’image, avec un repère de lieu ou de temps.',reglages:{
+    texte:texte('Titre','Le départ'),etiquette:texte('Repère','Chapitre 01'),sous_titre:texte('Contexte','','Lieu, date ou question'),
+    position:choix('Position',{gauche:'À gauche',droite:'À droite'},'gauche')}},
+  'mention-film': {nom:'Nom ou source',categorie:'titre',duree:4,description:'Un nom et sa fonction ou le crédit d’une archive.',reglages:{
+    texte:texte('Nom, auteur ou organisme','Nom'),sous_titre:texte('Fonction ou œuvre','','Titre de l’extrait'),
+    position:choix('Position',{bas:'En bas',haut:'En haut',pied:'Crédit discret en bas'},'bas'),url:texte('Source pour YouTube','','Lien HTTPS public, si nécessaire'),licence:texte('Licence','','Si nécessaire')}},
+  'indice-film': {nom:'Indice ou verdict',categorie:'titre',duree:4,description:'Un repère de jeu, à placer au moment où le public peut le voir.',reglages:{
+    repere:choix('Moment',{question:'Question',indice:'Indice',vote:'À vous de jouer',choix:'Choix de l’invité',reponse:'Réponse'},'indice'),
+    etiquette:texte('Repère personnalisé','','Nom de l’invité ou de la manche, 24 caractères au plus'),
+    texte:texte('Texte à afficher','','80 caractères au plus'),position:choix('Position',{bas:'En bas',haut:'En haut',gauche:'À gauche',droite:'À droite'},'bas')}},
+  'score-film': {nom:'Score de la manche',categorie:'titre',duree:4,description:'Deux à quatre invités ou équipes. Le score reste dans un coin de l’image.',reglages:{
+    texte:texte('Repère','Manche 1','24 caractères au plus'),
+    nom_a:texte('Premier nom','','Invité ou équipe'),points_a:texte('Ses points','','De 0 à 999'),
+    nom_b:texte('Deuxième nom','','Invité ou équipe'),points_b:texte('Ses points','','De 0 à 999'),
+    nom_c:texte('Troisième nom','','Facultatif'),points_c:texte('Ses points','','Facultatif'),
+    nom_d:texte('Quatrième nom','','Facultatif'),points_d:texte('Ses points','','Facultatif'),
+    position:choix('Position',{gauche:'En haut à gauche',droite:'En haut à droite'},'gauche')}},
+  'comparaison-film': {nom:'Deux chiffres',categorie:'titre',duree:6,description:'Deux barres à la même échelle, avec unité et source.',reglages:{
+    texte:texte('Titre','Comparaison'),unite:texte('Unité','','min, km, %…'),
+    nom_a:texte('Premier nom','Avant'),valeur_a:texte('Première valeur','','Nombre positif ou nul'),
+    nom_b:texte('Deuxième nom','Après'),valeur_b:texte('Deuxième valeur','','Même unité'),
+    auteur:texte('Source à l’image','','Auteur ou organisme'),url:texte('Source pour YouTube','','Lien HTTPS public'),
+    position:choix('Position',{gauche:'À gauche',droite:'À droite'},'gauche')}},
   'titre-derriere': {nom: 'Titre derrière la personne', categorie: 'titre', duree: 3, description: 'Le texte passe derrière la personne filmée (détourage automatique).', reglages: {
     texte: texte('Texte', 'SHIBUYA'), etiquette: texte('Étiquette', '', 'Petit mot sur fond de couleur, ex. 渋谷'), sous_titre: texte('Petite ligne', '', 'ex. TOKYO · JAPON'),
     hauteur: nombre('Hauteur dans l’image', 47, 12, 80, '%'), couleur: COULEUR, son: BRUIT}},
@@ -142,7 +167,7 @@ const COURBES = {lineaire: (x) => x, lente: (x) => x * x * x, rapide: (x) => 1 -
  */
 export function niveauFondu(fondu, dt, duree, pour = 'image') {
   if (!fondu || (fondu.quoi && fondu.quoi !== 'tout' && fondu.quoi !== pour)) return 1;
-  const c = COURBES[fondu.courbe] ?? COURBES.lineaire;
+  const c = connu(COURBES, fondu.courbe) ? COURBES[fondu.courbe] : COURBES.lineaire;
   let g = 1;
   const e = Number(fondu.entree) || 0;
   const s = Number(fondu.sortie) || 0;
@@ -173,7 +198,7 @@ export function volumeDuRendu(p, debut, duree, fps) {
 }
 
 /** Durée d'un effet posé (s). */
-export const dureeEffet = (modele) => { const d = CATALOGUE[modele]; return d ? d.duree ?? d.avant + d.apres : 1; };
+export const dureeEffet = (modele) => { const d = connu(CATALOGUE, modele) ? CATALOGUE[modele] : null; return d ? d.duree ?? d.avant + d.apres : 1; };
 /**
  * Réglages complets d'un effet (valeurs par défaut + ce que la personne a changé). Une valeur venue d'ailleurs (un
  * fichier écrit à la main, une IA) est remise dans ses bornes : un nombre entre son min et son max, un choix parmi ses
@@ -194,7 +219,7 @@ export function reglagesDe(modele, donnes = {}) {
 }
 /** Ce que l'effet affiche dans la timeline ou dans une liste. */
 export function resumeEffet(e) {
-  const d = CATALOGUE[e.modele];
+  const d = connu(CATALOGUE, e.modele) ? CATALOGUE[e.modele] : null;
   if (!d) return e.modele ?? '';
   if (e.modele === 'animation') return e.animation?.nom ? `Animation · ${e.animation.nom}` : d.nom;
   const t = e.reglages?.texte ?? d.reglages.texte?.defaut;
@@ -208,6 +233,7 @@ export const STYLE_DEFAUT = {
   transition_auto: 'aucune', grain: 0, vignette: 0, bandes: false, barre: false, bruitages: true, plateforme: null,
 };
 export const LOOKS = {
+  reportage: {nom:'Reportage', description:'Titres sobres, accent ambré, coupes franches et son direct.',style:{accent:'#FFC575',police_titres:'Geist',police_textes:'Geist',sous_titres:{style:'aucun',position:'bas',majuscules:false},transition_auto:'aucune',grain:0,vignette:0,bandes:false,barre:false}},
   simple: {nom: 'Simple', description: 'Le montage tel quel. Les sous-titres s’ajoutent d’un clic (bouton Sous-titres).', style: {accent: '#FFD400', police_titres: 'Anton', sous_titres: {style: 'aucun', position: 'bas', majuscules: false}, transition_auto: 'aucune', grain: 0, vignette: 0, bandes: false, barre: false}},
   trend: {nom: 'Trend', description: 'Coup de zoom à chaque coupe, sous-titres mot à mot, un peu de grain.', style: {accent: '#FFD400', police_titres: 'Anton', sous_titres: {style: 'mot', position: 'bas', majuscules: true}, transition_auto: 'zoom', grain: 0.35, vignette: 0.3, bandes: false, barre: false}},
   voyage: {nom: 'Voyage', description: 'Filés entre les plans, grain et bords sombres, pas de sous-titres.', style: {accent: '#FFFFFF', police_titres: 'Anton', sous_titres: {style: 'aucun', position: 'bas', majuscules: false}, transition_auto: 'fouet', grain: 0.4, vignette: 0.45, bandes: false, barre: false}},
@@ -221,14 +247,23 @@ export function styleComplet(style = {}, sortie = null) {
   const s = {...STYLE_DEFAUT, ...style, sous_titres: {...STYLE_DEFAUT.sous_titres, ...(style?.sous_titres ?? {})}};
   // Une variante internationale peut incruster sa piste sans changer le film d’origine.
   if(Object.hasOwn(STYLES_SOUS_TITRES,sortie?.sous_titres_version))s.sous_titres.style=sortie.sous_titres_version;
-  if (!PLATEFORMES[s.plateforme]) s.plateforme = sortie ? plateformeParDefaut(sortie) : 'libre';
-  if (!POLICES[s.police_titres]) s.police_titres = 'Anton';
-  if (!POLICES[s.police_textes]) s.police_textes = 'Montserrat';
+  if (!connu(PLATEFORMES, s.plateforme)) s.plateforme = sortie ? plateformeParDefaut(sortie) : 'libre';
+  if (!connu(POLICES, s.police_titres)) s.police_titres = 'Anton';
+  if (!connu(POLICES, s.police_textes)) s.police_textes = 'Montserrat';
   // la couleur entre telle quelle dans le dessin (styles, SVG) : seulement « #rrggbb »
   if (!/^#[0-9a-f]{6}$/i.test(String(s.accent))) s.accent = STYLE_DEFAUT.accent;
   s.grain = borner(Number(s.grain) || 0, 0, 1);
   s.vignette = borner(Number(s.vignette) || 0, 0, 1);
   return s;
+}
+
+// Le moteur pose ces effets même si la liste des indications est vide.
+// La fenêtre et le monteur doivent voir la même chose avant de rajouter un son.
+export function transitionDuStyle(style) {
+  const k=style?.transition_auto;
+  const d=typeof k==='string'&&Object.hasOwn(CATALOGUE,k)?CATALOGUE[k]:null;
+  if(d?.categorie!=='transition')return null;
+  return {nom:d.nom,son:style.bruitages!==false&&d.reglages.son?.defaut===true};
 }
 
 // ——— Préparation : tout ce qui ne dépend pas du temps ———
@@ -249,7 +284,7 @@ export function preparerEtat({sortie, duree, coupes = [], effets = [], style = {
   const fps = sortie.fps;
   const liste = [];
   for (const e of effets) {
-    const d = CATALOGUE[e.modele];
+    const d = connu(CATALOGUE, e.modele) ? CATALOGUE[e.modele] : null;
     if (!d) continue;
     const x = {id: e.id, modele: e.modele, categorie: d.categorie, debut: e.debut, fin: Math.max(e.fin, e.debut + 1 / fps), r: reglagesDe(e.modele, e.reglages)};
     if (d.categorie === 'transition') x.pivot = pivotDe(x, coupes);
@@ -575,7 +610,187 @@ export function dessinerItineraire(toile,r,avancement) {
   ctx.restore();
 }
 
+
+/** Les deux barres partent de zéro et grandissent ensemble. L'unité reste
+ * à part. Un texte illisible ne se transforme jamais en un faux zéro. */
+export function donneesComparaison(r) {
+  const lire=s=>{
+    const t=String(s??'').trim();
+    if(!/^(?:\d{1,12}|\d{1,3}(?:[ \u00a0\u202f]\d{3}){1,3})(?:[,.]\d{1,6})?$/.test(t))return null;
+    return {nombre:Number(t.replace(/\s/g,'').replace(',','.')),texte:t.replace('.',',')};
+  };
+  const a=lire(r.valeur_a), b=lire(r.valeur_b);
+  if(!a||!b)return null;
+  const max=Math.max(a.nombre,b.nombre);
+  return [a,b].map((x,i)=>({nom:i?r.nom_b:r.nom_a,
+    part:max?x.nombre/max:0,valeur:[x.texte,r.unite].filter(Boolean).join('\u202f')}));
+}
+
+// Ni nombre reconstitué ni équipe inventée quand la case est vide.
+export function donneesScore(r) {
+  const texte=x=>typeof x==='string'?x.trim().replace(/\s+/gu,' '):'';
+  const lignes=[];
+  if(texte(r.texte).length>24)return null;
+  for(const k of ['a','b','c','d']){
+    const nom=texte(r['nom_'+k]),valeur=r['points_'+k];
+    const points=Number.isSafeInteger(valeur)?String(valeur):texte(valeur);
+    if(!nom&&!points&&lignes.length>=2)continue;
+    if(!nom||nom.length>24||!/^\d{1,3}$/.test(points))return null;
+    lignes.push({nom,points:String(Number(points))});
+  }
+  return lignes;
+}
+
+// Ces titres suivent le temps du montage, y compris image par image en
+// arrière. La fenêtre et l'export les dessinent avec les mêmes polices.
+function habillageFilm(e,env) {
+  const {L,H,style}=env, r=e.r, z=zoneSure(env);
+  const u=Math.min(L,H)/1080, largeur=z.x1-z.x0;
+  const cote=r.position==='droite'?'right':'left';
+  const bord=cote==='right'?L-z.x1:z.x0;
+  const racine=el({position:'absolute',inset:'0',color:'#fffdf8',fontFamily:`Geist, ${JAPONAIS}`,fontWeight:600,overflow:'hidden'});
+  const accent=style.accent;
+  const fond='rgba(12,21,28,.94)';
+  const ligne=(s,taille,largeur,poids=600,autres={})=>{
+    const famille=autres.fontFamily??'Geist';
+    const txt=String(s??'').replace(/\s+/g,' ').trim();
+    const espacementEm=autres.letterSpacing?.endsWith('em')?parseFloat(autres.letterSpacing):0;
+    const f=styleLigne(txt,famille,poids,{voulue:taille*u,dispo:largeur,mini:taille*u*.61,espacementEm});
+    // La largeur mesurée est celle des lettres. Laisser les marges du carton en plus,
+    // y compris dans le lecteur dont le style global inclut les marges dans la largeur.
+    const l=el({boxSizing:'content-box',lineHeight:'1.14',fontWeight:poids,maxWidth:px(largeur),...f,...autres,
+      overflowWrap:'anywhere',fontFamily:`"${famille}", ${JAPONAIS}`});
+    l.textContent=txt;
+    return l;
+  };
+  const gestes=[];
+  const lever=(element,delai)=>{
+    gestes.push(t=>{
+      const avance=entre(t,[delai,delai+.38],[0,1],EASE.out3);
+      element.style.opacity=String(avance);
+      element.style.transform=`translateY(${px(22*u*(1-avance))})`;
+    });
+  };
+  const bas=Math.max(H-z.y1,H*(style.sous_titres.style==='aucun'?.125:.265),style.bandes?(H-L/(H>L?.78:2.39))*.5+22*u:0);
+  if(e.modele==='chapitre-film'){
+    const w=Math.min(largeur-42*u,1040*u);
+    const zone=el({position:'absolute',bottom:px(bas),[cote]:px(bord+16*u),width:px(w),
+      textAlign:cote,textShadow:`0 ${px(3*u)} ${px(15*u)} rgba(0,0,0,.4)`});
+    racine.style.background=`linear-gradient(to ${cote==='left'?'right':'left'},rgba(8,15,20,.78),rgba(8,15,20,.42) 45%,transparent 90%)`;
+    const repere=el({display:'flex',alignItems:'center',gap:px(23*u),justifyContent:cote==='left'?'flex-start':'flex-end',marginBottom:px(23*u)});
+    const filet=el({height:px(5*u),width:px(92*u),background:accent,flexShrink:0,transformOrigin:cote});
+    repere.append(filet);
+    gestes.push(t=>{filet.style.transform=`scaleX(${entre(t,[0,.48],[0,1],EASE.out3)})`;});
+    if(r.etiquette){
+      const nom=ligne(r.etiquette.toLocaleUpperCase('fr'),27,w-124*u,700,{fontFamily:'Geist Mono',letterSpacing:'.06em'});
+      repere.append(nom);lever(nom,.03);
+    }
+    zone.append(repere);
+    // Laisser les articles et prépositions courts avec le groupe qui suit.
+    const lignes=lignesTitre(r.texte);
+    if(lignes.length===2&&!r.texte.includes('\n')){
+      const fin=/^(.+?)\s+(à|au|aux|en|de|du|des|et|à la|à un|la|le|les|un|une)$/i.exec(lignes[0]);
+      if(fin){lignes[0]=fin[1];lignes[1]=fin[2]+' '+lignes[1];}
+    }
+    const taille=Math.min(86,100*w/u/Math.max(1,...lignes.map(l=>largeur100(l,'Geist',900))));
+    for(const [i,l] of lignes.entries()){
+      const titre=ligne(l,Math.max(44,taille),w,900,{letterSpacing:'-.025em',lineHeight:1.04});
+      zone.append(titre);lever(titre,.08+i*.055);
+    }
+    if(r.sous_titre){
+      const suite=ligne(r.sous_titre,35,w,600,{marginTop:px(22*u),color:'#f4f3ee'});
+      zone.append(suite);lever(suite,.23);
+    }
+    racine.append(zone);
+  }else if(e.modele==='indice-film'){
+    const lateral=r.position==='gauche'||r.position==='droite';
+    const w=lateral?Math.min(largeur*.6,Math.max(largeur*.28,446*u)):Math.min(largeur-100*u,1170*u);
+    const place=lateral?{[cote]:px(bord),top:'64%',transform:'translateY(-50%)'}:
+      {left:'50%',transform:'translateX(-50%)',...(r.position==='haut'?{top:px(Math.max(z.y0,.12*H))}:{bottom:px(bas)})};
+    const carte=el({position:'absolute',...place,
+      display:'flex',flexDirection:'column',alignItems:'center'});
+    const question=ligne(r.texte||'À compléter',50,w-80*u,800,{textAlign:'center',padding:`${px(36*u)} ${px(40*u)} ${px(22*u)}`,
+      background:fond,borderRadius:px(12*u),boxShadow:`0 ${px(8*u)} ${px(24*u)} #0003`});
+    const teinte=r.repere==='reponse'?'#9aecc9':accent;
+    const libelle=r.etiquette?.trim()||CATALOGUE[e.modele].reglages.repere.options[r.repere];
+    const marque=ligne(libelle.toLocaleUpperCase('fr'),25,w-42*u,850,
+      {background:teinte,color:contraste(teinte),letterSpacing:'.06em',padding:`${px(8*u)} ${px(21*u)}`,
+        borderRadius:px(6*u),marginBottom:px(-20*u),zIndex:1});
+    carte.append(marque,question);racine.append(carte);
+    lever(marque,0);lever(question,.08);
+  }else if(e.modele==='score-film'){
+    const scores=donneesScore(r);
+    const zone=el({position:'absolute',[cote]:px(bord),top:px(Math.max(z.y0,.08*H)),
+      display:'flex',flexDirection:'column',gap:px(3*u),alignItems:cote==='left'?'flex-start':'flex-end'});
+    const w=Math.min(largeur,410*u);
+    if(r.texte){
+      const titre=ligne(r.texte.toLocaleUpperCase('fr'),25,w-42*u,830,{padding:`${px(10*u)} ${px(19*u)}`,letterSpacing:'.035em',
+        background:accent,color:contraste(accent),borderRadius:px(6*u)});
+      zone.append(titre);lever(titre,0);
+    }
+    if(!scores)zone.append(ligne('Noms et points à compléter',28,w-32*u,600,{background:fond,padding:px(16*u)}));
+    for(const [i,s] of (scores??[]).entries()){
+      const rang=el({background:fond,width:px(w),minHeight:px(69*u),borderRadius:px(6*u),display:'flex',alignItems:'center',
+        justifyContent:'space-between',overflow:'hidden'});
+      const nom=ligne(s.nom,34,w-142*u,700,{marginLeft:px(22*u)});
+      const points=ligne(s.points,42,94*u,850,{width:px(100*u),textAlign:'center',fontVariantNumeric:'tabular-nums',
+        background:'#ffffff12',lineHeight:px(69*u),color:accent});
+      rang.append(nom,points);zone.append(rang);
+      gestes.push(t=>{
+        const x=entre(t,[.04+i*.065,.4+i*.065],[0,1],EASE.out3);
+        rang.style.transform=`translateX(${px((cote==='left'?-1:1)*44*u*(1-x))})`;
+        rang.style.opacity=String(x);
+      });
+    }
+    racine.append(zone);
+  }else if(e.modele==='mention-film'&&r.position==='pied'){
+    const w=Math.min(largeur-42*u,1390*u);
+    const pied=el({position:'absolute',left:px(z.x0),bottom:px(Math.max(H-z.y1,bas-H*.077)),
+      padding:px(7*u)+' '+px(13*u),background:'rgba(8,15,20,.78)'});
+    pied.append(ligne([r.texte,r.sous_titre].filter(Boolean).join(' · '),26,w));
+    racine.append(pied);
+  }else if(e.modele==='mention-film'){
+    const w=Math.min(largeur-80*u,970*u);
+    const nom=el({position:'absolute',left:px(z.x0),...(r.position==='haut'?{top:px(Math.max(z.y0,.14*H))}:{bottom:px(bas)}),
+      background:fond,borderLeft:`${px(7*u)} solid ${accent}`,padding:`${px(19*u)} ${px(32*u)} ${px(23*u)}`});
+    nom.append(ligne(r.texte,44,w,900));
+    if(r.sous_titre)nom.append(ligne(r.sous_titre,30,w,600,{color:'#e4e9ec',marginTop:px(7*u)}));
+    racine.append(nom);
+    gestes.push(t=>{nom.style.clipPath=`inset(0 ${100*entre(t,[0,.45],[1,0],EASE.out3)}% 0 0)`;});
+  }else{
+    const chiffres=donneesComparaison(r),w=Math.min(largeur-108*u,694*u);
+    const cadre=el({position:'absolute',top:'50%',[cote]:px(bord),transform:'translateY(-50%)',
+      background:fond,width:px(w),padding:`${px(39*u)} ${px(46*u)}`,boxSizing:'content-box',borderRadius:px(9*u)});
+    const titre=ligne(r.texte,47,w,900,{letterSpacing:'-.018em'});
+    cadre.append(titre);lever(titre,0);
+    if(!chiffres)cadre.append(ligne('Deux valeurs à renseigner',30,w,600,{marginTop:px(35*u)}));
+    for(const [i,x] of (chiffres??[]).entries()){
+      const rang=el({display:'flex',alignItems:'baseline',justifyContent:'space-between',gap:px(w*.05),marginTop:px(40*u)});
+      rang.append(ligne(x.nom,33,w*.52),ligne(x.valeur,35,w*.43,700,{fontFamily:'Geist Mono',textAlign:'right'}));
+      const piste=el({height:px(18*u),background:'rgba(255,255,255,.14)',marginTop:px(12*u)});
+      const barre=el({width:x.part*100+'%',height:'100%',background:i?accent:'#e5edf1',transformOrigin:'left'});
+      piste.append(barre);cadre.append(rang,piste);lever(rang,.075);
+      gestes.push(t=>{barre.style.transform=`scaleX(${entre(t,[.15,1],[0,1],EASE.out3)})`;});
+    }
+    if(r.auteur){
+      const source=ligne(r.auteur,26,w,600,{color:'#ccd8df',marginTop:px(44*u)});
+      cadre.append(source);lever(source,.15);
+    }
+    racine.append(cadre);
+  }
+  return {el:racine,couche:'devant',maj(t,duree){
+    const k=Math.max(.001,Math.min(1,duree/2));
+    racine.style.opacity=String(entre(t/k,[0,.22],[0,1])*entre((duree-t)/k,[0,.26],[0,1]));
+    for(const faire of gestes)faire(t/k);
+  }};
+}
+
 const FABRIQUES = {
+  'indice-film':habillageFilm,
+  'score-film':habillageFilm,
+  'chapitre-film':habillageFilm,
+  'mention-film':habillageFilm,
+  'comparaison-film':habillageFilm,
   itineraire(e,{L,H}) {
     const toile=document.createElement('canvas');
     toile.width=L;toile.height=H;
@@ -828,8 +1043,9 @@ export function creerHabillage({derriere, milieu, devant, urlBase = ''}) {
   }
 
   function maj(etat, t) {
-    const L = etat.sortie.largeur;
-    const H = etat.sortie.hauteur;
+    // des nombres, rien d'autre : ces tailles entrent telles quelles dans le dessin (styles, SVG du grain)
+    const L = Number(etat.sortie.largeur) || 0;
+    const H = Number(etat.sortie.hauteur) || 0;
     const style = etat.style;
     const env = {L, H, fps: etat.fps, style, etat};
     const cle = `${L}x${H}|${policesPretes}|${style.accent}|${style.police_titres}|${style.police_textes}|${style.plateforme}|${JSON.stringify(style.sous_titres)}`;

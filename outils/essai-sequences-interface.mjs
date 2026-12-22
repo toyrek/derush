@@ -842,8 +842,11 @@ console.log('Encoded 1/1');
       await clic('[data-b=effacer-recherche]');
       essai('effacer ramène le projet et le curseur', await js("!!document.querySelector('.projet .affiche') && document.activeElement.id === 'recherche-projets' && !document.activeElement.value"));
       await clic('[data-b=nouveau]');
-      essai('créer un projet expose les cinq modes et laisse le nom modifiable au clavier',
-        await js("document.querySelectorAll('.creation .mode-carte').length === 5 && document.activeElement.matches('.creation input')"));
+      const {MODES}=await import('../lib/commun.mjs');
+      const cartes=await js("[...document.querySelectorAll('.creation .mode-carte')].map(b=>b.dataset.mode)");
+      essai('créer un projet expose chaque mode, dont Vidéo longue, et laisse le nom modifiable au clavier',
+        cartes.includes('longue') && JSON.stringify(cartes.sort())===JSON.stringify(Object.keys(MODES).sort())
+          && await js("document.activeElement.matches('.creation input')"));
       await touche('Escape', 'Escape', 27);
       essai('annuler revient au bouton de création', await js("document.activeElement.matches('[data-b=nouveau]')"));
       await clic('#biblio-menu summary');

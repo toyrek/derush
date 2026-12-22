@@ -2,14 +2,14 @@
 import {
   FORMATS, CADENCES, GENRES_BLOC, GENRES_INDICATION, EXT_MEDIAS, LANGUES, tc, lireTemps, versImage, surGrille, sequence, segmentA,
   motsEntre, texteDesMots, dureeLisible, nouvelId, borner, arrondi, fpsSource, fenetreCadrage, pointCadrage, debordements,
-  VERSION, TYPES_VIDEO, MODES, formatProche,
+  VERSION, TYPES_VIDEO, GENRES_LONGS, genreLong, departMontage, MODES, formatProche,
   REGLAGES_COULEUR, couleurPropre, couleurVersApercu, couleurAuto,
   parleDuDrive, cleProjetFenetre, rushDuProjet,
-  vitesseDe, sourceDe, montageDe, nomVitesse as nomVitessePlan, VITESSES, VITESSE_MIN, VITESSE_MAX, fonduPropre, COURBES_FONDU, QUOI_FONDU,
+  vitesseDe, sourceDe, montageDe, nomVitesse as nomVitessePlan, VITESSES, VITESSE_MIN, VITESSE_MAX, fonduPropre, partagerFondus, COURBES_FONDU, QUOI_FONDU,
   COULEURS_MARQUEUR, transitionsDuMontage, transitionPropre, GENRES_TRANSITION, AMBIANCES,
 } from '/commun.js';
 import {
-  CATALOGUE, CATEGORIES, LOOKS, PLATEFORMES, POLICES_TITRES, STYLES_SOUS_TITRES, creerHabillage, decoupeA, preparerEtat, reglagesDe, resumeEffet, styleComplet,
+  CATALOGUE, CATEGORIES, LOOKS, PLATEFORMES, POLICES_TITRES, STYLES_SOUS_TITRES, creerHabillage, decoupeA, preparerEtat, reglagesDe, resumeEffet, styleComplet, transitionDuStyle,
   niveauFondu, valeurCle,
 } from '/moteur.js';
 import {creerPublication, couleurNote, motScore} from '/publication.js';
@@ -90,8 +90,8 @@ async function api(methode, url, corps, {signal} = {}) {
   if ((r.status === 409 || (url === '/api/signe' && SRV.ne)) && j?.remplacee) mettreEnPause();
   else if (r.status === 403 && /jeton/i.test(j.erreur ?? '')) voileArret('relance'); // Dérush a redémarré entre-temps
   // une erreur peut dire comment faire autrement (« repli » : une adresse où écrire, une page où aller), ou quel passage
-  // protégé a refusé l'enregistrement (« protection »)
-  if (!r.ok) throw Object.assign(new Error(j.erreur || `Erreur ${r.status}`), j.repli ? {repli: j.repli} : {}, j.protection ? {protection: j.protection} : {});
+  // protégé a refusé l'enregistrement (« protection »), ou que le serveur a ouvert un autre projet (« projet_change »)
+  if (!r.ok) throw Object.assign(new Error(j.erreur || `Erreur ${r.status}`), j.repli ? {repli: j.repli} : {}, j.protection ? {protection: j.protection} : {}, j.projet_change ? {projet_change: true} : {});
   return j;
 }
 
@@ -676,9 +676,9 @@ function indiquerChoix(boutons, actif) {
   }
 }
 /** Le dessin de chaque mode de création (voir MODES dans commun.mjs). */
-const DESSINS_MODE = {montage: 'claude', motion: 'motion', extraits: 'extraits', voix: 'voix', son: 'son'};
-const TITRES_MODE = {montage: 'Nouveau montage', motion: 'Nouvelle animation', extraits: 'Mes extraits', voix: 'Ma voix off', son: 'Nouveau clip'};
-const modeProjet = () => (MODES[P?.mode] ? P.mode : 'montage');
+const DESSINS_MODE = {montage: 'claude', longue: 'rushes', motion: 'motion', extraits: 'extraits', voix: 'voix', son: 'son'};
+const TITRES_MODE = {montage: 'Nouveau montage', longue: 'Mon film YouTube', motion: 'Nouvelle animation', extraits: 'Mes extraits', voix: 'Ma voix off', son: 'Nouveau clip'};
+const modeProjet = () => (Object.hasOwn(MODES,P?.mode) ? P.mode : 'montage');
 /**
  * La feuille « Nouveau projet ». Toujours appelable sans rien (bibliothèque, menu Fichier) ; le tableau de bord peut
  * la préremplir : `espace` (pour qui), `serie` ({id, nom} : un épisode « comme d'habitude »), `titre` (une idée de sujet).
@@ -689,6 +689,7 @@ async function feuilleNouveauProjet({espace: voulu = null, serie: serieVoulue = 
   let format = 'auto';
   let genre = 'trend';
   let mode = 'montage';
+  let formatCourt = 'auto', formatLong = 'horizontal';
   const esp = await listeEspaces();
   const connu = (id) => !esp || esp.espaces.some((x) => x.id === id);
   // pour qui : celui demandé, sinon celui du projet ouvert, sinon le dernier choisi
@@ -700,6 +701,7 @@ async function feuilleNouveauProjet({espace: voulu = null, serie: serieVoulue = 
   const proposes = new Set(Object.values(TITRES_MODE));
   const descriptions = {
     montage: 'Assemble tes rushes toi-même ou demande un premier montage à ton IA.',
+    longue: 'YouTube · Du script au film complet, avec chapitres, extraits crédités et description.',
     motion: 'Décris ton animation et joins ton logo si tu veux. Tu peux commencer sans vidéo.',
     extraits: 'Transforme une vidéo longue ou un podcast en plusieurs clips courts.',
     voix: 'Enregistre ou importe ta voix, puis cale les images sur ton récit.',
@@ -714,6 +716,10 @@ async function feuilleNouveauProjet({espace: voulu = null, serie: serieVoulue = 
       <small id="np-description" aria-live="polite">${esc(descriptions[mode])}</small></div>
     <div class="np-reglable" id="np-suite">
       <label class="champ" id="np-genre"><span>Genre de vidéo</span><select>${Object.entries(TYPES_VIDEO).map(([k, v]) => `<option value="${k}"${k === genre ? ' selected' : ''}>${esc(v.nom)} · ${esc(v.description)}</option>`).join('')}</select></label>
+      <div class="deux cache" id="np-longue">
+        <label class="champ"><span>Genre du film</span><select id="np-genre-long">${Object.entries(GENRES_LONGS).map(([k,v])=>option(k,v,k==='vlog')).join('')}</select></label>
+        <label class="champ"><span>Durée visée · facultatif</span><input id="np-duree-longue" maxlength="60" placeholder="12 min, 1 h 20…"></label>
+      </div>
       <div class="champ"><span>Format de sortie</span>${tuilesFormat(format, true)}</div>
     </div>
     <div class="pied"><button class="btn" data-f="annuler">Annuler</button><button class="btn principal" data-f="creer">Créer le projet</button></div>`, true);
@@ -767,17 +773,20 @@ async function feuilleNouveauProjet({espace: voulu = null, serie: serieVoulue = 
     // une série choisie : ses réglages font foi
     if (serie && e.target.closest('#np-modes, #np-suite')) return;
     const t = e.target.closest('[data-format]');
-    if (t) { format = t.dataset.format; indiquerChoix($$('.format', f), t); }
+    if (t) { format = t.dataset.format; if (mode === 'longue') formatLong=format; else formatCourt=format; indiquerChoix($$('.format', f), t); }
     const m = e.target.closest('[data-mode]');
     if (m) {
       // le nom proposé suit le mode, tant qu'on ne l'a pas écrit soi-même
       if (suitLeNom()) champ.value = TITRES_MODE[m.dataset.mode];
       mode = m.dataset.mode;
+      format = mode === 'longue' ? formatLong : formatCourt;
+      indiquerChoix($$('.format', f), $('[data-format="'+format+'"]', f));
+      $('#np-longue', f).classList.toggle('cache', mode !== 'longue');
       indiquerChoix($$('.mode-carte', f), m);
       $('#np-description', f).textContent = descriptions[mode];
       $('[data-format="auto"] span', f).textContent = mode === 'motion' ? 'Vertical 9:16' : 'Comme ta vidéo';
       // le genre de vidéo ne sert qu'avec de la vidéo à monter
-      $('#np-genre', f).classList.toggle('cache', mode === 'motion' || mode === 'son');
+      $('#np-genre', f).classList.toggle('cache', ['motion','son','longue'].includes(mode));
     }
     const bouton = e.target.closest('[data-f]');
     const a = bouton?.dataset.f;
@@ -792,20 +801,15 @@ async function feuilleNouveauProjet({espace: voulu = null, serie: serieVoulue = 
         const r = await api('POST', '/api/projets', {titre: champ.value.trim() || serie?.nom || TITRES_MODE[mode], espace: pourQui, serie: serie ? {id: serie.id} : null});
         // un épisode d'une série : le serveur a déjà posé ses réglages (mode, format, brief, style) ; on n'y touche pas
         if (!r.serie) {
-          const g2 = mode === 'motion' ? 'explication' : mode === 'son' ? 'libre' : genre;
-          const look = TYPES_VIDEO[g2]?.look ?? 'simple';
-          // « Auto » suit la première vidéo : sans vidéo (motion design), on part en vertical
-          const sortie = format !== 'auto' ? {preset: format, fps: 30, auto: false} : mode === 'motion' ? {preset: 'vertical', fps: 30, auto: false} : {auto: true, fps: 30};
-          await api('PUT', '/api/projet', {mode, sortie, brief: {type: g2},
-            // le style du genre, mais sans sous-titres : ils ne se mettent que si on les demande (bouton Sous-titres)
-            style: {...LOOKS[look].style, look, sous_titres: {...LOOKS[look].style.sous_titres, style: 'aucun'}}});
+          const reglages=departMontage(LOOKS,{mode,genre,format,genre_long:$('#np-genre-long',f).value,duree_visee:$('#np-duree-longue',f).value});
+          await api('PUT', '/api/projet', {projet_attendu: cleProjetFenetre(r.racine), ...reglages});
         }
         prefs.ecrire('espace.dernier', r.espace ?? pourQui);
         // le dernier espace choisi et le nombre d'épisodes ont changé
         rechargerEspaces();
         fermerFeuille();
         await demarrerEditeur();
-        if (modeProjet() === 'motion') montrerClaude(true); else feuilleImporter();
+        if (modeProjet() === 'motion') montrerClaude(true); else if (modeProjet() === 'longue') await realisation('longue'); else feuilleImporter();
         if (r.serie) note(`Épisode de « ${r.serie.nom} » : ton IA garde l’habillage et le rythme de la série. Ajoute ta matière.`);
       } catch (err) { note(err.message, true); bouton.disabled = false; }
     }
@@ -829,6 +833,16 @@ async function quitterProjetPourIA() {
   await api('POST', '/api/projets/fermer').catch(() => {});
   P = null;
   VO.oublier();
+}
+async function creerProjetPourIA({titre,espace=null,mode,format,genre,genre_long,duree_visee}) {
+  await quitterProjetPourIA();
+  const r=await api('POST','/api/projets',{titre:titre||TITRES_MODE.montage,espace,serie:null});
+  const reglages=departMontage(LOOKS,{mode:mode==='longue'?'longue':'montage',format,genre,genre_long,duree_visee});
+  await api('PUT','/api/projet',{projet_attendu:cleProjetFenetre(r.racine),...reglages});
+  prefs.ecrire('espace.dernier',r.espace??espace);
+  rechargerEspaces();
+  await demarrerEditeur();
+  return {racine:r.racine,espace:r.espace};
 }
 async function quitter() {
   if (NATIF) return natif('quitter');
@@ -895,6 +909,7 @@ async function demarrerEditeur() {
   sonsDessus.clear();
   for (const s of ['#i-fixe', '#i-fixe-m', '#i-dessus']) { $(s).removeAttribute('src'); delete $(s).dataset.src; }
   MASQUES.clear();
+  IMAGES_ANIM.clear(); // chaque projet appelle « A1 » sa première animation : celles du projet d'avant ne doivent pas rester
   for (const k of ['ondes', 'mots', 'analyse', 'cadrage', 'sprites', 'attente']) C[k].clear();
   $('#ecran-biblio').classList.add('cache');
   const ed = $('#ecran-montage');
@@ -963,6 +978,8 @@ function afficherVide() {
     if (v.dataset.cle !== cle) {
       v.dataset.cle = cle;
       const sansMatiere = {
+        longue: `<div><p class="guide-titre">Ton film <em>sur YouTube</em></p><p class="guide-sous">Commence par le script ou dépose tes rushes pour travailler par chapitres.</p>
+          <div class="guide-actions"><button class="btn principal" data-a="longue">${ic('film')}Préparer mon film</button><button class="btn" data-a="importer">${ic('plus')}Importer</button></div></div>`,
         motion: `<div><p class="guide-titre">Tu décris, <em>ton IA anime</em></p><p class="guide-sous">Pas besoin de vidéo. Dis le sujet, les mots à afficher, la durée et le style.</p>
           <div class="guide">${geste('motion', '01', 'Décris', 'Le sujet, le texte, la durée. Joins ton logo ou ta charte.')}${FLECHE}${geste('claude', '02', 'Elle crée', 'Recherches, plan, animation, son : tu suis en direct.')}${FLECHE}${geste('coupe', '03', 'Tu règles', 'Chaque titre, effet et son apparaît dans la timeline.')}</div>
           <div class="guide-actions"><button class="btn claude" data-a="claude">${ic('etincelle', 'plein')}<span>Décrire mon animation</span></button></div></div>`,
@@ -986,7 +1003,7 @@ function afficherVide() {
             return `<button class="rush-apercu" data-voir-rush="${esc(m.id)}" title="${esc('Ouvrir ' + m.nom)}"><span class="rush-image">${image}<span class="rush-lecture" aria-hidden="true">${ic('lire', 'plein')}</span></span><span class="rush-nom">${esc(m.nom)}</span></button>`;
           }).join('')}</div>
           <p>${P.medias.some(estUnRush) ? 'Choisis tes passages ou confie une première version à l’IA.' : 'Décris ton idée ou glisse un média sur la timeline.'}</p>
-          <div class="guide-actions">${P.medias.some(estUnRush) ? `<button class="btn principal" data-a="derusher">${ic('ciseaux')}Dérusher mes vidéos</button>` : ''}<button class="btn" data-a="claude">${ic('ia')}Décrire mon montage</button></div></div>`
+          <div class="guide-actions">${mode === 'longue' ? '<button class="btn principal" data-a="longue">Préparer mon film</button>' : P.medias.some(estUnRush) ? `<button class="btn principal" data-a="derusher">${ic('ciseaux')}Dérusher mes vidéos</button>` : ''}<button class="btn" data-a="claude">${ic('ia')}Décrire mon montage</button></div></div>`
         : `<div><p class="guide-titre">Trois gestes, <em>une vidéo</em></p><p class="guide-sous">Tu donnes la matière. Ton IA fait le montage.</p>${guideGestes()}
           <div class="guide-actions"><button class="btn principal" data-a="importer">${ic('plus')}Importer</button></div></div>`;
     }
@@ -1039,7 +1056,7 @@ function sauver(immediat = false) {
     try {
       // `sequence` : la vidéo du projet que montre la timeline. Un enregistrement parti juste avant un changement de vidéo
       // n'écrase pas l'autre : le serveur ne pose pas son montage (sequence_ignoree)
-      const r = await api('PUT', '/api/projet', {correction_manuelle:true, titre: P.titre, langue: P.langue, brief: P.brief, sortie: P.sortie, export: P.export, montage: P.montage, superpositions: P.superpositions, indications: P.indications, marqueurs: P.marqueurs ?? [], compteurs: P.compteurs, style: P.style, sequence: P.sequence});
+      const r = await api('PUT', '/api/projet', {correction_manuelle:true, titre: P.titre, langue: P.langue, brief: P.brief, sortie: P.sortie, export: P.export, montage: P.montage, superpositions: P.superpositions, indications: P.indications, marqueurs: P.marqueurs ?? [], compteurs: P.compteurs, style: P.style, sequence: P.sequence, projet_attendu: ui.cleProjet});
       if(r.preference&&P===pour)note('« '+r.preference.nom+' » revient dans tes retouches. Ouvre Réalisation → Ma mémoire pour donner ton avis.');
       if (r.sequence_ignoree && P === pour && !SQ.occupe()) {
         // la timeline montrait une autre vidéo que celle du serveur (ne devrait pas arriver) : on relit le projet
@@ -1054,6 +1071,9 @@ function sauver(immediat = false) {
       VO.surSauvegarde(P);
       return true;
     } catch (e) {
+      // le serveur a ouvert un autre projet sans cette fenêtre (une IA branchée, pendant qu'elle dormait) : il n'a rien
+      // écrit, et la fenêtre le suit au lieu de redemander sans fin un enregistrement qu'il refusera toujours
+      if (e.projet_change) { if (P === pour) await suivreProjetDuServeur(pour.titre); return false; }
       // la timeline montre encore ce montage : sa raison est retenue (un refus arrivé après un changement de vidéo ne
       // parle plus de celle qui est à l'écran)
       if (P === pour) direNonEnregistre(e);
@@ -1071,7 +1091,10 @@ function sauver(immediat = false) {
  * enregistrement refusé (passage protégé, disque plein, serveur arrêté) ne les perd plus sans un mot.
  */
 async function enregistrerAvantDeFermer(question = 'Fermer ce projet quand même ?') {
+  const projet = ui.cleProjet;
   if (!P || await sauver(true)) return true;
+  // le serveur avait ouvert un autre projet : la fenêtre vient de le suivre, il n'y a plus rien à fermer ici
+  if (!P || ui.cleProjet !== projet) return false;
   const raison = nonEnregistre?.message ? `\n\n${nonEnregistre.message}` : '';
   return confirm(`Tes dernières retouches ne sont pas enregistrées.${raison}\n\n${question} Elles seront perdues.`);
 }
@@ -1143,6 +1166,19 @@ async function relireProjet() {
     const v = (P.sequences ?? []).find((s) => s.id === P.sequence);
     note(`Dérush a relu ton projet : la timeline montre « ${v?.nom ?? 'la vidéo ouverte'} ». Ta dernière retouche n’a peut-être pas été gardée.`, true);
   } catch (e) { note(e.message, true); }
+}
+/**
+ * Le serveur a ouvert un autre projet sans cette fenêtre (une IA branchée l'a demandé pendant que la fenêtre dormait), ou
+ * a refermé celui-ci : la fenêtre montre ce qu'il a d'ouvert, et la personne sait que sa dernière retouche n'est pas gardée.
+ */
+async function suivreProjetDuServeur(ancien) {
+  arreterLecture();
+  clearTimeout(minuterie);
+  if (feuilleOuverte() && !ENR.actif()) fermerFeuille();
+  P = null; // ce montage n'est plus celui du serveur : plus rien ne part de lui
+  VO.oublier();
+  try { await demarrerEditeur(); } catch (err) { return note(err.message, true); }
+  note(`Dérush a ouvert ${P ? `« ${P.titre} »` : 'ta bibliothèque'} entre-temps : ta dernière retouche de « ${ancien} » n’a pas été enregistrée.`, true);
 }
 const instantane = () => JSON.stringify({montage: P.montage, superpositions: P.superpositions, indications: P.indications, marqueurs: P.marqueurs ?? [], compteurs: P.compteurs, style: P.style ?? {}, ...(P.sortie.sous_titres_version?{sortie:P.sortie}:{})});
 let derniereModif = {cle: null, t: 0};
@@ -1332,7 +1368,7 @@ async function changerEspaceProjet() {
   if (!id || id === actuel || !P) return;
   try {
     // à part, comme le mode : sauver() n'envoie qu'une liste fixe de champs
-    await api('PUT', '/api/projet', {espace: id});
+    await api('PUT', '/api/projet', {espace: id, projet_attendu: ui.cleProjet});
     P.espace = id;
     const esp = await rechargerEspaces();
     await rendreEspace();
@@ -2748,8 +2784,10 @@ function couperPlages(plages) {
         if (auDebut) it.entree = B;
         else if (aLaFin) it.sortie = A;
         else {
-          P.montage.splice(k + 1, 0, {...structuredClone(it), id: nouvelId(P, 'P'), entree: B});
+          const suite = {...structuredClone(it), id: nouvelId(P, 'P'), entree: B};
           it.sortie = A;
+          partagerFondus(it, suite);
+          P.montage.splice(k + 1, 0, suite);
         }
       }
     }
@@ -3749,6 +3787,7 @@ function dessinerPartieVisible() {
   if (!P || ui.ecran !== 'montage') return;
   const avant = vueDessinee;
   vueDessinee = vueTl();
+  if(!$('#piste-blocs').classList.contains('cache'))rendreBlocsIA();
   rendreRegle(parseFloat($('#tl-interieur').style.width) || largeurTl());
   // les plans retrouvés en un seul passage (une recherche dans toute la page par plan coûtait le carré de leur nombre)
   const clips = new Map($$('#piste-montage > .clip.plan').map((c) => [c.dataset.id, c]));
@@ -4160,6 +4199,7 @@ function couper(instant = prog.t, {plan = false} = {}) {
   modifier(() => {
     const deux = {...structuredClone(s.it), id: nouvelId(P, 'P'), entree: t};
     s.it.sortie = t;
+    partagerFondus(s.it, deux);
     P.montage.splice(s.k + 1, 0, deux);
     ui.sel = {type: 'item', id: deux.id};
   });
@@ -4173,6 +4213,7 @@ function couperDessus(id, instant) {
   modifier(() => {
     const deux = {...structuredClone(s), id: nouvelId(P, 'S'), entree: s.entree + dans, debut: s.debut + dans};
     s.sortie = s.entree + dans;
+    partagerFondus(s, deux);
     P.superpositions.push(deux);
     ui.sel = {type: 'dessus', id: deux.id};
   });
@@ -4758,6 +4799,9 @@ function rendreInspecteur() {
     if (!k) return;
     box.innerHTML = `${tete('indic', 'drapeau', `Marqueur ${k.id}`, tc(k.t, F()))}
       <p class="dim" style="margin:-4px 0 12px">Un moment qui compte, posé sur la règle (touche M). Ton IA le voit aussi.</p>
+      ${modeProjet()==='longue'?`<label class="real-ligne"><input type="checkbox" data-champ="chapitre_youtube" ${k.chapitre_youtube===true?'checked':''}>Chapitre YouTube dans la description</label>
+        <p class="dim">Nomme au moins trois chapitres. Commence à 00:00 et laisse au moins 10 s à chacun, fin comprise.</p>
+        <div class="rangee"><button class="btn petit" data-act="marqueur-titre" title="Créer un titre modifiable avec le nom du marqueur">Afficher ce titre à l’image</button></div>`:''}
       <div class="groupe-insp"><label class="champ"><span>Nom</span><input data-champ="nom" value="${esc(k.nom)}" placeholder="Le gâteau arrive, le refrain…"></label>
         <div class="couleurs-marqueur">${Object.entries(COULEURS_MARQUEUR).map(([c, v]) => `<button class="${k.couleur === c ? 'actif' : ''}" data-marqueur-couleur="${c}" style="--c:${v}" title="${c}"></button>`).join('')}</div>
         <dl class="lignes-info"><dt>Temps</dt><dd><input class="tc-champ" data-tc="t" value="${tc(k.t, F())}"></dd></dl></div>
@@ -4960,6 +5004,13 @@ $('#inspecteur').addEventListener('click', async (e) => {
   }
   if (act === 'couleur-copier' && obj) return copierCouleur(obj);
   if (act === 'couleur-coller' && obj) return collerCouleur(idsSelectionnes().length ? idsSelectionnes() : [obj.id]);
+  if (act === 'marqueur-titre' && ui.sel?.type==='marqueur') {
+    const k=marqueur(ui.sel.id);
+    if(!k?.nom?.trim())return note('Donne un nom au marqueur avant de créer le titre.',true);
+    if(seq.duree-k.t<.8)return note('Le titre serait trop court. Choisis un instant plus tôt dans la vidéo.',true);
+    const avant=P.marqueurs.filter(x=>x.chapitre_youtube===true&&x.t<k.t).length;
+    return ajouterEffet('chapitre-film',k.t,{texte:k.nom,etiquette:k.chapitre_youtube?'Chapitre '+String(avant+1).padStart(2,'0'):''});
+  }
   if (act === 'marqueur-supprimer' && ui.sel?.type === 'marqueur') { const id = ui.sel.id; modifier(() => { P.marqueurs = (P.marqueurs ?? []).filter((k) => k.id !== id); ui.sel = null; }); return; }
   const mc = e.target.closest('[data-marqueur-couleur]')?.dataset.marqueurCouleur;
   if (mc && ui.sel?.type === 'marqueur') { const k = marqueur(ui.sel.id); if (k) modifier(() => { k.couleur = mc; }); return; }
@@ -5008,7 +5059,8 @@ function feuilleBrief() {
   const champ = (k, label, aide, grand = false) => `<label class="champ"><span>${label}</span>${grand ? `<textarea data-brief="${k}" placeholder="${esc(aide)}">${esc(b[k])}</textarea>` : `<input data-brief="${k}" value="${esc(b[k])}" placeholder="${esc(aide)}">`}</label>`;
   const f = feuille(`<h3>Brief et format</h3><p class="sous-titre">C’est la première chose que l’IA lira : explique le projet comme à un monteur.</p>
     <div class="champ"><span>Mode de création</span><div class="segmente" id="brief-mode">${Object.entries(MODES).map(([k, v]) => `<button data-mode-projet="${k}"${k === modeProjet() ? ' class="actif"' : ''} title="${esc(v.description)}">${esc(v.nom)}</button>`).join('')}</div></div>
-    <label class="champ"><span>Genre de vidéo (l’IA suit la recette de ce genre)</span><select data-brief="type">${option('', 'Non précisé', !b.type)}${Object.entries(TYPES_VIDEO).map(([k, v]) => option(k, `${v.nom} — ${v.description}`, b.type === k)).join('')}</select></label>
+    <label id="brief-genre-long" class="champ${modeProjet() === 'longue' ? '' : ' cache'}"><span>Genre par défaut des nouveaux scripts</span><select data-brief="genre_long">${Object.entries(GENRES_LONGS).map(([k,v])=>option(k,v,genreLong(b)===k)).join('')}</select></label>
+    <label id="brief-genre-court" class="champ${modeProjet() === 'longue' ? ' cache' : ''}"><span>Genre de vidéo (l’IA suit la recette de ce genre)</span><select data-brief="type">${option('', 'Non précisé', !b.type)}${Object.entries(TYPES_VIDEO).map(([k, v]) => option(k, `${v.nom} — ${v.description}`, b.type === k)).join('')}</select></label>
     ${champ('objectif', 'Objectif, histoire', 'Teaser de 30 s qui donne envie d’écouter le podcast…', true)}
     <div class="deux">${champ('public', 'Public', '13-18 ans du Val-d’Oise')}${champ('plateformes', 'Plateformes', 'TikTok, Reels, YouTube…')}</div>
     ${champ('ton', 'Ton, style', 'Énergique, sous-titres karaoké, charte rouge #E10600…', true)}
@@ -5029,8 +5081,15 @@ function feuilleBrief() {
     const bm = e.target.closest('[data-mode-projet]');
     if (bm) {
       P.mode = bm.dataset.modeProjet;
+      $('#brief-genre-long',f).classList.toggle('cache',P.mode!=='longue');
+      $('#brief-genre-court',f).classList.toggle('cache',P.mode==='longue');
+      if(P.mode==='longue'&&!b.genre_long) {
+        b.genre_long=genreLong(b);
+        $('[data-brief="genre_long"]',f).value=b.genre_long;
+        sauver();
+      }
       $$('#brief-mode button', f).forEach((x) => x.classList.toggle('actif', x === bm));
-      api('PUT', '/api/projet', {mode: P.mode}).catch((err) => note(err.message, true));
+      api('PUT', '/api/projet', {mode: P.mode, projet_attendu: ui.cleProjet}).catch((err) => note(err.message, true));
       $('#vide').dataset.cle = '';
       afficherVide();
       rendreClaude();
@@ -5543,6 +5602,7 @@ function lire() {
 }
 const ACTIONS = {
   derusher: preparerCoupe,
+  longue: () => realisation('longue'),
   'studio-voix': () => VO.clic('vo-studio'),
   lire,
   debut: () => (ui.mode === 'rush' ? (vRush.pause(), seekRush(0)) : (progPause(), progPositionner(0))),
@@ -5763,8 +5823,11 @@ async function realisation(onglet,options={}){
     await ouvrirRealisation({api,esc,ic,projet:()=>P,cle:()=>ui.cleProjet,feuille,fermer:fermerFeuille,jeton:JETON,
       lecture:prog.t,duree:seq.duree,creation:()=>feuilleCreer(),urlMedia,styleVignette,note,
       changerVideo:args=>changerSequencePreparee('/api/realisation',args),actualiser:relireProjet,
+      activerLongue:()=>{P.mode='longue';$('#vide').dataset.cle='';afficherVide();rendreClaude();},
+      rafraichirMedias,poserExtrait:(media,dessus)=>poserMedia(media,dessus?{type:'dessus',t:prog.t}:null),
       brouillon:texte=>{montrerClaude(true);completerBrouillon(texte);},
       aller:action=>{
+        if(action==='monteur')feuilleChoixIA();
         if(action==='medias'){choisirPanneau('medias');$('#medias-manquants [data-retrouver]')?.click();}
         if(action==='coupe')preparerCoupe();
         if(action==='reglages')feuilleReglages();
@@ -6354,7 +6417,7 @@ function reancrer() {
     if (Math.abs(debut - e.debut) > 1e-6) { e.debut = debut; e.fin = debut + d; }
   }
 }
-function ajouterEffet(modele, tVoulu = null) {
+function ajouterEffet(modele, tVoulu = null, reglages = {}) {
   const d = CATALOGUE[modele];
   if (!d) return;
   if (!seq.segs.length) return note('Ajoute d’abord un plan au montage.', true);
@@ -6380,7 +6443,7 @@ function ajouterEffet(modele, tVoulu = null) {
   let e;
   modifier(() => {
     if (existant) { e = existant; e.modele = modele; e.reglages = {}; e.debut = debut; e.fin = fin; } else {
-      e = {id: nouvelId(P, 'I'), genre: 'note', debut, fin, consigne: '', modele, reglages: {}};
+      e = {id: nouvelId(P, 'I'), genre: 'note', debut, fin, consigne: '', modele, reglages};
       P.indications.push(e);
     }
     ancrer(e);
@@ -6455,6 +6518,8 @@ $('#p-effets').addEventListener('pointerdown', (e) => {
 // ——— Onglet Style : l'habillage de tout le film ———
 function rendrePanneauStyle() {
   const s = styleDuProjet();
+  const auto=transitionDuStyle(s);
+  const nombre=auto?etatHabillage().effets.filter(e=>e.auto).length:0;
   const coche = (cle, nom, v) => `<label class="reglage"><span>${nom}</span><input type="checkbox" data-style="${cle}"${v ? ' checked' : ''}></label>`;
   const glissiere = (cle, nom, v) => `<label class="reglage"><span>${nom}</span><input type="range" min="0" max="1" step="0.05" data-style="${cle}" value="${esc(v)}"></label>`;
   $('#p-style').innerHTML = `<h3>Un style en un clic</h3><p>Il habille tout le film : sous-titres, effet sur chaque coupe, grain. Tout se règle ensuite ici.</p>
@@ -6468,6 +6533,7 @@ function rendrePanneauStyle() {
     <label class="reglage"><span>Police des titres</span><select data-style="police_titres">${POLICES_TITRES.map((p) => option(p, p, s.police_titres === p)).join('')}</select></label>
     <h3>Image</h3>
     <label class="reglage"><span>Sur chaque coupe</span><select data-style="transition_auto">${option('aucune', 'Rien', s.transition_auto === 'aucune')}${Object.entries(CATALOGUE).filter(([, d]) => d.categorie === 'transition').map(([k, d]) => option(k, d.nom, s.transition_auto === k)).join('')}</select></label>
+    ${nombre>=3?`<p>Le style ajoute « ${esc(auto.nom)} » sur ${esc(nombre)} coupes${auto.son?', avec bruitage':''}. Choisis « Rien » pour comparer. Les effets posés à la main restent en place.</p>`:''}
     ${glissiere('grain', 'Grain', s.grain)}${glissiere('vignette', 'Bords sombres', s.vignette)}
     ${coche('bandes', 'Bandes noires', s.bandes)}${coche('barre', 'Barre de progression', s.barre)}${coche('bruitages', 'Bruitages des effets', s.bruitages !== false)}
     <h3>Réseau visé</h3><p>Dérush garde les titres et les sous-titres hors des zones que son interface recouvre.</p>
@@ -6515,7 +6581,7 @@ function inspecteurEffet(i) {
   const r = reglagesDe(i.modele, i.reglages);
   const champ = ([k, p]) => {
     if (p.type === 'trace') return '';
-    if (p.type === 'texte') return `<label class="champ"><span>${esc(p.nom)}</span><input data-reglage="${k}" value="${esc(r[k])}" placeholder="${esc(p.aide || '')}"></label>`;
+    if (p.type === 'texte') return `<label class="champ"><span>${esc(p.nom)}</span><input data-reglage="${k}" maxlength="${k==='url'?700:200}" value="${esc(r[k])}" placeholder="${esc(p.aide || '')}"></label>`;
     if (p.type === 'choix') return `<label class="champ"><span>${esc(p.nom)}</span><select data-reglage="${k}">${Object.entries(p.options).map(([v, n]) => option(v, n, r[k] === v)).join('')}</select></label>`;
     if (p.type === 'nombre') return `<label class="champ"><span>${esc(p.nom)} · <output>${esc(r[k])} ${esc(p.unite)}</output></span><input type="range" min="${p.min}" max="${p.max}" step="1" data-reglage="${k}" value="${esc(r[k])}" style="padding:0;border:0;background:none;accent-color:var(--accent-2)"></label>`;
     return `<label class="rangee" style="gap:7px;margin-bottom:10px"><input type="checkbox" data-reglage="${k}"${r[k] ? ' checked' : ''}> ${esc(p.nom)}</label>`;
@@ -6712,7 +6778,7 @@ function afficherRendu(t, {retour = null} = {}) {
       ${r.copies?.length ? `<div class="verif petit info">${ic('dupliquer')}<div class="espace">Une copie par réseau : ${esc(r.copies.map((c) => NOMS_COPIES[c.reseau] ?? c.reseau).join(', '))}<small>Dans « vidéos / par réseau ».</small></div></div>` : ''}</div></div>
     ${r.fragments?`<p class="real-aide">${r.fragments.repli?'La réutilisation était indisponible. Le film a été rendu en entier.':esc(r.fragments.reprises)+' images reprises sur '+esc(r.fragments.images)+' · '+esc(r.fragments.calculees)+' recalculées.'}</p>`:''}
     <div class="real-ligne"><button class="btn petit" data-relire>Vérifier le brief</button><button class="btn petit" data-retouches>Voir les retouches</button></div>
-    <div class="apres-rendu">${boutonNote(r.nom, {grand: true})}
+    <div class="apres-rendu">${boutonNote(r.nom, {grand: true, duree:r.duree})}
       <div class="ar-suite"><button class="btn" data-miniature title="Composer la miniature de cette vidéo">${ic('image')}Miniature</button><button class="btn" data-partager title="Légendes, hashtags, bon moment et publication">${ic('publier')}Partager</button></div></div>
     <div class="pied">${retour ? `<button class="btn" data-retour>${ic('retour')}Toutes les vidéos</button>` : ''}<button class="btn" data-finder>${ic('finder')}Afficher dans le dossier</button><span class="espace"></span><button class="btn" data-ia>${ic('etincelle', 'plein')}Aller plus loin avec l’IA</button><button class="btn principal" data-fermer>OK</button></div>`, true);
   const vid = f.querySelector('video');
@@ -6759,7 +6825,7 @@ const guideGestes = () => `<div class="guide">${geste('rushes', '01', 'Dépose',
 // Les logos viennent de Simple Icons (CC0, public/logos : voir LISEZMOI.md pour la version de chacun) ; seuls les outils
 // qui n'ont pas de logo à eux (Real SFX, Earshot…) gardent un picto.
 const LOGOS = {openverse: 'openverse', claude: 'claude', anthropic: 'anthropic', codex: 'openai', openai: 'openai', chatgpt: 'openai', whisper: 'openai', gemini: 'googlegemini', google: 'google',
-  elevenlabs: 'elevenlabs', drive: 'googledrive', treg: 'treg', tiktok: 'tiktok', youtube: 'youtubeshorts', instagram: 'instagram', linkedin: 'linkedin', facebook: 'facebook', x: 'x',
+  elevenlabs: 'elevenlabs', drive: 'googledrive', treg: 'treg', tiktok: 'tiktok', youtube: 'youtubeshorts', 'youtube-film':'youtube', instagram: 'instagram', linkedin: 'linkedin', facebook: 'facebook', x: 'x',
   blender: 'blender', hyperframes: 'hyperframes.png', github: 'github', ffmpeg: 'ffmpeg', python: 'python', node: 'nodedotjs', git: 'git', chrome: 'googlechrome', apple: 'apple', macos: 'macos', linux: 'linux', windows: 'windows',
   premiere: 'adobepremierepro', resolve: 'davinciresolve', revolut: 'revolut'};
 const PICTOS = {realsfx: 'vague', earshot: 'oreille', sons: 'onde', remotion: 'film', maj: 'maj', competences: 'outil', effaceur: 'baguette', rife: 'horloge', realesrgan: 'loupe', local: 'oeil'};
@@ -6798,7 +6864,7 @@ const rangeeModele = (moteur, liste, choisi, cx = false) => {
   const auto = moteur === 'codex' ? `le modèle par défaut de Codex${liste?.[0] ? ` (${liste[0].nom})` : ''}` : moteur === 'gemini' ? 'le plus fort de ton compte, selon le niveau' : 'Opus 5.5, ou Sonnet 5.5 au niveau Rapide';
   const nom = (liste ?? []).find((m) => m.id === choisi)?.nom;
   return `<div class="cx-qualite cx-modele"><span>Modèle</span><div class="segmente">${[{id: '', nom: 'Auto', aide: auto}, ...(liste ?? [])]
-    .map((m) => `<button ${cx ? 'data-cx="ia/choisir" ' : ''}data-modele="${esc(m.id)}" data-moteur-modele="${moteur}"${(choisi ?? '') === m.id ? ' class="actif"' : ''} title="${esc(m.aide ?? '')}">${esc(m.nom)}${m.nouveau ? '<i class="nouveau">Nouveau</i>' : ''}</button>`).join('')}</div><small>${esc(nom ? `${nom} monte, au niveau de soin choisi.` : `Auto : ${auto}.`)}</small></div>`;
+    .map((m) => `<button ${cx ? 'data-cx="ia/choisir" ' : ''}data-modele="${esc(m.id)}" data-moteur-modele="${esc(moteur)}"${(choisi ?? '') === m.id ? ' class="actif"' : ''} title="${esc(m.aide ?? '')}">${esc(m.nom)}${m.nouveau ? '<i class="nouveau">Nouveau</i>' : ''}</button>`).join('')}</div><small>${esc(nom ? `${nom} monte, au niveau de soin choisi.` : `Auto : ${auto}.`)}</small></div>`;
 };
 /** Les vitesses de Codex, dites en français (« Fast » : Rapide ; « 2x speed, increased usage » : 2× plus vite…). */
 const nomVitesse = (x) => (!x ? 'Normale' : x.id === 'priority' || /^fast$/i.test(x.nom) ? 'Rapide' : x.id === 'ultrafast' || /ultra/i.test(x.nom) ? 'Ultra-rapide' : x.nom);
@@ -6838,11 +6904,16 @@ const persistantIA = (m = moteurIA()) => (m === 'codex' && ui.persistant && ui.c
 const dureePersistant = (min) => (min >= 60 ? `${String(min / 60).replace('.', ',')} h` : `${min} min`);
 const heureCourte = (iso) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`; };
 const rangeePersistant = () => {
-  if (!modelePersistant()) return '';
+  if (!modelePersistant()) {
+    if (modeProjet() !== 'longue') return '';
+    const modele = ui.claude?.modeles_ia?.codex?.find(x=>x.persistant);
+    return `<p class="sous-titre">Mode persistant · ${modele ? 'Choisis '+esc(modele.nom || modele.id)+' dans ChatGPT pour autoriser plusieurs passes.' : 'Le modèle choisi ne propose pas cette option. Tu peux monter le film par chapitres.'}</p>`;
+  }
   const choisi = persistantIA('codex') ?? 0;
-  return `<div class="cx-qualite cx-modele cx-persistant"><span>Corrections en continu</span><div class="segmente">${[0, 15, 30, 60, 120]
+  return `<div class="cx-qualite cx-modele cx-persistant"><span>Mode persistant</span><div class="segmente">${[0, 15, 30, 60, 120, 240]
     .map((n) => `<button data-persistant="${n}"${choisi === n ? ' class="actif"' : ''} title="${n ? `Pour ta prochaine demande : ${dureePersistant(n)} au plus` : 'Il livre sa vidéo dès qu’il la juge bonne'}">${n ? dureePersistant(n) : 'Non'}</button>`).join('')}</div><small>${esc(choisi
     ? `Mode persistant pour cette demande uniquement. ChatGPT vérifie et corrige son rendu pendant ${dureePersistant(choisi)} au maximum. Il consomme davantage de forfait.`
+    : modeProjet()==='longue' ? 'Facultatif pour un film en plusieurs chapitres. ChatGPT peut revoir et corriger le rendu pendant 4 h au plus. Réserve du forfait pour ces passes. La limite vaut pour la prochaine demande.'
     : 'Le mode persistant permet plusieurs passes de correction. Il consomme davantage de forfait et concerne uniquement la prochaine demande.')}</small></div>`;
 };
 /** L'heure où un quota se recharge, dite simplement : « à 14 h 10 », « demain à 9 h », « mar. 25 nov. à 13 h ». */
@@ -6868,7 +6939,7 @@ function blocQuota(q, m, {verifier = false} = {}) {
     return `<div class="quota inconnu"><small>${esc(t)}</small>${bouton}</div>`;
   }
   if (q.statut === 'atteint') return `<div class="quota atteint"><small><b>Quota atteint</b>${q.recharge ? ` · se recharge ${esc(quandRecharge(q.recharge))}` : ''}</small>${bouton}</div>`;
-  const fen = (q.fenetres ?? []).map((x) => `<span class="q-fen" title="${esc(`${x.nom} : ${x.pourcent} % utilisés${x.recharge ? `, se recharge ${quandRecharge(x.recharge)}` : ''}`)}"><b>${esc(x.nom)}</b><i class="q-barre"><i class="${x.pourcent >= 90 ? 'rouge' : x.pourcent >= 70 ? 'orange' : ''}" style="width:${Math.max(2, x.pourcent)}%"></i></i><em>${x.pourcent} %</em>${x.recharge ? `<small>se recharge ${esc(quandRecharge(x.recharge))}</small>` : ''}</span>`).join('');
+  const fen = (q.fenetres ?? []).map((x) => `<span class="q-fen" title="${esc(`${x.nom} : ${x.pourcent} % utilisés${x.recharge ? `, se recharge ${quandRecharge(x.recharge)}` : ''}`)}"><b>${esc(x.nom)}</b><i class="q-barre"><i class="${x.pourcent >= 90 ? 'rouge' : x.pourcent >= 70 ? 'orange' : ''}" style="width:${Math.max(2, x.pourcent)}%"></i></i><em>${esc(x.pourcent)} %</em>${x.recharge ? `<small>se recharge ${esc(quandRecharge(x.recharge))}</small>` : ''}</span>`).join('');
   return `<div class="quota${q.statut === 'presque' ? ' presque' : ''}">${fen || '<small>Quota : rien d’annoncé pour l’instant.</small>'}${q.forfait ? `<small class="dim">Forfait ${esc(q.forfait.charAt(0).toUpperCase() + q.forfait.slice(1))}</small>` : ''}${bouton}</div>`;
 }
 // ——— plusieurs comptes par IA (lib/comptes.mjs) : ChatGPT et Claude, au clic, jamais tout seul ———
@@ -6941,13 +7012,13 @@ function choixForfaitEpuise(m = 'claude', {relais = null} = {}) {
       relais ? null : 'choisir une autre IA', relais ? null : credits != null ? `envoyer avec les crédits ChatGPT de ce compte${solde} : ils seront dépensés` : 'envoyer quand même'].filter(Boolean);
     const phrase = options.length > 1 ? `Tu peux ${options.slice(0, -1).join(', ')} ou ${options.at(-1)}.` : `Tu peux ${options[0]}.`;
     const f = feuille(`<h3>${esc(`Ton forfait ${nomIA(m)} est épuisé`)}</h3><p class="sous-titre">${esc(q.recharge ? `Il se recharge ${quandRecharge(q.recharge)}.` : 'Il se recharge bientôt.')} ${esc(phrase)}</p>
-      <div class="pied">${dispo.map((k) => `<button class="btn bleu" data-choix="compte:${k.id}">${ic('prise')}${esc(`Avec « ${k.nom} »`)}</button>`).join('')}${relais ? `<button class="btn${dispo.length ? '' : ' bleu'}" data-choix="relais">${esc(`${nomIA(relais)} monte`)}</button>` : ''}${api ? `<button class="btn${dispo.length || relais ? '' : ' bleu'}" data-choix="api" title="Payé à l’usage, pour cette demande seulement">${ic('etincelle', 'plein')}${esc(relais ? `${nomIA(m)}, avec mon crédit API` : 'Avec mon crédit API')}</button>` : ''}${relais ? '' : `<button class="btn" data-choix="autre">${ic('prise')}Une autre IA</button><span class="espace"></span><button class="btn" data-choix="envoyer"${credits != null ? ' title="ChatGPT continue avec les crédits achetés de ce compte, pour cette demande"' : ''}>${credits != null ? 'Avec mes crédits ChatGPT' : 'Envoyer quand même'}</button>`}</div>`);
+      <div class="pied">${dispo.map((k) => `<button class="btn bleu" data-choix="compte:${esc(k.id)}">${ic('prise')}${esc(`Avec « ${k.nom} »`)}</button>`).join('')}${relais ? `<button class="btn${dispo.length ? '' : ' bleu'}" data-choix="relais">${esc(`${nomIA(relais)} monte`)}</button>` : ''}${api ? `<button class="btn${dispo.length || relais ? '' : ' bleu'}" data-choix="api" title="Payé à l’usage, pour cette demande seulement">${ic('etincelle', 'plein')}${esc(relais ? `${nomIA(m)}, avec mon crédit API` : 'Avec mon crédit API')}</button>` : ''}${relais ? '' : `<button class="btn" data-choix="autre">${ic('prise')}Une autre IA</button><span class="espace"></span><button class="btn" data-choix="envoyer"${credits != null ? ' title="ChatGPT continue avec les crédits achetés de ce compte, pour cette demande"' : ''}>${credits != null ? 'Avec mes crédits ChatGPT' : 'Envoyer quand même'}</button>`}</div>`);
     f.classList.add('forfait');
     f.avantFermeture = () => { ok(choix); };
     f.addEventListener('click', (e) => { const k = e.target.closest('[data-choix]')?.dataset.choix; if (!k) return; choix = k; fermerFeuille(); });
   });
 }
-const RESEAUX_UI = {tiktok: 'TikTok', youtube: 'YouTube Shorts', instagram: 'Instagram Reels', linkedin: 'LinkedIn'};
+const RESEAUX_UI = {tiktok: 'TikTok', youtube: 'YouTube', instagram: 'Instagram Reels', linkedin: 'LinkedIn'};
 const ETATS_PUB = {publie: 'Publiée', brouillon: 'Brouillon dans ta boîte', en_cours: 'En cours', echec: 'Pas publiée'};
 /** Le format d'une vidéo, dit simplement (9:16, 16:9…). */
 const ratioDe = (l, h) => Object.values(FORMATS).find((f) => Math.abs(f.largeur / f.hauteur - l / h) < 0.02)?.ratio ?? `${l}×${h}`;
@@ -7068,8 +7139,13 @@ function apresClaude(avant) {
 
 /** Des demandes toutes faites, selon ce qu'il y a dans le projet : [titre court, demande complète]. Un clic recopie la demande. */
 function ideesIA(suite) {
+  if (modeProjet() === 'longue') return [
+    ['Écrire le script', 'Écris le script de mon film YouTube, chapitre par chapitre, avec les images et le son à prévoir. Signale les faits à vérifier. Ne lance pas le rendu.'],
+    ['Monter le film', 'Monte le film complet à partir du brief et de mes rushes. Vérifie la progression, les raccords et le son de chaque chapitre. Livre aussi une description avec les temps des chapitres et toutes les sources.'],
+    ['Revoir le rythme', 'Examine les 30 premières secondes, les passages répétitifs et les transitions entre chapitres. Propose des corrections précises avant de modifier mon film.'],
+  ];
   const reseau = P.sortie.hauteur > P.sortie.largeur ? 'TikTok et Reels' : 'YouTube';
-  const son = ui.claude?.elevenlabs ? [[suite ? 'Refaire le son' : 'Musique et voix off', suite ? 'Refais toute la bande son avec ElevenLabs : une musique dans le ton, un bruitage sur chaque coupe, plus basse quand quelqu’un parle.' : 'Mets une musique ElevenLabs dans le ton de la vidéo, un bruitage sur chaque coupe, et une voix off qui la présente en une phrase.']] : [];
+  const son = ui.claude?.elevenlabs ? [[suite ? 'Refaire le son' : 'Musique et voix off', suite ? 'Refais la bande son avec ElevenLabs. Garde les ambiances utiles, baisse la musique sous les voix et réserve les bruitages aux gestes qui en ont besoin.' : 'Choisis une musique ElevenLabs dans le ton de la vidéo et une voix off qui la présente en une phrase. Préserve les voix et les sons du lieu. Vérifie le mixage sur les images.']] : [];
   const charte = (ui.claude?.pieces ?? []).some((x) => ['charte', 'logo', 'police'].includes(x.role)) ? [['Suivre ma charte', 'Respecte la charte graphique que je t’ai donnée : couleurs, polices et logo, partout dans la vidéo.']] : [];
   if (suite) return [
     ['Plus court', 'Raccourcis la vidéo : garde seulement les moments les plus forts.'],
@@ -7247,12 +7323,12 @@ function vignetteVideo(x, H) {
   if (!s) return `<span class="vig vide" style="height:${H}px;width:${Math.round(H * ratio)}px">${ic('film')}</span>`;
   const w = Math.round((H * s.l) / s.h);
   const k = Math.floor(s.n / 3);
-  return `<span class="vig" data-n="${s.n}" data-w="${w}" style="width:${w}px;height:${H}px;background-image:url('${urlVideo(x.nom.replace(/\.mp4$/, '.vignettes.jpg'))}');background-size:${s.n * w}px ${H}px;background-position:-${k * w}px 0"><i>${ic('lire', 'plein')}</i></span>`;
+  return `<span class="vig" data-n="${esc(s.n)}" data-w="${w}" style="width:${w}px;height:${H}px;background-image:url('${urlVideo(x.nom.replace(/\.mp4$/, '.vignettes.jpg'))}');background-size:${s.n * w}px ${H}px;background-position:-${k * w}px 0"><i>${ic('lire', 'plein')}</i></span>`;
 }
 /** Ce que l'IA a publié : un réseau par ligne, son état, son lien, et la légende à copier. */
 /** Les crédits des sons d'une vidéo (licence CC BY) : une ligne, et un bouton pour les copier dans la description. */
 function creditsHtml(c) {
-  return `<div class="ia-pubs"><div class="ia-pub">${logo('sons', 20)}<span><b>Crédits des sons</b><small>${c.nombre} son${c.nombre > 1 ? 's' : ''} à citer dans ta description</small></span><button class="icone-btn" data-cl="copier" data-texte="${esc(c.texte)}" title="Copier les crédits">${ic('copier')}</button></div></div>`;
+  return `<div class="ia-pubs"><div class="ia-pub">${logo('sons', 20)}<span><b>Crédits des sons</b><small>${esc(c.nombre)} son${c.nombre > 1 ? 's' : ''} à citer dans ta description</small></span><button class="icone-btn" data-cl="copier" data-texte="${esc(c.texte)}" title="Copier les crédits">${ic('copier')}</button></div></div>`;
 }
 function publicationsHtml(pubs) {
   return `<div class="ia-pubs">${pubs.map((p) => {
@@ -7415,7 +7491,7 @@ function avisGeminiHtml(x, v, k) {
   const temps = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   return `<details class="cl-gemini"${a.remarques?.some((r) => r.gravite === 'a_corriger') ? ' open' : ''}><summary>${logoAvis}<b>L’avis de ${esc(quiAvis)}</b>${a.note != null ? `<i>${esc(String(a.note).replace('.', ','))}/10</i>` : ''}<small>image et son</small></summary>
     ${a.resume ? `<p>${esc(a.resume)}</p>` : ''}
-    ${(a.remarques ?? []).length ? `<ul>${a.remarques.map((r) => `<li class="${r.gravite}">${r.a != null ? `<button class="cl-temps" data-cl="gemini-temps" data-t="${r.a}" data-version="${v.n}" data-video="${k}" title="Voir ce moment">${temps(r.a)}</button>` : '<span class="cl-temps vide">—</span>'}<span><b>${esc(r.quoi)}</b>${r.conseil ? `<small>${esc(r.conseil)}</small>` : ''}</span></li>`).join('')}</ul>` : '<p class="dim">Rien à signaler.</p>'}
+    ${(a.remarques ?? []).length ? `<ul>${a.remarques.map((r) => `<li class="${esc(r.gravite)}">${r.a != null ? `<button class="cl-temps" data-cl="gemini-temps" data-t="${esc(r.a)}" data-version="${v.n}" data-video="${k}" title="Voir ce moment">${temps(r.a)}</button>` : '<span class="cl-temps vide">—</span>'}<span><b>${esc(r.quoi)}</b>${r.conseil ? `<small>${esc(r.conseil)}</small>` : ''}</span></li>`).join('')}</ul>` : '<p class="dim">Rien à signaler.</p>'}
     <small class="dim">Ses temps sont des repères (une image par seconde). Demande à ton IA de corriger ce qui te parle.</small></details>`;
 }
 // ——— La note d'une vidéo finie : un bouton qui dit ce qu'il fait, puis la note elle-même ———
@@ -7444,7 +7520,7 @@ function relireNotes() {
     if (JSON.stringify(avant) !== JSON.stringify(NOTES.par)) {
       rendreClaude();
       // la feuille « Ta vidéo est prête », si elle est encore ouverte
-      for (const b of $$('.apres-rendu .note-video')) b.outerHTML = boutonNote(b.dataset.nom, {grand: true});
+      for (const b of $$('.apres-rendu .note-video')) b.outerHTML = boutonNote(b.dataset.nom, {grand: true, duree:Number(b.dataset.duree)});
     }
     if (Object.values(NOTES.par).some((n) => n.en_cours)) NOTES.minuterie = setTimeout(relireNotes, 4000);
   }).catch(() => { /* la prochaine relecture réessaie */ }).finally(() => {
@@ -7457,24 +7533,25 @@ function relireNotes() {
  * « … note ta vidéo » pendant l'analyse, la note sur 100 et son mot une fois notée, et « La note n'a pas abouti ».
  * `grand` : sur la feuille « Ta vidéo est prête ». `court` : dans une carte étroite (plusieurs vidéos d'un coup).
  */
-function boutonNote(nom, {grand = false, court = false} = {}) {
+function boutonNote(nom, {grand = false, court = false,duree=0} = {}) {
   const n = NOTES.par[nom] ?? {};
+  const film=duree>180||modeProjet()==='longue';
   const ia = nomIA();
   const etat = n.en_cours ? 'en-cours' : n.score != null ? 'notee' : n.erreur ? 'echec' : 'a-noter';
   const [titre, sous] = {
-    'a-noter': [court ? 'Faire noter' : 'Faire noter ma vidéo', `${ia} la regarde et lui donne une note sur 100, avec ce qu’il faut améliorer.`],
-    'en-cours': [court ? 'Note en cours…' : `${ia} note ta vidéo…`, 'Une à trois minutes. Clique pour suivre son travail.'],
+    'a-noter': film?[court?'Analyser':'Analyser mon film','Voir les mesures sur cet ordinateur ou demander un avis à ton IA.']:[court ? 'Faire noter' : 'Faire noter ma vidéo', `${ia} la regarde et lui donne une note sur 100, avec ce qu’il faut améliorer.`],
+    'en-cours': film?['Analyse en cours…','Clique pour suivre les étapes.']:[court ? 'Note en cours…' : `${ia} note ta vidéo…`, 'Une à trois minutes. Clique pour suivre son travail.'],
     notee: [court ? motScore(n.score) : `${n.score} sur 100 · ${motScore(n.score)}`, 'Voir la note en détail et ce qu’il faut améliorer.'],
-    echec: [court ? 'Note à refaire' : 'La note n’a pas abouti', 'Clique pour voir pourquoi et réessayer.'],
+    echec: film?['Analyse interrompue','Clique pour voir les mesures disponibles et réessayer.']:[court ? 'Note à refaire' : 'La note n’a pas abouti', 'Clique pour voir pourquoi et réessayer.'],
   }[etat];
   const anneau = '<svg viewBox="0 0 44 44"><circle class="fond" cx="22" cy="22" r="19"/><circle class="arc" cx="22" cy="22" r="19"/></svg>';
-  const jauge = etat === 'notee' ? `<span class="nv-jauge ${couleurNote(n.score / 10)}" style="--p:${n.score}">${anneau}<b>${n.score}</b></span>`
+  const jauge = etat === 'notee' ? `<span class="nv-jauge ${couleurNote(n.score / 10)}" style="--p:${Number(n.score) || 0}">${anneau}<b>${esc(n.score)}</b></span>`
     : etat === 'en-cours' ? `<span class="nv-jauge">${anneau}${ic('etincelle', 'plein')}</span>`
       : `<span class="nv-jauge">${ic(etat === 'echec' ? 'attention' : 'eclair')}</span>`;
-  return `<button class="note-video ${etat}${grand ? ' grand' : ''}${court ? ' court' : ''}" data-cl="noter" data-nom="${esc(nom)}" title="${esc(`${titre}. ${sous}`)}">${jauge}<span class="nv-texte"><b>${esc(titre)}</b><small>${esc(sous)}</small></span></button>`;
+  return `<button class="note-video ${etat}${grand ? ' grand' : ''}${court ? ' court' : ''}" data-cl="noter" data-duree="${Number(duree)||0}" data-nom="${esc(nom)}" title="${esc(`${titre}. ${sous}`)}">${jauge}<span class="nv-texte"><b>${esc(titre)}</b><small>${esc(sous)}</small></span></button>`;
 }
 /**
- * Le clic sur le bouton de note. Une vidéo sans note : l'analyse part tout de suite (un clic, pas deux) et l'écran
+ * Le clic sur le bouton de note. Pour une vidéo courte sans note, l'analyse part tout de suite (un clic, pas deux) et l'écran
  * « Avant de publier » montre son travail. Une vidéo notée, en cours de notation ou dont la note a échoué : le même
  * écran s'ouvre sur ce qu'il y a à voir.
  */
@@ -7498,7 +7575,7 @@ function carteVideo(v, k) {
     <button data-cl="finder" data-nom="${esc(x.nom)}" role="menuitem">${ic('dossier')}<span>Afficher dans le dossier</span></button></div>` : '';
   return `<div class="cl-video-bloc"><div class="cl-video${active ? ' active' : ''}${seule ? ' seule' : ''}" data-version="${v.n}" data-video="${k}" title="${esc(detail)}">${vignetteVideo(x, seule ? 64 : 50)}<div class="txt"><b>${esc(titre)}</b><small>${esc(infos)}</small><small class="${soucis ? 'attention' : 'ok'}">${soucis ? `${soucis} point${soucis > 1 ? 's' : ''} à voir` : 'Contrôles OK'}</small></div>
     <div class="act"><button class="icone-btn" data-cl="menu-video" data-nom="${esc(x.nom)}" title="Plus">${ic('points')}</button>${menu}</div></div>
-    ${boutonNote(x.nom, {court: !seule})}
+    ${boutonNote(x.nom, {court: !seule,duree:x.duree})}
     <div class="cl-avant-pub"><button class="btn petit" data-cl="miniature" data-nom="${esc(x.nom)}" title="Composer la miniature de cette vidéo">${ic('image')}<span>Miniature</span></button><button class="btn petit publier" data-cl="partager" data-nom="${esc(x.nom)}" title="Légendes, hashtags, bon moment et publication sur TikTok, Instagram, YouTube, LinkedIn">${ic('publier')}<span>Partager</span></button></div>
     ${SQ.boutonVideoIA(v, x, k)}
     ${v.hollywood ? avisGeminiHtml(x, v, k) : ''}
@@ -7693,12 +7770,12 @@ function bulleClaude(x, c) {
   // (plusieurs comptes : « Continuer avec « Compte 2 » », au clic ; après un relais, passer à l'autre compte pour la suite)
   const derniereBulle = x === c.echanges.at(-1) && !c.en_cours;
   const passer = x.quota_atteint?.relais && derniereBulle ? comptesDispo(c.comptes, x.quota_atteint.moteur, x.quota_atteint.compte ?? 'principal')[0] : null;
-  const relaisQuota = x.quota_atteint?.relais ? `<small class="cl-relais">${ic('relais')}${esc(`${nomIA(x.quota_atteint.relais)} a pris la suite, là où ${nomIA(x.quota_atteint.moteur)} s’était arrêté${x.quota_atteint.relais_demande ? ' dans Dérush' : ' (Mode Hollywood)'}.${x.quota_atteint.moteur === 'claude' && c.claude_api?.ok && !passer ? ' À ta prochaine demande, tu pourras choisir Claude avec ton crédit API.' : ''}`)}${passer ? `<button class="lien-btn" data-cl="passer-compte" data-ia="${x.quota_atteint.moteur}" data-id="${passer.id}" title="${esc(`Tes prochaines demandes à ${nomIA(x.quota_atteint.moteur)} partiront avec ce compte`)}">${esc(`Passer à ton compte « ${passer.nom} »`)}</button>` : ''}</small>` : '';
+  const relaisQuota = x.quota_atteint?.relais ? `<small class="cl-relais">${ic('relais')}${esc(`${nomIA(x.quota_atteint.relais)} a pris la suite, là où ${nomIA(x.quota_atteint.moteur)} s’était arrêté${x.quota_atteint.relais_demande ? ' dans Dérush' : ' (Mode Hollywood)'}.${x.quota_atteint.moteur === 'claude' && c.claude_api?.ok && !passer ? ' À ta prochaine demande, tu pourras choisir Claude avec ton crédit API.' : ''}`)}${passer ? `<button class="lien-btn" data-cl="passer-compte" data-ia="${esc(x.quota_atteint.moteur)}" data-id="${esc(passer.id)}" title="${esc(`Tes prochaines demandes à ${nomIA(x.quota_atteint.moteur)} partiront avec ce compte`)}">${esc(`Passer à ton compte « ${passer.nom} »`)}</button>` : ''}</small>` : '';
   const qa = x.quota_atteint && !x.quota_atteint.relais && derniereBulle ? x.quota_atteint : null;
   const autres = qa ? ['claude', 'codex', 'gemini'].filter((k) => k !== qa.moteur && c[k]?.ok && c.quotas?.[k]?.statut !== 'atteint') : [];
   const dispo = qa ? comptesDispo(c.comptes, qa.moteur, qa.compte ?? 'principal').slice(0, 2) : [];
   const nomCompte = qa?.compte && qa.compte !== 'principal' ? (c.comptes?.[qa.moteur] ?? []).find((k) => k.id === qa.compte)?.nom : null;
-  const suiteQuota = qa ? `<div class="cl-quota"><small>${esc(`Le quota de ${nomIA(qa.moteur)}${nomCompte ? ` (ton compte « ${nomCompte} »)` : ''} est atteint.${qa.recharge ? ` Il se recharge ${quandRecharge(qa.recharge)}.` : ''}`)}</small><div class="cl-repondre">${dispo.map((k) => `<button class="btn petit bleu" data-cl="autre-compte" data-ia="${qa.moteur}" data-id="${k.id}" title="${esc(`${nomIA(qa.moteur)} reprend ta demande avec ton compte « ${k.nom} » : il repart du dossier de travail`)}">${ic('prise')}${esc(`Continuer avec « ${k.nom} »`)}</button>`).join('')}${qa.moteur === 'claude' && c.claude_api?.ok ? `<button class="btn petit${dispo.length ? '' : ' bleu'}" data-cl="credit-api" title="Claude reprend ta demande avec le crédit de ton compte API (payé à l’usage), pour cette fois seulement">${ic('etincelle', 'plein')}Continuer avec mon crédit API</button>` : ''}${autres.length ? `<button class="btn petit" data-cl="choisir-ia">${ic('prise')}Monter avec ${autres.map((k) => nomIA(k)).join(' ou ')}</button>` : ''}</div>${qa.moteur === 'claude' && !c.claude_api?.cle && !dispo.length ? '<small class="dim">Du crédit sur l’API de Claude ? Branche-le dans Connexions (« Le crédit API de Claude ») : Dérush te le proposera ici, en dernier recours.</small>' : ''}</div>` : '';
+  const suiteQuota = qa ? `<div class="cl-quota"><small>${esc(`Le quota de ${nomIA(qa.moteur)}${nomCompte ? ` (ton compte « ${nomCompte} »)` : ''} est atteint.${qa.recharge ? ` Il se recharge ${quandRecharge(qa.recharge)}.` : ''}`)}</small><div class="cl-repondre">${dispo.map((k) => `<button class="btn petit bleu" data-cl="autre-compte" data-ia="${esc(qa.moteur)}" data-id="${esc(k.id)}" title="${esc(`${nomIA(qa.moteur)} reprend ta demande avec ton compte « ${k.nom} » : il repart du dossier de travail`)}">${ic('prise')}${esc(`Continuer avec « ${k.nom} »`)}</button>`).join('')}${qa.moteur === 'claude' && c.claude_api?.ok ? `<button class="btn petit${dispo.length ? '' : ' bleu'}" data-cl="credit-api" title="Claude reprend ta demande avec le crédit de ton compte API (payé à l’usage), pour cette fois seulement">${ic('etincelle', 'plein')}Continuer avec mon crédit API</button>` : ''}${autres.length ? `<button class="btn petit" data-cl="choisir-ia">${ic('prise')}Monter avec ${autres.map((k) => nomIA(k)).join(' ou ')}</button>` : ''}</div>${qa.moteur === 'claude' && !c.claude_api?.cle && !dispo.length ? '<small class="dim">Du crédit sur l’API de Claude ? Branche-le dans Connexions (« Le crédit API de Claude ») : Dérush te le proposera ici, en dernier recours.</small>' : ''}</div>` : '';
   const cout = x.credit_api ? `<small class="cl-cout">${ic('etincelle', 'plein')}Payé avec ton crédit API${x.credit_api.usd != null ? ` : ${prixUsd(x.credit_api.usd)}` : ''}</small>` : '';
   // le Mode Hollywood : qui a réalisé, monté et dessiné cette vidéo
   const equipeFaite = x.equipe && (x.version || x.equipe.dessins || x.equipe.relais) ? ligneEquipe(x.equipe) : '';
@@ -7711,6 +7788,11 @@ function bulleClaude(x, c) {
 }
 /** La bulle de l'IA au travail : la bobine tourne, une ligne dit ce qu'elle fait, son rendu passe en petit ; le détail se déplie. */
 // Ce qu'une demande dure d'ordinaire à chaque niveau (avant que cet ordinateur en ait mesuré une lui-même)
+const AIDE_LONGUE = {
+  rapide:'Pour un premier essai ou une correction localisée.',
+  soigne:'Pour monter par chapitres et vérifier les raccords.',
+  max:'Pour approfondir les choix de plans et la finition. Le temps dépend du film et du rendu.',
+};
 const DUREES_NIVEAU = {rapide: 'souvent 5 à 10 min', soigne: 'souvent 15 à 30 min', max: 'souvent 40 à 70 min'};
 const ETAPES_TRAVAIL = [['preparation', 'Préparation'], ['ia', 'Montage'], ['rendu', 'Rendu'], ['livraison', 'Contrôle']];
 function bulleTravail(c) {
@@ -7732,12 +7814,12 @@ function bulleTravail(c) {
 function feuillePourquoiLong() {
   const e = ui.claude?.en_cours;
   const qui = nomIA(e?.moteur);
-  const habituel = e?.habituel_s ? `Sur ton ordinateur, une vidéo à ce niveau prend d’habitude ${dureeLisible(e.habituel_s)}.` : `À ce niveau, c’est ${DUREES_NIVEAU[e?.qualite] ?? 'variable'}.`;
+  const habituel = modeProjet()==='longue'?'La durée dépend des rushes, des chapitres et du nombre de rendus.':e?.habituel_s ? `Sur ton ordinateur, une vidéo à ce niveau prend d’habitude ${dureeLisible(e.habituel_s)}.` : `À ce niveau, c’est ${DUREES_NIVEAU[e?.qualite] ?? 'variable'}.`;
   const f = feuille(`<h3>Pourquoi c’est long</h3>
-    <p class="sous-titre">${esc(qui)} travaille comme un monteur : il regarde chaque rush, écoute ce qui se dit, choisit les passages, écrit le montage, le rend, puis regarde le résultat image par image et corrige. ${esc(habituel)}</p>
+    <p class="sous-titre">${esc(qui)} prépare le montage, choisit les passages et vérifie le résultat sur des extraits du rendu. ${esc(habituel)}</p>
     <div class="pourquoi-grille">
-      <div>${ic('oeil')}<b>Il regarde tout</b><small>Chaque rush est vu en planches d’images et lu mot à mot. Plus il y a de rushes, plus c’est long.</small></div>
-      <div>${ic('etincelle')}<b>Il réfléchit</b><small>Au niveau Maximum, il pèse chaque choix. C’est là que passe la plus grande partie du temps. Rapide va 5 à 8 fois plus vite.</small></div>
+      <div>${ic('oeil')}<b>Il repère les plans</b><small>Les planches d’images et les paroles disponibles l’aident à retrouver les bons passages.</small></div>
+      <div>${ic('etincelle')}<b>Il réfléchit</b><small>Le niveau Maximum laisse davantage de temps pour comparer les choix. Rapide convient à une retouche ciblée.</small></div>
       <div>${ic('rendu')}<b>Il rend et vérifie</b><small>La vidéo est fabriquée image par image, puis contrôlée. Une correction refait un rendu.</small></div>
     </div>
     <h4>Pendant ce temps, tu peux</h4>
@@ -7797,10 +7879,15 @@ function majTravail(c) {
     geste.classList.toggle('cache', !action);
   }
   if (attente) {
-    const habituel = e.habituel_s ? `d’habitude ${dureeLisible(e.habituel_s)} à ce niveau sur ton ordinateur` : DUREES_NIVEAU[e.qualite] ?? '';
+    const habituel = modeProjet()==='longue'?'la durée dépend des rushes et des rendus':e.habituel_s ? `d’habitude ${dureeLisible(e.habituel_s)} à ce niveau sur ton ordinateur` : DUREES_NIVEAU[e.qualite] ?? '';
     // en mode persistant, l'heure limite remplace la durée habituelle
-    const persistant = e.persistant ? `Mode persistant : il regarde et écoute sa vidéo, corrige et recommence${e.persistant.jusqu_a ? `, jusqu’à ${heureCourte(e.persistant.jusqu_a)} au plus` : `, ${dureePersistant(e.persistant.minutes)} au plus`}. ` : '';
+    const persistant = e.persistant ? `Mode persistant : ChatGPT vérifie son rendu et le corrige${e.persistant.jusqu_a ? `, jusqu’à ${heureCourte(e.persistant.jusqu_a)} au plus` : `, ${dureePersistant(e.persistant.minutes)} au plus`}. ` : '';
     attente.innerHTML = `${persistant ? esc(persistant) : habituel ? `${esc(habituel.charAt(0).toUpperCase() + habituel.slice(1))}. ` : ''}${e.ecoute ? `Tu peux lui écrire : il le lira au prochain geste.` : `Tu peux écrire la suite : elle partira à la fin.`}`;
+    if(e.chapitres?.texte){
+      const suivi=document.createElement('b');
+      suivi.textContent=e.chapitres.texte;
+      attente.prepend(suivi,document.createElement('br'));
+    }
   }
   // sa réponse, à lire tout de suite, pendant que Dérush contrôle encore la vidéo (textes, voix, rythme)
   const prov = $('#cl-provisoire');
@@ -7942,7 +8029,10 @@ function rendreClaude() {
   const modeP = modeProjet();
   const matiere = {extraits: 'Dépose ta longue vidéo ou ton podcast, en entier : ton IA en tirera les meilleurs moments.', son: 'Dépose ta musique, ta voix ou ton podcast : ton IA crée les images qui vont avec.'}[modeP]
     ?? 'Dépose tes vidéos, tes sons ou tes photos sur la fenêtre, ou joins-les à ton message avec le trombone.';
-  const accueil = suite || c.en_cours ? '' : modeP === 'motion' && !P.medias.length
+  const accueil = suite || c.en_cours ? '' : modeP === 'longue'
+    ? `<div class="ia-accueil ia-brief"><h2>Vidéo longue · YouTube</h2><p>${esc(GENRES_LONGS[genreLong(P.brief)])}${P.brief.duree_visee ? ' · '+esc(P.brief.duree_visee) : ''}</p>
+      <div class="ia-accueil-act"><button class="btn" data-a="longue">Script et sources</button><button class="btn" data-a="importer">${ic('plus')}Importer</button></div>${pret ? blocIdees(false) : ''}</div>`
+    : modeP === 'motion' && !P.medias.length
     ? `<div class="ia-accueil">${ill('motion')}<h2>Décris ton animation</h2><p>Pas besoin de vidéo : le sujet, les mots à afficher, la durée, le style. Joins ton logo ou ta charte si tu en as.</p>${pret ? blocIdees(false) : ''}</div>`
     : !P.medias.length && !c.pieces.length
     ? `<div class="ia-accueil">${ill(DESSINS_MODE[modeP] === 'claude' ? 'rushes' : DESSINS_MODE[modeP])}<h2>D’abord, ta matière</h2><p>${matiere}</p><div class="ia-accueil-act"><button class="btn principal" data-a="importer">${ic('plus')}Importer</button><button class="btn" data-a="drive" title="Retrouver tes rushes dans ton Google Drive, par jour">${logo('drive', 16)}Depuis mon Drive</button></div></div>`
@@ -7976,7 +8066,7 @@ function rendreClaude() {
   const texteVide = !pret ? 'Branche d’abord ton IA (Connexions)…' : c.en_cours ? (c.en_cours.ecoute ? `Écris à ${nomIA(c.en_cours.moteur)} pendant qu’il travaille : il le lira au prochain geste…` : `Écris la suite : elle partira dès que ${nomIA(c.en_cours.moteur)} aura fini…`)
     : attente.length ? `Dis à ${qui} quoi en faire, ou envoie tel quel…`
       : suite ? 'Une retouche ou une question…'
-        : modeP === 'motion' ? 'Décris ton animation, le texte et la durée…' : seq.segs.length ? 'Ex. Resserre le début et adoucis la musique…' : 'Ex. Monte un vlog de 30 s avec mes rushes…';
+        : modeP === 'longue' ? 'Décris le sujet du film, ton public et la durée visée…' : modeP === 'motion' ? 'Décris ton animation, le texte et la durée…' : seq.segs.length ? 'Ex. Resserre le début et adoucis la musique…' : 'Ex. Monte un vlog de 30 s avec mes rushes…';
   const quand = c.en_cours?.ecoute ? `<div class="cl-delai"><span>Envoyer</span><div class="segmente cl-quand" role="group" aria-label="Quand envoyer le message"><button data-cl="quand-envoyer" data-apres="0" aria-pressed="${!ui.apresTravail}" title="Claude le lit au prochain geste">Maintenant</button><button data-cl="quand-envoyer" data-apres="1" aria-pressed="${!!ui.apresTravail}" title="Commencer une nouvelle demande à la fin de ce travail">Après ce travail</button></div></div>` : '';
   const preparer = pret && !c.en_cours ? `<button class="cl-preparer" data-cl="preparer" title="Préparer ma demande de montage" aria-label="Préparer ma demande">${ic('baguette')}<span>Préparer</span></button>` : '';
   const compose = `<div class="cl-compose${attente.length ? ' avec-pj' : ''}" id="cl-compose">
@@ -9272,11 +9362,11 @@ function feuilleChoixIA() {
   };
   const f = feuille(`<h3>Qui monte ta vidéo ?</h3><p class="sous-titre">Choisis ton assistant et son niveau de soin. Codex utilise ton compte ChatGPT.</p>
     <div class="ia-cartes trois">${carte('claude')}${carte('codex')}${carte('gemini')}</div>
-    <div class="cx-qualite"><span>Qualité</span><div class="segmente">${Object.entries(c.qualites ?? {}).map(([k, q]) => `<button data-qualite="${k}"${k === qualiteIA() ? ' class="actif"' : ''}>${esc(q.nom)}</button>`).join('')}</div><small id="aide-qualite">${esc(c.qualites?.[qualiteIA()]?.aide ?? '')}</small></div>
+    <div class="cx-qualite"><span>Qualité</span><div class="segmente">${Object.entries(c.qualites ?? {}).map(([k, q]) => `<button data-qualite="${esc(k)}"${k === qualiteIA() ? ' class="actif"' : ''}>${esc(q.nom)}</button>`).join('')}</div><small id="aide-qualite">${esc((modeProjet()==='longue'?AIDE_LONGUE[qualiteIA()]:c.qualites?.[qualiteIA()]?.aide) ?? '')}</small></div>
     ${c[moteurIA()]?.ok ? rangeeModele(moteurIA(), c.modeles_ia?.[moteurIA()], modeleIA()) : ''}
     ${entendMontage() ? `<p class="capacite-audio">${ic('oreille')}<span><b>${esc(nomModeleIA())} peut regarder et écouter.</b> Il peut vérifier les paroles, le mixage et les transitions sur le rendu.</span></p>` : ''}
     ${moteurIA() === 'codex' && c.codex?.ok ? rangeeVitesse(c.modeles_ia?.codex, modeleIA('codex'), c.ia?.vitesse_codex) : ''}
-    ${moteurIA() === 'codex' && c.codex?.ok ? rangeePersistant() : ''}
+    ${moteurIA() === 'codex' && c.codex?.ok || modeProjet()==='longue' && !modelePersistant() ? rangeePersistant() : modeProjet()==='longue' ? '<p class="sous-titre">Le mode persistant est proposé dans ChatGPT avec un modèle compatible. Ce monteur peut avancer par chapitres sans minuterie.</p>' : ''}
     <div class="pied"><button class="btn" data-connexions>${ic('prise')}Connexions</button><span class="espace"></span><button class="btn principal" data-fermer>OK</button></div>`);
   f.classList.add('choix-monteur');
   for (const b of $$('.segmente button, .ia-carte', f)) b.setAttribute('aria-pressed', String(b.matches('.actif, .choisie')));
@@ -9645,7 +9735,11 @@ function rendreBlocsIA() {
   $('#ecran-montage').classList.toggle('avec-blocs', !!t);
   if (!t) { piste.dataset.cle = ''; piste.innerHTML = ''; return; }
   const rangees = PISTES_IA.map(([k, nom, icone]) => [k, nom, icone, t.blocs.filter((b) => pisteDe(b) === k)]).filter((r) => r[3].length);
-  const cle = JSON.stringify([ui.pps, ui.blocIA, !!t.direct, t.version, t.blocs.map((b) => [b.id, b.debut_s, b.duree_s, b.nom]), ui.reglagesIA.map((r) => r.bloc)]);
+  // La hauteur est celle de tout le film. Seuls les boutons de la portion
+  // visible et de ses marges sont créés, comme les vignettes de la timeline.
+  const vue=vueTl();
+  const visible=b=>b.debut_s*ui.pps<vue.x1 && (b.debut_s+b.duree_s)*ui.pps+8>vue.x0;
+  const cle = JSON.stringify([ui.pps, ui.blocIA, !!t.direct, t.version, t.blocs.length, t.blocs.filter(visible).map((b) => [b.id, b.piste, b.debut_s, b.duree_s, b.nom, b.detail]), ui.reglagesIA.map((r) => r.bloc)]);
   if (piste.dataset.cle === cle) return;
   piste.dataset.cle = cle;
   const regles = new Set(ui.reglagesIA.map((r) => r.bloc));
@@ -9672,7 +9766,7 @@ function rendreBlocsIA() {
   for (const v of voies) { hauts.push(haut); haut += v.lignes * 24; }
   piste.style.height = `${haut}px`;
   $('#ecran-montage').style.setProperty('--h-blocs', `${haut}px`);
-  piste.innerHTML = `<span class="piste-nom">${ic('etincelle', 'plein')}${t.direct ? 'Ce que pose l’IA · en direct' : 'Ce qu’a posé l’IA · clique un bloc pour le régler'}</span>${rangees.map(([k, nom, icone, blocs], i) => `<div class="rangee-ia" style="top:${hauts[i]}px;height:${voies[i].lignes * 24 - 2}px" title="${nom}">${blocs.map((b) =>
+  piste.innerHTML = `<span class="piste-nom">${ic('etincelle', 'plein')}${t.direct ? 'Ce que pose l’IA · en direct' : 'Ce qu’a posé l’IA · clique un bloc pour le régler'}</span>${rangees.map(([k, nom, icone, blocs], i) => `<div class="rangee-ia" style="top:${hauts[i]}px;height:${voies[i].lignes * 24 - 2}px" title="${nom}">${blocs.filter(visible).map((b) =>
     `<button class="bloc-ia b-${k}${b.id === ui.blocIA ? ' actif' : ''}${regles.has(b.id) ? ' regle' : ''}" data-bloc="${esc(b.id)}" style="left:${b.debut_s * ui.pps}px;width:${Math.max(8, b.duree_s * ui.pps - 1)}px;top:${1 + (voies[i].voie.get(b.id) ?? 0) * 24}px" title="${esc(`${b.nom} · ${tempsFin(b.debut_s)} → ${tempsFin(b.debut_s + b.duree_s)}${b.detail ? `\n${b.detail}` : ''}`)}">${ic(icone)}<span>${esc(b.nom)}</span></button>`).join('')}</div>`).join('')}`;
 }
 $('#piste-blocs').addEventListener('pointerdown', (e) => {
@@ -10596,19 +10690,7 @@ const PORTE = creerPorte({
     await demarrerEditeur();
     return {titre: P?.titre ?? null};
   },
-  creerProjet: async ({titre, format = 'auto', genre = 'trend', espace = null}) => {
-    await quitterProjetPourIA();
-    const r = await api('POST', '/api/projets', {titre: titre || TITRES_MODE.montage, espace, serie: null});
-    // les mêmes réglages que la feuille « Nouveau projet » : un montage, le style du genre, sans sous-titres
-    const look = TYPES_VIDEO[genre]?.look ?? 'simple';
-    const sortie = format !== 'auto' ? {preset: format, fps: 30, auto: false} : {auto: true, fps: 30};
-    await api('PUT', '/api/projet', {mode: 'montage', sortie, brief: {type: TYPES_VIDEO[genre] ? genre : 'trend'},
-      style: {...LOOKS[look].style, look, sous_titres: {...LOOKS[look].style.sous_titres, style: 'aucun'}}});
-    prefs.ecrire('espace.dernier', r.espace ?? espace);
-    rechargerEspaces();
-    await demarrerEditeur();
-    return {racine: r.racine, espace: r.espace};
-  },
+  creerProjet: creerProjetPourIA,
   fiche: (id) => api('GET', `/api/medias/${id}/fiche`),
   api: (methode, url, corps) => api(methode, url, corps),
   // les gestes qui fabriquent un fichier, et le son détaché (Dérush 12) : les mêmes que les boutons de l'inspecteur
@@ -10677,19 +10759,7 @@ window.derush = {
     await demarrerEditeur();
     return {titre: P?.titre ?? null};
   },
-  creerProjet: async ({titre, format = 'auto', genre = 'trend', espace = null}) => {
-    await quitterProjetPourIA();
-    const r = await api('POST', '/api/projets', {titre: titre || TITRES_MODE.montage, espace, serie: null});
-    // les mêmes réglages que la feuille « Nouveau projet » : un montage, le style du genre, sans sous-titres
-    const look = TYPES_VIDEO[genre]?.look ?? 'simple';
-    const sortie = format !== 'auto' ? {preset: format, fps: 30, auto: false} : {auto: true, fps: 30};
-    await api('PUT', '/api/projet', {mode: 'montage', sortie, brief: {type: TYPES_VIDEO[genre] ? genre : 'trend'},
-      style: {...LOOKS[look].style, look, sous_titres: {...LOOKS[look].style.sous_titres, style: 'aucun'}}});
-    prefs.ecrire('espace.dernier', r.espace ?? espace);
-    rechargerEspaces();
-    await demarrerEditeur();
-    return {racine: r.racine, espace: r.espace};
-  },
+  creerProjet: creerProjetPourIA,
   enregistrer: (genre) => (genre === 'camera' ? ENR.camera() : genre === 'voix' ? ENR.voix() : ENR.ouvrir()), enregistre: () => ENR.actif(),
   claude: () => ui.claude, ecrire: (texte) => { montrerClaude(); ui.brouillon = texte; const ta = $('#cl-texte'); if (ta) { ta.value = texte; majEnvoi(); } }, envoyer: () => envoyerDemande(),
   vue: (v, n, k) => montrerVue(v, n, k), ui: () => ui,

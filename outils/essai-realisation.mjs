@@ -127,7 +127,9 @@ try{
       bouton('tout'),{jusqua:'document.querySelector(".real-film")?.readyState>=2'},bouton('stop'),
       {jusqua:'document.querySelector(".real-film").paused && !document.querySelector("[data-ici]").textContent'},
       bouton('p0'),{jusqua:'document.querySelector("[data-ici]").textContent.startsWith("Après")'},bouton('stop'),
-      onglet('brief'),voir('[data-real=controler]:enabled'),clic('[data-automatique]'),voir('[data-automatique]:checked:enabled'),clic('[data-automatique]'),voir('[data-automatique]:not(:checked):enabled'),bouton('controler'),voir('[data-choix="0"]'),capture('controle'),
+      onglet('brief'),voir('[data-real=controler]:enabled'),clic('[data-automatique]'),voir('[data-automatique]:checked:enabled'),clic('[data-automatique]'),voir('[data-automatique]:not(:checked):enabled'),
+      // Un bilan précédent peut rester visible pendant la nouvelle lecture. Attendre la fin avant de changer d’onglet.
+      bouton('controler'),voir('[data-real=controler]:enabled'),voir('[data-choix="0"]'),capture('controle'),
       onglet('diagnostic'),voir('[data-cache]'),capture('diagnostic'),
       onglet('tournage'),voir('[data-actif]'),bouton('suggerer'),voir('[data-prise]'),clic('[data-actif]'),bouton('sauver'),
       {jusqua:'document.querySelector(".real-etat").textContent.includes("Liste disponible")'},capture('tournage'),

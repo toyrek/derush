@@ -15,7 +15,7 @@ Object.assign(process.env, {
   HOME: maison, USERPROFILE: maison, TMPDIR: tmp, TEMP: tmp, TMP: tmp, DERUSH_SANS_MAJ: '1', DERUSH_SANS_NAVIGATEUR: '1',
   DERUSH_SUPPORT: creer('support'), DERUSH_BIBLIOTHEQUE: creer('bibliotheque'), DERUSH_DRIVE: path.join(T, 'absent'),
   DERUSH_CLAUDE: path.join(T, 'claude.cjs'), DERUSH_CODEX: path.join(T, 'codex.cjs'), DERUSH_AGY: path.join(T, 'agy.cjs'),
-  DERUSH_GARDE_FIN_MS: '200', ESSAI_APPELS: path.join(T, 'appels.jsonl'),
+  DERUSH_VEILLE_HORS_LIGNE: '1', DERUSH_GARDE_FIN_MS: '200', ESSAI_APPELS: path.join(T, 'appels.jsonl'),
 });
 for (const k of ['TREG_TOKEN', 'ELEVENLABS_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME']) delete process.env[k];
 const {Projet} = await import('../lib/projet.mjs');
@@ -49,10 +49,18 @@ process.stdin.on('end', () => {
   if (cas === 'partiel') ecrire({...r, axes: r.axes.slice(0, 6)});
   else if (cas === 'coupe') fs.writeFileSync('reponse.json', '{"verdict":');
   else if (cas === 'plan') ecrire({reseaux: {tiktok: {legende: 'Une promenade'}}});
+  else if (cas === 'film') {
+    const contexte = fs.readFileSync('contexte.md','utf8');
+    const complet = contexte.includes('Source du quai') && contexte.includes('partie-05.jpg') &&
+      fs.existsSync('planches/partie-05.jpg') && fs.existsSync('viralite.json');
+    ecrire({reseaux:{tiktok:{legende:'Non demandé'},youtube:{titre:complet?'Les deux quais':'Contexte absent',legende:'Un tour en train.',
+      chapitres:[{debut:0,titre:'Le matin'},{debut:300,titre:'La traversée'},{debut:1120,titre:'Le quai'}],
+      variantes:[{titre:'Promenade matinale',miniature:'Les deux aiguillages'}],hashtags:['#Train','#Shorts']}}});
+  }
   else if (cas.startsWith('rush')) ecrire({medias: {M1: {resume: 'Mire en mouvement', note: 4}}});
   else if (cas === 'gemini') fs.writeFileSync('reponse.json', '\\uFEFF' + JSON.stringify(r));
   else if (cas !== 'muet') ecrire(r);
-  fs.appendFileSync(process.env.ESSAI_APPELS, JSON.stringify({cas, args, pid: process.pid}) + '\\n');
+  fs.appendFileSync(process.env.ESSAI_APPELS, JSON.stringify({cas, args, pid: process.pid, retention:fs.existsSync('contexte.md')&&fs.readFileSync('contexte.md','utf8').includes('Résumé de rétention')}) + '\\n');
   if (cas === 'intrus') dire({type:'item.started', item:{type:'mcp_tool_call', server:'interdit', tool:'lire'}});
   else if (cas === 'quota') process.stdout.write(JSON.stringify({type:'result', is_error:true, result:'Quota atteint'}));
   else if (cas === 'normal') dire({type:'result', is_error:false});
@@ -114,14 +122,27 @@ try {
   ({serveur} = await demarrerServeur({P, file: new FileDAttente(), app: false, natif: false}, {port: 0}));
   const base = 'http://127.0.0.1:' + serveur.address().port;
   const jeton = /name="derush-jeton" content="([^"]+)"/.exec(await (await fetch(base)).text())[1];
-  const lancer = async (options) => {
+  const lancer = async (options,attendu=200) => {
     const r = await fetch(base + '/api/publication/analyse', {method: 'POST', headers: {'x-derush-jeton': jeton, 'x-derush-fenetre': 'essai', 'content-type': 'application/json'}, body: JSON.stringify({video, ...options})});
-    assert.equal(r.status, 200);
+    assert.equal(r.status, attendu);
   };
+  await lancer({revision:'autre-mp4'},409);
+  await lancer({projet_attendu:'autre-projet'},409);
+  essai('Une fenêtre avec un autre projet ou un ancien MP4 ne lance aucune analyse',etat().etat==='rien');
+  const avantAppels=appels().length;
+  await lancer({local:true,web:true,qualite:'max'});
+  await attendre(()=>etat().etat!=='mesures');
+  essai('La lecture locale du film prépare les images et les mesures sans compte, sans note et sans veille',
+    etat().mesures?.film?.parties.length===20&&!etat().resultat&&appels().length===avantAppels&&etat().etat==='rien'&&
+    !fs.existsSync(path.join(process.env.DERUSH_SUPPORT,'veille-youtube.json')));
   cas('coupe');
   await lancer({qualite: 'max'});
   await lance();
   essai('21 minutes de vidéo et trois planches préparées', etat().mesures?.duree === 1260 && ['accroche', 'ensemble', 'fin'].every(n => fs.statSync(path.join(D, 'planches', n + '.jpg')).size));
+  essai('Cinq planches détaillées et vingt intervalles couvrent les 21 minutes, avec la grille YouTube',
+    etat().longue && etat().axes[0].nom==='Promesse' && etat().mesures?.film?.parties.length===20 &&
+    etat().mesures.film.parties.at(-1).a===1260 && etat().mesures.planches.length===8 &&
+    etat().mesures.planches.every(n=>fs.statSync(path.join(D,'planches',n+'.jpg')).size));
   const mesures = path.join(D, 'mesures.json'), date = fs.statSync(mesures).mtimeMs;
   essai('Maximum laisse davantage de temps, les messages techniques ne repoussent rien', minuterie(30).relances === 0 && minuterie(75).relances === 0);
   minuterie(1).sonner();
@@ -137,14 +158,35 @@ try {
   essai('La relance sans web réutilise les mesures et garde le réglage Maximum', etat().resultat?.score === 80 && etat().resultat.web === false &&
     !appels().at(-1).args.includes('WebSearch') && lireReglages().ia_qualite === 'max' && fs.statSync(mesures).mtimeMs === date);
 
+  const {outilsEditoriaux}=await import('../lib/atelier-editorial.mjs');
+  const importer=points=>outilsEditoriaux(()=>P).importer_retention({video,revision:fichierLivre(P,video),duree:1260,points});
+  importer([{temps:30,pourcent:85},{temps:1200,pourcent:41}]);
+  const courbe=etatAnalyse(P,video,{courbe:true}).courbe.cle;
+  cas('normal');
+  await lancer({web:false,courbe});await fini();
+  essai('Joindre le résumé Analytics à un seul avis avec accord',appels().at(-1).retention&&etat().resultat.courbe_utilisee===courbe);
+  importer([{temps:30,pourcent:83},{temps:1200,pourcent:45}]);
+  const n=appels().length;
+  await lancer({web:false,courbe});await fini();
+  essai('Courbe modifiée avant l’avis, aucune IA lancée',/courbe/.test(etat().erreur)&&appels().length===n);
   cas('actif');
   lancerAnalyse(P, video, {moteur: 'codex', qualite: 'soigne', web: false});
   await attendre(() => minuteurs.some(m => m.minutes === 15 && m.relances >= 2));
   essai('Deux gestes identiques réveillent le délai de silence, jamais la limite totale', minuterie(15).relances === 2 && minuterie(40).relances === 0);
+  essai('Aucun chiffre de rétention transmis à l’avis suivant',appels().at(-1).retention===false);
   essai('Codex reste dans son bac à sable sans web', appels().at(-1).args.includes('workspace-write') && appels().at(-1).args.includes('web_search="disabled"'));
   minuterie(40).sonner();
   await fini();
   essai('La limite conserve une note complète sans fin de tour', etat().resultat?.moteur === 'codex' && etat().resultat.score === 80);
+
+  cas('normal');
+  lancerAnalyse(P, video, {moteur: 'codex', qualite: 'soigne', web: true});
+  await fini();
+  essai('La veille du film demande une recherche actuelle à Codex même en qualité soignée', appels().at(-1).args.includes('web_search="live"') && etat().resultat?.web === true);
+  const analysesAvant=appels().length,avisAvant=etat().resultat.cree_le;
+  await lancer({local:true});
+  await fini();
+  essai('Relire localement laisse la note et le quota intacts',appels().length===analysesAvant&&etat().resultat.cree_le===avisAvant);
 
   cas('partiel');
   await lancer({qualite: 'rapide'});
@@ -175,10 +217,11 @@ try {
   lancerAnalyse(P, video, {moteur: 'codex'});
   await fini();
   essai('Un connecteur refusé interdit la récupération', /interdit/.test(etat().erreur) && !etat().resultat);
+  const avantQuota=appels().length;
   cas('quota');
   await lancer({qualite: 'rapide'});
   await fini();
-  essai('Un échec explicite sans saut de ligne reste visible, sans relance automatique', /Quota atteint/.test(etat().erreur) && !etat().delai_depasse && appels().length === 8);
+  essai('Un échec explicite sans saut de ligne reste visible, sans relance automatique', /Quota atteint/.test(etat().erreur) && !etat().delai_depasse && appels().length === avantQuota+1);
 
   cas('muet');
   await lancer({qualite: 'rapide', web: false});
@@ -203,6 +246,22 @@ try {
   minuterie(1).sonner();
   await attendre(() => etatPlan(P, video).etat === 'fini');
   essai('Le plan de partage complet est récupéré', etatPlan(P, video).plan.reseaux.tiktok.legende === 'Une promenade');
+
+  const source={titre:'Source du quai',auteur:'A. Exemple',url:'https://example.org/quai',licence:'CC BY 4.0'};
+  fs.writeFileSync(film.replace(/\.mp4$/,'.json'), JSON.stringify({revision:fichierLivre(P,video),duree:1260,edition_youtube:{longue:true,genre:'vlog',sources:[source]}}));
+  cas('film');
+  const debutPlan=await fetch(base+'/api/publication/plan',{method:'POST',headers:{'x-derush-jeton':jeton,'x-derush-fenetre':'essai','content-type':'application/json'},
+    body:JSON.stringify({video,web:false})});
+  assert.equal(debutPlan.status,200);
+  await lance();
+  minuterie(1).sonner();
+  await attendre(()=>['fini','erreur'].includes(etatPlan(P,video).etat));
+  const rendu=etatPlan(P,video).plan;
+  essai('Le serveur propose YouTube seul à partir du film et du rapport, avec le web désactivé',rendu?.longue&&!rendu.web&&
+    Object.keys(rendu.reseaux).join()==='youtube'&&rendu.reseaux.youtube.titre==='Les deux quais'&&!appels().at(-1).args.includes('WebSearch'));
+  const y=rendu.reseaux.youtube;
+  essai('Les trois chapitres, l’illustration, le titre alternatif et les mots du film suivent la livraison',y.chapitres.length===3&&
+    y.legende.includes('18:40 Le quai')&&y.legende.includes(source.url)&&y.variantes[0].titre==='Promenade matinale'&&y.hashtags.join()==='#Train');
 
   cas('rush');
   P.d.medias = [{id: 'M1', type: 'video', nom: video, chemin: film, duree: 1260, etat: 'pret'}];
