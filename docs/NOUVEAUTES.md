@@ -1,5 +1,16 @@
 # Dérush — ce qui est nouveau, version après version
 
+**16.1.0 — Choisis où enregistrer ta vidéo.** Dans **Exporter**, sous **Enregistrer dans**, choisis le dossier qui reçoit une copie de ta vidéo. [Mode d’emploi](MANUEL.md#exporter-et-choisir-où-ranger-ta-vidéo)
+
+- Ton Bureau, un disque externe ou un dossier partagé. Dérush le retient pour tes prochains exports. Il y pose aussi les copies pour les réseaux, les autres formats, le son seul et la miniature déjà choisie. L’original reste dans le projet et rien n’est remplacé dans ton dossier.
+- Si ce disque est débranché ou plein, la fenêtre te le dit et ta vidéo reste dans le projet.
+- Sous une miniature, **Ouvrir l’emplacement du fichier** montre l’image dans son dossier.
+- Sous Windows, **Afficher dans le dossier** retrouve le fichier même si le nom du projet contient un espace. Avant, l’Explorateur s’ouvrait sur « Documents ».
+- Dans le Studio voix, l’adresse d’un lien met parfois plusieurs minutes à paraître sur Internet. Dérush continue de l’attendre sans rien recommencer, et ton IA peut te dire quand le studio est prêt.
+- Sous Windows, un projet mis à la corbeille peut être récupéré. Si le disque n’a pas de corbeille ou si le dossier est trop gros pour elle, Dérush te prévient au lieu de l’effacer.
+- Un import du Drive ne remplace plus un rush du même nom. Un plan accéléré garde sa vitesse quand ton IA recoupe la vidéo. Après un montage de vlog interrompu, la retouche ne livre plus l’ancienne vidéo.
+- Une page animée par une IA ne joint plus Internet ni les autres programmes de ton ordinateur pendant son rendu. Les clés rangées dans Dérush ne sont plus transmises aux outils qui n’en ont pas besoin. Avec ta clé Gemini, la vidéo envoyée est effacée chez Google après la réponse.
+
 **16.0.0 — Vidéo longue pour YouTube.** Choisis **Vidéo longue** à la création du projet ou ouvre **Outils → Réalisation → Vidéo longue**. [Guide du premier film](VIDEO-LONGUE.md) · [Étude et exemples](ETUDE-YOUTUBE.md)
 
 - Prépare le déroulé du film, la voix, les animations, les raccords et une invitation éventuelle. Seize genres permettent de partir d’une trame adaptée, même sans rushes.

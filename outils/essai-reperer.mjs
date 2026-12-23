@@ -226,6 +226,16 @@ fs.writeFileSync(copieCode, String(bonCode).replace('la profondeur', 'la Profond
 err = await leve(() => R.poserCodes());
 essai('un fichier du code qui n’est pas celui du commit : refusé, rien n’est gardé', /ne correspond pas à celui qui a été vérifié/.test(err ?? '') && !fs.existsSync(codeVideo) && !fs.existsSync(`${codeVideo}.part`), err);
 fs.writeFileSync(copieCode, bonCode);
+// le téléchargement vérifié lui-même (lib/moteurs.mjs), sans réseau : une copie locale passe par le même contrôle
+const fichierRecu = path.join(tmp, 'recu.bin');
+const fichierTropGros = path.join(tmp, 'trop-gros.bin');
+fs.writeFileSync(fichierTropGros, Buffer.alloc(3 * 1024 * 1024, 7));
+let partRecue = 0;
+err = await leve(() => M.telechargerVerifie('https://exemple.invalid/x', fichierRecu, {octets: 1000, sha256: sha(Buffer.alloc(1000, 7))}, (p) => { partRecue = Math.max(partRecue, p); }, fichierTropGros));
+essai('un fichier plus gros que celui vérifié : refusé dès qu’il dépasse (avant : reçu jusqu’au bout), sans morceau laissé',
+  /ne correspond pas à celui qui a été vérifié/.test(err ?? '') && partRecue <= 1 && !fs.existsSync(fichierRecu) && !fs.existsSync(`${fichierRecu}.part`), {err, partRecue});
+err = await leve(() => M.telechargerVerifie('https://exemple.invalid/x', fichierRecu, {octets: 1000, sha256: '0'.repeat(64)}, () => {}, path.join(tmp, 'absent.bin')));
+essai('un téléchargement qui échoue en route : dit en français, sans morceau laissé sur le disque', /n’est pas arrivé en entier/.test(err ?? '') && !fs.existsSync(`${fichierRecu}.part`), err);
 const licence = path.join(FAUX, 'med/code/prof/LICENSE');
 fs.writeFileSync(licence, 'Apache-2.0\r\n'); // Git sous Windows change les fins de ligne : la première installation, faite à la main
 err = await leve(() => R.poserCodes());

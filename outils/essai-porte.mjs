@@ -508,6 +508,37 @@ await pf.fermer();
   essai('Dérush fermé, le pont donne aussi les icônes aux apps récentes (2025-11-25)',
     pi3.result?.protocolVersion === '2025-11-25' && pi3.result.serverInfo.icons?.length === 2 && pl3.result?.tools?.every((t) => t.icons?.length === 1), {v: pi3.result?.protocolVersion, n: pi3.result?.serverInfo?.icons?.length});
 }
+{
+  // Des arguments « null » (certaines apps les envoient ainsi) faisaient tomber le pont, Dérush fermé : l'app d'IA
+  // perdait Dérush jusqu'à son redémarrage. Le pont répond, et reste debout pour la demande suivante.
+  const pn = pont({DERUSH_SUPPORT: fermeSupport, DERUSH_PONT_SANS_OUVRIR: '1'});
+  await pn.demande('initialize', {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'claude-ai', version: '1'}});
+  const rn = await pn.demande('tools/call', {name: 'chercher_outils', arguments: null}, 20000).catch((e) => ({error: {message: e.message}}));
+  const pingApres = await pn.demande('ping', {}, 20000).catch((e) => ({error: {message: e.message}}));
+  await pn.fermer();
+  let catalogue = null;
+  try { catalogue = JSON.parse(rn.result.content[0].text).outils; } catch { /* pas de réponse */ }
+  essai('Dérush fermé, chercher_outils avec des arguments « null » : tout le catalogue, et le pont répond encore à la demande suivante',
+    catalogue?.length === O.DEFINITIONS.length && json(pingApres.result) === '{}', {rn: json(rn).slice(0, 200), pingApres, erreurs: pn.erreurs.join('').slice(-300)});
+}
+{
+  // Un refus de la porte elle-même (ici une demande de plus de 4 Mo) revient sans numéro de demande : le pont lui rend
+  // celui de la demande. Avant, l'app d'IA ne recevait jamais de réponse à son appel, et l'attendait jusqu'au bout.
+  const vraiePorte = http.createServer((req, res) => { PORTE.traiter(req, res); });
+  await new Promise((ok) => vraiePorte.listen(0, '127.0.0.1', ok));
+  const supportGros = path.join(T, 'support-gros');
+  fs.mkdirSync(supportGros, {recursive: true});
+  fs.writeFileSync(path.join(supportGros, 'porte-ia.json'), json({cle, port: vraiePorte.address().port, le: 'essai'}));
+  const pg = pont({DERUSH_SUPPORT: supportGros, DERUSH_PONT_SANS_OUVRIR: '1'});
+  await pg.demande('initialize', {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'claude-ai', version: '1'}});
+  const gros = await pg.demande('tools/call', {name: 'noter_media', arguments: {media: 'M1', notes: 'a'.repeat(4.5 * 1024 * 1024)}}, 20000).catch((e) => ({error: {message: e.message}}));
+  const petit = await pg.outil('noter_media', {media: 'M1', notes: 'court'});
+  await pg.fermer();
+  vraiePorte.closeAllConnections?.();
+  vraiePorte.close();
+  essai('une demande de plus de 4 Mo par le pont : le refus de la porte revient avec le numéro de la demande, et la suivante passe',
+    gros.error?.code === -32600 && /trop grande/.test(gros.error.message) && petit.content?.[0]?.text === 'court', {gros: json(gros).slice(0, 200), petit});
+}
 essai('sur sa sortie, rien d’autre que du JSON (une ligne par message)', pf.brutes.length >= 3 && pf.brutes.every((l) => { try { JSON.parse(l); return true; } catch { return false; } }), pf.brutes.slice(0, 3));
 const v = spawnSync(process.execPath, [path.join(D, 'outils', 'derush-mcp.mjs'), '--verifier'], {env: {...process.env, DERUSH_SUPPORT: fermeSupport}, encoding: 'utf8'});
 essai('« --verifier » le dit en clair à la personne', v.status !== 0 && /Dérush n’a pas encore ouvert sa porte|fermé/.test(v.stdout), v.stdout);
@@ -533,6 +564,7 @@ const srv = http.createServer((req, res) => {
     if (req.headers.authorization !== 'Bearer ' + cle) { res.writeHead(401); return res.end('{}'); }
     const m = JSON.parse(b);
     if (m.id === undefined) { res.writeHead(202); return res.end(); }
+    if (m.method === 'tools/call' && m.params.name === 'clarifier_voix') return; // un long travail : la réponse ne vient pas
     const r = m.method === 'initialize' ? {protocolVersion: '2025-06-18', capabilities: {tools: {}}, serverInfo: {name: 'derush', version: 'faux'}}
       : m.method === 'tools/call' ? {content: [{type: 'text', text: 'Le faux Dérush ouvert par le pont répond à ' + m.params.name + '.'}]} : {};
     res.writeHead(200, {'Content-Type': 'application/json', 'Mcp-Session-Id': 'faux'});
@@ -571,6 +603,18 @@ setTimeout(() => process.exit(0), 90000);
   const nLancements = fs.readFileSync(path.join(ouvSupport, 'lancements.log'), 'utf8').trim().split('\n').length;
   essai('… et l’appel suivant va droit à Dérush ouvert (un seul lancement)', !r2.isError && /répond à suivre_montage/.test(r2.content?.[0]?.text ?? '') && nLancements === 1, {r2: r2.content?.[0]?.text, nLancements});
   await p1.fermer();
+  // Un outil qui travaille plus longtemps que le pont n'attend (cinq minutes ; ici 1,5 s) : Dérush est ouvert, il n'est
+  // pas « fermé ». Avant, le pont le relançait (une seconde fenêtre s'ouvrait par-dessus celle de la personne) puis
+  // répondait « Dérush n'est pas ouvert… Rien n'a été changé », alors que le travail continuait.
+  const p2 = pont({DERUSH_SUPPORT: ouvSupport, DERUSH_PONT_REPONSE_MS: '1500', DERUSH_PONT_OUVERTURE_MS: '2500'});
+  await init(p2);
+  const lent = await p2.demande('tools/call', {name: 'clarifier_voix', arguments: {media: 'M1'}}, 30000).catch((e) => ({error: {message: e.message}}));
+  const apresLent = await p2.outil('suivre_montage');
+  await p2.fermer();
+  const dit = lent.error?.message ?? lent.result?.content?.[0]?.text ?? '';
+  const relances = fs.readFileSync(path.join(ouvSupport, 'lancements.log'), 'utf8').trim().split('\n').length;
+  essai('un outil plus long que l’attente du pont : il dit que Dérush travaille encore, sans le relancer ni le dire fermé ; l’appel suivant passe',
+    /travaille encore/.test(dit) && !/n’est pas ouvert/.test(dit) && relances === 1 && /répond à suivre_montage/.test(apresLent.content?.[0]?.text ?? ''), {dit, relances, apresLent: apresLent.content?.[0]?.text});
   try { process.kill(JSON.parse(fs.readFileSync(path.join(ouvSupport, 'porte-ia.json'), 'utf8')).pid); } catch { /* déjà parti */ }
 }
 
@@ -630,6 +674,22 @@ if (WINDOWS) {
   essai('l’app Claude sous Windows reçoit le pont, garde ses autres outils et une copie de sécurité', lu.mcpServers.derush.command === L.command && json(lu.mcpServers.derush.args) === json(L.args) && fs.existsSync(config + '.avant-derush') && PA.brancheClaudeApp());
   PA.debrancherApp('claude');
   essai('débrancher retire uniquement Dérush de l’app Claude', !PA.brancheClaudeApp() && JSON.parse(fs.readFileSync(config, 'utf8')).mcpServers.autre.command === 'essai');
+  // Un fichier de réglages enregistré avec la marque « BOM » (PowerShell 5) se lit quand même ; un fichier que Dérush ne
+  // sait pas lire n'est jamais remplacé (avant, il l'était par les seuls réglages de Dérush : les autres outils perdus).
+  fs.writeFileSync(config, '\uFEFF' + JSON.stringify({mcpServers: {autre: {command: 'essai'}}, preferences: {x: 1}}));
+  PA.brancherApp('claude', {ouvrir: false});
+  const avecMarque = JSON.parse(fs.readFileSync(config, 'utf8').replace(/^\uFEFF/, ''));
+  essai('… un fichier de réglages à marque BOM : Dérush s’y ajoute et garde les autres outils', avecMarque.mcpServers.derush && avecMarque.mcpServers.autre.command === 'essai' && avecMarque.preferences.x === 1 && PA.brancheClaudeApp(), avecMarque);
+  PA.debrancherApp('claude');
+  const abime = '{"mcpServers": {"autre": {"command": "essai"},}}';
+  fs.writeFileSync(config, abime);
+  let refusClaude = '';
+  try { PA.brancherApp('claude', {ouvrir: false}); } catch (e) { refusClaude = e.message; }
+  essai('… un fichier de réglages illisible (une virgule en trop) : refusé en le disant, et laissé tel quel', /illisibles/.test(refusClaude) && fs.readFileSync(config, 'utf8') === abime, refusClaude || fs.readFileSync(config, 'utf8'));
+  fs.writeFileSync(config, '');
+  PA.brancherApp('claude', {ouvrir: false});
+  essai('… un fichier de réglages vide : Dérush s’y pose', !!JSON.parse(fs.readFileSync(config, 'utf8')).mcpServers.derush);
+  PA.debrancherApp('claude');
 } else {
   const {fichier: MCPB, manifeste} = PA.fabriquerExtension();
   const contenu = spawnSync('unzip', ['-Z1', MCPB], {encoding: 'utf8'});

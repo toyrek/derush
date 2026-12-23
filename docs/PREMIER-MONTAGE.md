@@ -56,8 +56,8 @@ Tu peux aussi passer par **Créer** pour produire des sons avec tes crédits Ele
 
 ![Repères de montage et passages à revoir dans Impact](images/capture-impact.jpg)
 
-Clique sur **Exporter**, garde **Ma timeline** et **1080p**. Le premier export télécharge le moteur de rendu s’il manque. Retrouve le MP4 dans le dossier **vidéos** du projet. Pour la démo, le fichier dure 16 secondes, en 1920 × 1080 à 30 images par seconde, avec un son stéréo.
+Clique sur **Exporter**, garde **Ma timeline** et **1080p**. Le premier export télécharge le moteur de rendu s’il manque. Retrouve le MP4 dans le dossier **vidéos** du projet, ou choisis le tien sous **Enregistrer dans**. Pour la démo, le fichier dure 16 secondes, en 1920 × 1080 à 30 images par seconde, avec un son stéréo.
 
-![Fenêtre d’export, choix de la timeline, de la qualité et des copies pour les réseaux](images/capture-export.jpg)
+![Fenêtre d’export, choix de la timeline, de la qualité, du dossier et des copies pour les réseaux](images/capture-export.jpg)
 
 Pour tes propres rushes, reviens dans **Mes projets → Nouveau projet**. Choisis **Montage** pour partir de tes images, ou **Voix off** si tu veux d’abord poser ta narration.

@@ -29,9 +29,11 @@ const option = (nom) => { const i = args.indexOf(nom); if (i < 0) return null; c
 const drapeau = (nom) => { const i = args.indexOf(nom); if (i < 0) return false; args.splice(i, 1); return true; };
 const finir = (r) => { process.stdout.write(`${JSON.stringify(r)}\n`); process.exit(r.ok ? 0 : 1); };
 
-if (drapeau('--help') || drapeau('-h') || !args.length) {
+// l'aide demandée : code 0. « --help » vient d'être retiré de la liste : la compter vide rendait le code 1, comme une panne
+const aideDemandee = drapeau('--help') || drapeau('-h');
+if (aideDemandee || !args.length) {
   console.error('Usage : derush-youtube VIDEO.mp4 --titre "…" [--description "…" | --description-fichier FICHIER] [--tags "a,b"] [--visibilite unlisted|public|private] [--ia] [--pour-enfants] [--sans-notifier] [--encore]');
-  process.exit(args.length ? 0 : 1);
+  process.exit(aideDemandee ? 0 : 1);
 }
 const titre = option('--titre');
 let description = option('--description') ?? '';

@@ -461,6 +461,28 @@ await attendre(()=>V.redactionPrompteur(vide)?.etat!=='en_cours');
 await essai('un brief TikTok avant tournage produit un script humain avec son ton et sa respiration',()=>V.texteALire(vide)?.moments[0].pause==='Écoute.' && V.texteALire(vide).moments[0].ton==='Avec curiosité');
 await essai('la rédaction reçoit seulement les préférences du client de ce film',()=>journal().at(-1)?.rushes.includes('ton d’une conversation') && !journal().at(-1).rushes.includes('en rimes'));
 
+console.log('— ElevenLabs : ce que reçoit son outil officiel —');
+// les clés que Dérush range dans .env.local, et un faux npx qui note son environnement (un .cmd à côté de son .cjs sous Windows)
+const CLES = {DERUSH_GEMINI_CLE: 'cle-gemini-0123456789-ABCDEFGHIJ', DERUSH_CLAUDE_API_CLE: 'sk-ant-essai-0123456789abcdef', TREG_TOKEN: 'jeton-treg-essai', DERUSH_VOIX_RELAIS_CLE: 'cle-relais-essai'};
+fs.writeFileSync(path.join(SUPPORT, '.env.local'), Object.entries(CLES).map(([k, v]) => `${k}=${v}\n`).join(''));
+const envVu = path.join(T, 'env-de-npx.json');
+const corpsNpx = `require('node:fs').writeFileSync(${JSON.stringify(envVu)}, JSON.stringify(process.env));\nconsole.log(JSON.stringify({next: 'done'}));\n`;
+if (process.platform === 'win32') {
+  fs.writeFileSync(path.join(B, 'faux-npx.cjs'), corpsNpx);
+  fs.writeFileSync(path.join(B, 'faux-npx.cmd'), `@"${process.execPath}" "%~dp0faux-npx.cjs" %*\r\n`);
+} else fs.writeFileSync(path.join(B, 'faux-npx'), `#!${process.execPath}\n${corpsNpx}`, {mode: 0o755});
+process.env.DERUSH_NPX = path.join(B, process.platform === 'win32' ? 'faux-npx.cmd' : 'faux-npx');
+const {brancherElevenLabs} = await import('../lib/elevenlabs.mjs');
+brancherElevenLabs();
+let recu = null;
+await attendre(() => { try { recu = JSON.parse(fs.readFileSync(envVu, 'utf8')); return true; } catch { return false; } });
+await essai('l’outil d’ElevenLabs ne reçoit aucune clé rangée par Dérush, même nommée « …_CLE » (elles sont pourtant dans l’environnement de Dérush)', () => {
+  const passees = Object.keys(recu ?? {}).filter((k) => Object.values(CLES).includes(recu[k]) || /(^|_)(CLE|KEY|TOKEN)$/i.test(k));
+  return (!!recu && passees.length === 0 && Object.keys(CLES).every((k) => process.env[k] === CLES[k])) || passees;
+});
+for (const k of [...Object.keys(CLES), 'DERUSH_NPX']) delete process.env[k];
+fs.rmSync(path.join(SUPPORT, '.env.local'), {force: true});
+
 const tousBons = bons === total;
 const garder = !!process.env.DERUSH_ESSAI_GARDER; // pour relire ce que l'IA a reçu (journal.jsonl, contexte/voix-off.md)
 // Ce qui était là au début. Dans le dossier temporaire de l'ordinateur, d'autres programmes retirent leurs propres fichiers

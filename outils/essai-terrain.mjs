@@ -95,6 +95,8 @@ try{
     const js=js=>({js}),clic=clic=>({clic}),voir=jusqua=>({jusqua,max:12000});
     const pointe=(x,y)=>'(()=>{const b=document.querySelector("#m-trace").getBoundingClientRect();return {x:b.x+b.width*'+x+',y:b.y+b.height*'+y+'}})()';
     const gestes=[
+      // la page d'abord : juste après l'ouverture, Chrome refuse le stockage d'un document encore vide
+      voir('location.protocol==="http:"&&document.readyState==="complete"'),
       js('localStorage.setItem("derush.telephone",'+JSON.stringify(jeton)+'); setTimeout(()=>location.reload(),100);true'),
       {attendre:300},voir('!!document.querySelector("#m-tournage input")'),
       js('document.querySelector("#m-tournage").scrollIntoView({block:"center"})'),capture('terrain'),
@@ -103,7 +105,7 @@ try{
       js('let v=document.querySelector("#m-video");v.muted=true;v.play();true'),
       voir('document.querySelector("#m-video").readyState>=2'),
       js('document.querySelector("#m-video").pause();document.querySelector("#m-video").currentTime=.45'),
-      {attendre:300},clic('#m-commentaire summary'),clic('#m-dessiner'),
+      voir('(v=>v.paused&&!v.seeking&&v.readyState>=2)(document.querySelector("#m-video"))'),clic('#m-commentaire summary'),clic('#m-dessiner'),
       voir('!document.querySelector("#m-trace").hidden'),
       js('document.querySelector("#m-trace").scrollIntoView({block:"center"})'),{attendre:350},
       {glisser:{de:pointe(.32,.23),vers:pointe(.56,.75)}},voir('!document.querySelector("#m-retoucher").hidden'),

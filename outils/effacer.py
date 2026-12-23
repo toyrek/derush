@@ -14,8 +14,10 @@ Telea (OpenCV) si le modèle manque ou sur demande (aussi bon sur un fond uni, q
 Le son est recopié tel quel. Réponse : une ligne JSON sur la sortie ; « progress=NN% » sur la sortie d'erreur.
 """
 import argparse
+import atexit
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -83,6 +85,8 @@ if ZONE is None and VISION is None and PC is None:
     print(json.dumps({"ok": False, "erreur": "Sans Apple Vision (Mac) ni le moteur Vision PC (Réglages), donne la bande à vider : --zone x,y,l,h (fractions de l'image)."}))
     sys.exit(0)
 TMP = tempfile.mkdtemp(prefix="derush-effacer-")
+# effacé à la sortie, quelle qu'elle soit : chaque appel laissait sinon un dossier (et, sur Mac, une image du rush)
+atexit.register(shutil.rmtree, TMP, ignore_errors=True)
 
 
 def boites_vision(img):

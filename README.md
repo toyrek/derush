@@ -32,7 +32,7 @@ Les paquets Debian eux-mêmes : [AMD64 · .deb](https://github.com/toyrek/derush
 > curl -fsSL https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.sh | sh
 > ```
 
-**Version 16.0.0** · [Vidéo longue pour YouTube](docs/VIDEO-LONGUE.md) · [Nouveautés](docs/NOUVEAUTES.md) · [Dernière version publiée](https://github.com/toyrek/derush/releases/latest) · [Mettre à jour](#mettre-à-jour) · [Signaler un problème](https://github.com/toyrek/derush/issues)
+**Version 16.1.0** · [Choisir où enregistrer sa vidéo](docs/MANUEL.md#exporter-et-choisir-où-ranger-ta-vidéo) · [Vidéo longue pour YouTube](docs/VIDEO-LONGUE.md) · [Nouveautés](docs/NOUVEAUTES.md) · [Dernière version publiée](https://github.com/toyrek/derush/releases/latest) · [Mettre à jour](#mettre-à-jour) · [Signaler un problème](https://github.com/toyrek/derush/issues)
 
 [![Aperçu animé du trailer de lancement de Dérush](.github/medias/trailer-derush-apercu.gif)](.github/medias/trailer-derush.mp4?raw=true)
 

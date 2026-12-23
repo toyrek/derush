@@ -28,6 +28,7 @@ export function creerTelephone(o) {
   let relie = null; // le nom du téléphone qu'on vient de relier
   let vu = {}; // ce qui est déjà dessiné
   let feuRefuse = false; // le pare-feu refusait les téléphones au dernier regard
+  let localAllume = false; // la porte du Wi-Fi était allumée au dernier regard de son onglet : son code meurt avec la fenêtre
 
   const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
   const ilYA = (iso) => {
@@ -199,6 +200,7 @@ export function creerTelephone(o) {
               : 'Choisis comment relier ton téléphone.';
     }
     f.classList.toggle('allume', !!E.ecoute);
+    if (!distance) localAllume = !!E.ecoute;
     // le pare-feu refusait, il laisse passer : la personne vient de faire le réglage
     const refuse = !distance && ['ferme', 'bloque'].includes(E.pare_feu?.etat);
     if (feuRefuse && !refuse && !distance && E.pare_feu?.etat === 'ouvert') note('Windows laisse maintenant passer ton téléphone.', false, true);
@@ -257,11 +259,12 @@ export function creerTelephone(o) {
     vu = {};
     occupe = false;
     feuRefuse = false;
+    localAllume = false;
     f.avantFermeture = () => {
       ouverte = false;
       clearTimeout(minuterie);
-      // le code affiché ne vaut plus dès que la fenêtre se ferme
-      if (!distance && E?.ecoute) api('POST', '/api/telephone/fermer', {}).catch(() => {});
+      // le code du Wi-Fi ne vaut plus dès que la fenêtre se ferme, même refermée depuis l'onglet « À distance »
+      if (localAllume) api('POST', '/api/telephone/fermer', {}).catch(() => {});
     };
     f.addEventListener('click', async (ev) => {
       if (ev.target.closest('[data-fermer]')) return fermerFeuille();
@@ -282,8 +285,10 @@ export function creerTelephone(o) {
       if (a === 'couper') { relie = null; return agir('eteindre'); }
       if (a === 'relier' || a === 'refuser') {
         const nom = E?.demandes.find((d) => d.id === b.dataset.id)?.nom ?? null;
+        const dernier = E?.appareils.at(-1)?.id ?? null;
         await agir('repondre', {demande: b.dataset.id, accepter: a === 'relier'});
-        if (a === 'relier' && E?.appareils.length) { relie = E.appareils.at(-1).nom ?? nom; note(`${relie} est relié.`, false, true); }
+        // « relié » seulement si la liste a gagné un téléphone : une demande disparue entre-temps est refusée par Dérush
+        if (a === 'relier' && E?.appareils.length && E.appareils.at(-1).id !== dernier) { relie = E.appareils.at(-1).nom ?? nom; note(`${relie} est relié.`, false, true); }
         else if (a === 'refuser') await agir('jumelage');
         return dessiner();
       }

@@ -78,7 +78,8 @@ process.exit(2);`);
 
 // AVANT tout import de lib/ : le dossier de Dérush, le dossier personnel et les commandes sont lus au chargement
 Object.assign(process.env, {DERUSH_SUPPORT: SUPPORT, DERUSH_BIBLIOTHEQUE: path.join(T, 'bibliotheque'), DERUSH_SANS_MAJ: '1', DERUSH_SANS_NAVIGATEUR: '1', DERUSH_DRIVE: path.join(T, 'pas-de-drive'),
-  HOME: MAISON, USERPROFILE: MAISON, TMPDIR: path.join(T, 'tmp'), DERUSH_CLAUDE: CLAUDE, DERUSH_CODEX: CODEX,
+  // (TEMP et TMP aussi : Windows ne lit pas TMPDIR, et le serveur d'essai faisait son ménage dans le vrai dossier temporaire)
+  HOME: MAISON, USERPROFILE: MAISON, TMPDIR: path.join(T, 'tmp'), TEMP: path.join(T, 'tmp'), TMP: path.join(T, 'tmp'), DERUSH_CLAUDE: CLAUDE, DERUSH_CODEX: CODEX,
   // seulement ces fausses commandes : jamais un vrai claude ou codex trouvé dans le PATH (sous Windows, les outils du
   // système restent joignables : « where », « taskkill »)
   PATH: [BIN, path.dirname(process.execPath), ...(WIN ? [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32')] : ['/usr/bin', '/bin'])].join(path.delimiter)});
@@ -252,6 +253,8 @@ try {
   CA.noterCreditDepart(1000);
   a = CA.etatClaudeApi();
   essai('noté de nouveau (après un coup d’œil à la console) : on repart de là', a.depart_usd === 1000 && a.reste_usd === 1000 && a.depense_usd === 2.5, a);
+  const avecUsd = ['1000 USD', 'usd 1000', '1000 US'].map((v) => { try { return CA.noterCreditDepart(v).depart_usd; } catch (e) { return e.message; } });
+  essai('« 1000 USD » se lit comme « 1000 $ » (son « D » restait, et le crédit était refusé)', avecUsd.every((v) => v === 1000), avecUsd);
   CA.noterDepense(1200);
   essai('jamais en dessous de zéro', CA.etatClaudeApi().reste_usd === 0);
   r = await api('POST', '/api/connexions/claude-api/depart', {usd: 'beaucoup'});

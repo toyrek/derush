@@ -61,6 +61,23 @@ try {
     console.log(transport + ' · ' + bilan.moteur + ' · ' + duree.out.toString().trim() + ' s');
   }
   assert.throws(() => reglerPerception({nom: 'personnel', personnel: {modele: source, projecteur: source}}));
+  if (!moteurs) {
+    // Un catalogue abîmé ne bloque ni la recherche (refusée en clair) ni le dérushage du dossier (qui repart de zéro).
+    // De faux fichiers suffisent pour que le modèle compte comme installé : rien n'est lancé, le dérushage est annulé.
+    const faux = path.join(process.env.DERUSH_SUPPORT, 'moteurs', 'perception');
+    for (const f of ['llama-b12910/llama-server', 'llama-b12910/llama-server.exe', 'e4b/gemma-4-E4B_q4_0-it.gguf', 'e4b/gemma-4-E4B-it-mmproj.gguf']) {
+      fs.mkdirSync(path.dirname(path.join(faux, f)), {recursive: true});
+      fs.writeFileSync(path.join(faux, f), 'faux');
+    }
+    const id = createHash('sha256').update(JSON.stringify([fs.realpathSync(disque), 'e4b'])).digest('hex');
+    const catalogue = path.join(process.env.DERUSH_SUPPORT, 'index-local', 'catalogues', id + '.json');
+    fs.mkdirSync(path.dirname(catalogue), {recursive: true});
+    fs.writeFileSync(catalogue, JSON.stringify({dossier: disque, modele: 'e4b', medias: {abime: true}}));
+    await assert.rejects(chercherCatalogue(id, 'prise'), /Catalogue introuvable/);
+    assert.equal((await derusherDossier(disque, {nom: 'e4b', annule: () => true})).termine, false);
+    fs.rmSync(faux, {recursive: true, force: true});
+    console.log('Catalogue abîmé · recherche refusée en clair, dérushage du dossier repris.');
+  }
   if (moteurs && etatPerception().disponibles.includes('e4b')) {
     const d = await derusherDossier(disque);
     assert.equal(d.analyses, 1); assert.deepEqual(d.erreurs, []);

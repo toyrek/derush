@@ -87,6 +87,7 @@ for (const [nom, fichier, mime] of [['webm (Chrome)', src.camWebm, 'video/webm;c
 // 4. les refus
 {
   essai('un genre inconnu est refusé', /inconnu/.test(await refuse(() => E.commencerEnregistrement(P, {genre: 'ecran'})) ?? ''));
+  essai('… même sous un nom que tout objet porte (« constructor »), et aucune prise ne commence', /inconnu/.test(await refuse(() => E.commencerEnregistrement(P, {genre: 'constructor'})) ?? '') && !E.enregistrementEnCours());
   await new Promise((ok) => setTimeout(ok, 1100));
   const {id} = E.commencerEnregistrement(P, {genre: 'voix', mime: 'audio/webm'});
   essai('un morceau hors de l’ordre est refusé', /attendu/.test(await refuse(() => E.ajouterMorceau(P, id, 3, Readable.from([Buffer.alloc(10)]))) ?? ''));

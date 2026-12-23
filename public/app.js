@@ -60,15 +60,17 @@ async function copierTexte(texte) {
   }
 }
 /**
- * La fenêtre « Ouvrir » de l'ordinateur. Dans l'app native elle est attachée à la fenêtre de Dérush ; sinon le serveur
- * ouvre celle du système. Renvoie {chemins} ou {indisponible}.
+ * La fenêtre « Ouvrir » de l'ordinateur (un dossier pour « export », ouverte sur `depart`). Dans l'app native elle est
+ * attachée à la fenêtre de Dérush ; sinon le serveur ouvre celle du système. Renvoie {chemins} ou {indisponible}.
  */
-async function choisirSurOrdinateur(usage = null) {
-  if (!NATIF) return api('POST', '/api/choisir', usage ? {usage} : undefined);
-  const r = await api('POST', '/api/choisir', {usage, natif: true});
+async function choisirSurOrdinateur(usage = null, depart = null) {
+  if (!NATIF) return api('POST', '/api/choisir', usage ? {usage, depart} : undefined);
+  const r = await api('POST', '/api/choisir', {usage, depart, natif: true});
   if (!r.natif) return r;
-  return {chemins: await demanderNatif('choisir', {invite: r.natif.invite, depart: r.natif.depart, plusieurs: true})};
+  return {chemins: await demanderNatif('choisir', {...r.natif, plusieurs: !r.natif.dossiers})};
 }
+/** Le nom d'un fichier ou d'un dossier, sans son chemin (« D: » pour un disque entier). */
+const nomDuChemin = (c) => String(c).split(/[\\/]/).filter(Boolean).at(-1) ?? String(c);
 // l'adresse d'un média porte la clé du projet : le « M1 » d'un projet n'est jamais confondu avec celui d'un autre
 const urlMedia = (id, quoi) => `/media/${id}/${quoi}?j=${JETON}&p=${ui.cleProjet ?? ''}`;
 
@@ -1894,7 +1896,7 @@ function pastillesMedia(m, reponses = reponsesVoixOff()) {
   else if (m.mesures?.defauts?.some((d) => d.id === 'log')) p.push('<span class="pa alerte" title="Image grise et plate : sans doute filmé en Log. Ouvre le menu « … » pour la convertir.">Log ?</span>');
   if (m.clair) p.push(`<span class="pa vert" title="Voix claire faite">${ic('filtre')}clair</span>`);
   for (const d of (m.mesures?.defauts ?? []).filter((x) => x.id !== 'log' && !(m.clair && ['souffle', 'etouffe', 'echo'].includes(x.id))).slice(0, 2)) p.push(`<span class="pa" title="Analyse de Dérush">${esc(d.court)}</span>`);
-  if (m.ia?.note) p.push(`<span class="pa ia" title="${esc(m.ia.resume ?? '')}">${'★'.repeat(m.ia.note)}</span>`);
+  if (m.ia?.note) p.push(`<span class="pa ia" title="${esc(m.ia.resume ?? '')}">${'★'.repeat(borner(Math.round(Number(m.ia.note)) || 0, 0, 5))}</span>`);
   return p.length ? `<div class="pastilles">${p.join('')}</div>` : '';
 }
 const FORCES_VOIX = {auto: {nom: 'Auto'}, leger: {nom: 'Léger'}, doux: {nom: 'Doux'}, normal: {nom: 'Normal'}, fort: {nom: 'Fort'}};
@@ -1946,7 +1948,7 @@ async function feuilleRush(m) {
   const sectionIA = `<div class="fiche-bloc ia"><h4>${ic('etincelle')}${ia?.moteur === 'gemini' ? 'Ce que Gemini, le réalisateur, y voit et entend' : ia?.moteur === 'chatgpt' ? 'Ce que ChatGPT y voit et entend' : 'Ce que ton IA y voit'}</h4>${ia ? `
       <p class="fiche-resume">${esc(ia.resume)}</p>
       ${ia.contenu?.length ? `<div class="fiche-tags">${ia.contenu.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
-      ${ia.moments?.length ? `<div class="fiche-moments">${ia.moments.map((mo2, k) => `<div class="moment"><button class="lien-temps" data-r="voir-moment" data-k="${k}" title="Le voir dans l’aperçu">${esc(tc(mo2.debut, fpsSrc(m)).slice(3, 8))} → ${esc(tc(mo2.fin, fpsSrc(m)).slice(3, 8))}</button><span>${esc(mo2.quoi)}</span><b>${'★'.repeat(mo2.force)}</b><button class="btn petit" data-r="poser-moment" data-k="${k}" title="Poser ce passage au montage">${ic('plus')}</button></div>`).join('')}</div>` : ''}
+      ${ia.moments?.length ? `<div class="fiche-moments">${ia.moments.map((mo2, k) => `<div class="moment"><button class="lien-temps" data-r="voir-moment" data-k="${k}" title="Le voir dans l’aperçu">${esc(tc(mo2.debut, fpsSrc(m)).slice(3, 8))} → ${esc(tc(mo2.fin, fpsSrc(m)).slice(3, 8))}</button><span>${esc(mo2.quoi)}</span><b>${'★'.repeat(borner(Math.round(Number(mo2.force)) || 0, 0, 5))}</b><button class="btn petit" data-r="poser-moment" data-k="${k}" title="Poser ce passage au montage">${ic('plus')}</button></div>`).join('')}</div>` : ''}
       ${ia.defauts?.length ? `<p class="dim">${ic('attention')} ${ia.defauts.map(esc).join(' · ')}</p>` : ''}
       ${ia.usage ? `<p class="dim">${ic('film')} ${esc(ia.usage)}</p>` : ''}
       <button class="cl-lien" data-r="analyser">${ic('maj')}Refaire l’analyse${analyseHollywood() ? ` avec ${esc(nomRealisateur())}` : ''}</button>` : analyseHollywood() && m.type !== 'image' ? `<p class="dim">Mode Hollywood : ${esc(nomRealisateur())}, le réalisateur, regarde et écoute ce média en entier et te dit ce qu’il contient, ce qui s’y dit, ses meilleurs moments et ses défauts. Ton IA de montage s’en servira aussi.</p><button class="btn" data-r="analyser">${ic('oeil')}Analyser avec ${esc(nomRealisateur())}</button>` : `<p class="dim">Ton IA regarde ce média (12 images et ce qui s’y dit) et te dit ce qu’il contient, ses meilleurs moments et ses défauts, sans que tu le mettes dans la timeline. Ton IA de montage s’en servira aussi.</p><button class="btn" data-r="analyser">${ic('oeil')}Analyser avec ${esc(nomIA())}</button>`}${blocDerushage(m, fiche?.derushage)}</div>`;
@@ -4416,7 +4418,7 @@ async function trouver(q) {
   let r;
   try { r = await api('GET', `/api/trouver?q=${encodeURIComponent(q)}`); } catch (e) { return note(e.message, true); }
   if (q !== trouverDernier) return; // une recherche plus récente est partie
-  const pastille = (id, t, fin = null, titre = '') => `<button class="trouver-t" data-trouver="${esc(id)}" data-t="${t}"${fin != null ? ` data-fin="${fin}"` : ''} title="${esc(titre || 'Ouvrir le rush à ce moment')}">${tc(t, 30).slice(3, 8)}</button>`;
+  const pastille = (id, t, fin = null, titre = '') => `<button class="trouver-t" data-trouver="${esc(id)}" data-t="${esc(t)}"${fin != null ? ` data-fin="${esc(fin)}"` : ''} title="${esc(titre || 'Ouvrir le rush à ce moment')}">${tc(t, 30).slice(3, 8)}</button>`;
   const vignette = (id, t) => { const m = media(id); return m && m.type !== 'audio' ? `<div class="trouver-vignette" style="${styleVignette(m, t, 54)}"></div>` : `<div class="trouver-vignette son">${ic('onde')}</div>`; };
   const voit = (r.voit ?? []).map((x) => `<div class="trouver-ligne">${vignette(x.media, x.temps[0] ?? 0)}<div><b>${esc(x.nom)}</b><small>On voit : ${esc(x.etiquettes.join(', '))}</small><div class="trouver-temps">${x.temps.slice(0, 12).map((t) => pastille(x.media, t)).join('')}</div></div></div>`).join('');
   const dit = (r.dit ?? []).map((x) => `<div class="trouver-ligne">${vignette(x.media, x.moments[0]?.debut ?? 0)}<div><b>${esc(x.nom)}</b>${x.moments.slice(0, 4).map((mo) => `<div class="trouver-dit">${pastille(x.media, mo.debut, mo.fin, mo.autour)}<span>${esc(mo.autour)}</span></div>`).join('')}</div></div>`).join('');
@@ -4473,7 +4475,7 @@ async function montrerMeilleurs() {
     const m = media(x.media);
     // chaque passage : son temps (le voir), son rôle et sa durée, « + » (le poser), puis pourquoi il est retenu
     const passages = x.moments.map((mo) => `<div class="trouver-moment"><button class="trouver-t" data-trouver="${esc(x.media)}" data-t="${mo.debut}" data-fin="${mo.fin}" data-pile="1" title="Le voir dans l’aperçu">${tc(mo.debut, 30).slice(3, 8)}</button><i>${esc([mo.role, dureeLisible(mo.fin - mo.debut)].filter(Boolean).join(' · '))}</i><button class="trouver-plus" data-poser="${esc(x.media)}" data-de="${mo.debut}" data-a="${mo.fin}" title="Poser ce passage au montage">${ic('plus')}</button>${mo.texte ? `<p title="${esc(mo.texte)}">${esc(mo.texte)}</p>` : ''}</div>`).join('');
-    return `<div class="trouver-ligne meilleurs">${m ? `<div class="trouver-vignette" style="${styleVignette(m, x.moments[0].debut, 54)}"></div>` : '<div class="trouver-vignette"></div>'}<div><b title="${esc(x.nom)}">${esc(x.nom)}</b><small>${x.note ? `<span title="La note de ${esc(x.par)}">${'★'.repeat(x.note)}<span class="vides">${'★'.repeat(Math.max(0, 5 - x.note))}</span></span> · ` : ''}${x.moments.length} passage${x.moments.length > 1 ? 's' : ''}</small></div><div class="trouver-passages">${passages}</div></div>`;
+    return `<div class="trouver-ligne meilleurs">${m ? `<div class="trouver-vignette" style="${styleVignette(m, x.moments[0].debut, 54)}"></div>` : '<div class="trouver-vignette"></div>'}<div><b title="${esc(x.nom)}">${esc(x.nom)}</b><small>${x.note ? `<span title="La note de ${esc(x.par)}">${'★'.repeat(borner(Math.round(Number(x.note)) || 0, 0, 5))}<span class="vides">${'★'.repeat(5 - borner(Math.round(Number(x.note)) || 0, 0, 5))}</span></span> · ` : ''}${x.moments.length} passage${x.moments.length > 1 ? 's' : ''}</small></div><div class="trouver-passages">${passages}</div></div>`;
   }).join('');
   res.innerHTML = r.total
     ? `<div class="trouver-tete"><div><b>${ic('etoile')}Meilleurs moments</b><small title="Retenus par ${esc(r.par)} en dérushant tes rushes">${r.total} passage${r.total > 1 ? 's' : ''} · ${esc(dureeLisible(r.duree_s))} · ${esc(r.par)}</small></div><button class="btn petit principal" data-meilleurs="tout" title="Les poser tous à la suite dans le montage, dans l’ordre des rushes : un premier bout à bout, qu’un seul ⌘Z retire">${ic('plus')}Tout poser</button>${fermer}</div>${lignes}`
@@ -5120,13 +5122,13 @@ function apresFormat() {
   majCadre();
 }
 
-async function feuilleParcourir({dossier, dossiers = false, surDossier, pourRegie = false} = {}) {
+async function feuilleParcourir({dossier, dossiers = false, surDossier, pourRegie = false, pourExport = false} = {}) {
   let d;
   try { d = await api('GET', `/api/parcourir${dossier ? `?dossier=${encodeURIComponent(dossier)}` : ''}`); } catch (e) { return note(e.message, true); }
   const deja = (c) => P?.medias.some((m) => m.chemin === c);
   const medias = dossiers ? [] : d.entrees.filter((x) => x.type === 'media' && !deja(x.chemin));
-  const f = feuille(`<h3>${pourRegie ? 'Autoriser un dossier de rushes' : surDossier ? 'Choisir le dossier à dérusher' : dossiers ? 'Ouvrir un projet' : 'Importer des rushes'}</h3>
-    <p class="sous-titre">${pourRegie ? 'Les IA connectées pourront utiliser les médias de ce dossier et de ses sous-dossiers.' : surDossier ? 'Le catalogue sera conservé sur cet ordinateur.' : dossiers ? 'Choisis le dossier d’un projet Dérush (ou un dossier vide pour en créer un).' : 'Les fichiers restent à leur place : Dérush les lit sans les copier.'}</p>
+  const f = feuille(`<h3>${pourExport ? 'Choisir où enregistrer ta vidéo' : pourRegie ? 'Autoriser un dossier de rushes' : surDossier ? 'Choisir le dossier à dérusher' : dossiers ? 'Ouvrir un projet' : 'Importer des rushes'}</h3>
+    <p class="sous-titre">${pourExport ? 'Dérush y posera ce que tu exportes, sans toucher à ce qui s’y trouve.' : pourRegie ? 'Les IA connectées pourront utiliser les médias de ce dossier et de ses sous-dossiers.' : surDossier ? 'Le catalogue sera conservé sur cet ordinateur.' : dossiers ? 'Choisis le dossier d’un projet Dérush (ou un dossier vide pour en créer un).' : 'Les fichiers restent à leur place : Dérush les lit sans les copier.'}</p>
     <div class="raccourcis-dossiers">${d.raccourcis.map((r) => `<button class="btn petit" data-aller="${esc(r.chemin)}">${esc(r.nom)}</button>`).join('')}</div>
     <div class="chemin-actuel">${esc(d.dossier)}</div>
     <div class="fichiers">${d.parent ? `<div class="fichier" data-aller="${esc(d.parent)}">${ic('retour')}Dossier parent</div>` : ''}
@@ -5136,7 +5138,7 @@ async function feuilleParcourir({dossier, dossiers = false, surDossier, pourRegi
     <div class="pied">${medias.length ? '<button class="btn" data-tout>Tout cocher</button>' : ''}<span class="espace"></span><button class="btn" data-fermer>Annuler</button><button class="btn principal" data-ok>${surDossier ? 'Choisir ce dossier' : !dossiers ? 'Importer' : d.projet ? 'Ouvrir ce projet' : d.vide ? 'Créer le projet ici' : 'Ouvrir ce dossier'}</button></div>`);
   f.addEventListener('click', async (e) => {
     const aller = e.target.closest('[data-aller]')?.dataset.aller;
-    if (aller) return feuilleParcourir({dossier: aller, dossiers, surDossier, pourRegie});
+    if (aller) return feuilleParcourir({dossier: aller, dossiers, surDossier, pourRegie, pourExport});
     if (e.target.closest('[data-fermer]')) { fermerFeuille(); return surDossier?.(); }
     if (e.target.closest('[data-tout]')) return $$('input[type=checkbox]:not(:disabled)', f).forEach((c) => { c.checked = true; });
     if (!e.target.closest('[data-ok]')) return;
@@ -5254,7 +5256,7 @@ async function feuilleReglages() {
     ${ligne('rendu', 'rendu', '#ff453a', 'Fabriquer la vidéo — Remotion, animation et 3D')}
     ${ligne('blender', 'cube', '#ff9f0a', '3D réaliste — Blender')}
     ${P ? `<h3 style="font-size:15px;margin:18px 0 10px">Dossier de montage</h3>
-    <div class="deux"><label class="champ"><span>Marge autour des plans (s)</span><input type="number" min="0" max="5" step="0.1" data-export="poignees_s" value="${P.export.poignees_s}"></label>
+    <div class="deux"><label class="champ"><span>Marge autour des plans (s)</span><input type="number" min="0" max="5" step="0.1" data-export="poignees_s" value="${esc(P.export.poignees_s)}"></label>
     <div class="champ"><span>Contenu</span><label class="rangee" style="gap:7px"><input type="checkbox" data-export="kit_remotion"${P.export.kit_remotion !== false ? ' checked' : ''}> Kit de départ Remotion</label><label class="rangee" style="gap:7px"><input type="checkbox" data-export="rushes_complets"${P.export.rushes_complets ? ' checked' : ''}> Rushes complets</label><label class="rangee" style="gap:7px"><input type="checkbox" data-export="zip"${P.export.zip ? ' checked' : ''}> Créer aussi un .zip</label></div></div>` : ''}
     <h3 style="font-size:15px;margin:18px 0 10px">Dérush et l’association</h3>
     <div class="moteur"><span class="don-b-logo"><img src="/marque/yabai.webp" alt="YABAÏ" draggable="false"></span><div class="desc"><b>Dérush est gratuit et open source</b><small>Il est fait avec l’association YABAÏ, par et pour des jeunes qui créent (licence GPL-3.0). Un don, un message, un bug : tout part d’ici.</small></div><span class="reglages-asso"><button class="btn claude petit" data-asso="soutenir">${ic('coeur', 'plein')}Soutenir</button><button class="btn petit" data-asso="contact">Nous écrire</button><button class="btn petit" data-asso="bug">Signaler un bug</button></span></div>
@@ -6649,12 +6651,13 @@ function feuilleCreer(choix = null) {
 }
 // ——— Exporter, comme dans CapCut : la vidéo (ta timeline ou celle de l'IA), la qualité, une copie par réseau ———
 const NOMS_COPIES = {tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube'};
-async function feuilleExporter() {
+/** `reprise` : les choix déjà faits, quand la feuille revient après le choix d'un dossier. */
+async function feuilleExporter(reprise = null) {
   if (!P) return;
   let o;
   try { await sauver(true); o = await api('GET', '/api/exporter/options'); } catch (err) { return note(err.message, true); }
   const derniere = o.ia.find((x) => x.derniere) ?? o.ia[0] ?? null;
-  const C = {
+  const C = reprise ?? {
     // la vidéo de l'IA, sauf si tu as retouché ta timeline depuis (ou si tu la regardes) : comme « Exporter » de CapCut, ce que tu viens de voir
     source: derniere && (!seq.segs.length || ui.vue === 'claude' || !ui.claude?.montage_change) ? 'ia' : seq.segs.length ? 'timeline' : derniere ? 'ia' : null,
     video: derniere?.nom ?? null,
@@ -6665,13 +6668,16 @@ async function feuilleExporter() {
     formes: new Set(),
     passage: false, de: 0, a: seq.duree,
     wav: false,
+    // où l'enregistrer : le dossier choisi la dernière fois, ou null (« vidéos » du projet) ; ce qu'il y a à en dire
+    dossier: prefs.lire('export.dossier', '') || null, motDossier: '',
   };
   if (!C.source) return note('Rien à exporter pour l’instant : monte ta vidéo dans la timeline, ou demande-la à ton IA.', true);
   const choisie = () => (C.source === 'ia' ? o.ia.find((x) => x.nom === C.video) : {...o.timeline, plus_grand: true});
-  const f = feuille(`<h3>Exporter la vidéo</h3><p class="sous-titre">Le fichier sera enregistré dans le dossier « vidéos » du projet. Rien ne sera publié.</p>
+  const f = feuille(`<h3>Exporter la vidéo</h3><p class="sous-titre">Un fichier vidéo sur ton ordinateur. Rien ne sera publié.</p>
     <div class="ex-sources" id="ex-sources"></div>
     <div class="champ"><span>Qualité</span><div class="segmente ex-qualites" id="ex-qualites"></div><small class="ex-pourquoi" id="ex-pourquoi"></small></div>
-    <div class="champ"><span>Copies pour les réseaux <small>En option, dans « vidéos / par réseau »</small></span><div class="ex-reseaux" id="ex-reseaux"></div></div>
+    <div class="champ"><span>Enregistrer dans</span><div class="ex-dossier" id="ex-dossier"></div><small class="ex-pourquoi" id="ex-mot-dossier" role="status"></small></div>
+    <div class="champ"><span>Copies pour les réseaux <small>En option, <span id="ex-ou-copies"></span></small></span><div class="ex-reseaux" id="ex-reseaux"></div></div>
     <details class="ex-options"><summary>Son, formats supplémentaires et extrait <small id="ex-resume"></small></summary><div id="ex-timeline-plus"></div></details>
     ${seq.segs.length ? '<details><summary>Remettre la timeline à un monteur</summary><p>Coupes et médias reliés, avec la feuille de crédits et les éléments à reprendre.</p><select aria-label="Format de timeline" data-transfert><option value="xml">Premiere / Resolve · XML</option><option value="otio">OpenTimelineIO</option><option value="edl">CMX 3600 EDL</option></select> <button class="btn" data-remise>Créer la timeline</button><p data-fichier-remise role="status"></p></details>' : ''}
     <div class="pied"><button class="btn" data-fermer>Annuler</button><button class="btn principal" data-go>${ic('rendu')}Exporter</button></div>`);
@@ -6705,6 +6711,36 @@ async function feuilleExporter() {
       <label class="rangee ex-wav" style="gap:7px"><input type="checkbox" data-ex-wav${C.wav ? ' checked' : ''}> Aussi le son seul (WAV), à côté de la vidéo</label>`;
   };
   dessiner();
+  const dessinerDossier = () => {
+    if (!$('#ex-dossier', f)) return; // la feuille a été fermée entre-temps
+    $('#ex-dossier', f).innerHTML = `${ic('dossier')}<span title="${esc(C.dossier ?? o.dossier)}"><b>${C.dossier ? esc(nomDuChemin(C.dossier)) : '« vidéos » du projet'}</b><small>${esc(C.dossier ?? o.dossier)}</small></span>
+      ${C.dossier || C.motDossier ? `<button class="btn petit" data-ex-dossier-projet>${C.dossier ? 'Revenir à « vidéos »' : 'Oublier ce dossier'}</button>` : ''}<button class="btn petit" data-ex-dossier>${C.dossier ? 'Changer…' : 'Choisir un dossier…'}</button>`;
+    $('#ex-mot-dossier', f).textContent = C.motDossier || (C.dossier ? 'L’original reste aussi dans « vidéos » du projet : il sert à la miniature, à la note et au partage.' : '');
+    $('#ex-ou-copies', f).textContent = C.dossier ? 'dans le même dossier' : 'dans « vidéos / par réseau »';
+  };
+  dessinerDossier();
+  /** Dérush y pose un fichier vide, aussitôt retiré : un dossier où il ne peut pas écrire est refusé avant le rendu. */
+  const verifierDossier = async (dossier) => (await api('POST', '/api/exporter/dossier', {dossier})).dossier;
+  const garderDossier = async (chemin) => {
+    try { C.dossier = await verifierDossier(chemin); C.motDossier = ''; prefs.ecrire('export.dossier', C.dossier ?? ''); } catch (err) { note(err.message, true); }
+  };
+  const choisirDossier = async (boutons) => {
+    for (const b of boutons) b.disabled = true; // la fenêtre de l'ordinateur est ouverte : ni une deuxième, ni un départ sans elle
+    $('#ex-mot-dossier', f).textContent = 'Choisis le dossier dans la fenêtre qui s’ouvre sur ton ordinateur…';
+    try {
+      const r = await choisirSurOrdinateur('export', C.dossier);
+      if (r.indisponible) await feuilleParcourir({dossier: C.dossier ?? undefined, dossiers: true, pourExport: true, surDossier: async (d) => { if (d) await garderDossier(d); feuilleExporter(C); }});
+      else if (r.chemins?.[0]) await garderDossier(r.chemins[0]);
+    } catch (err) { note(err.message, true); }
+    for (const b of boutons) b.disabled = false;
+    dessinerDossier();
+  };
+  // le dossier retenu est peut-être sur un disque débranché : « vidéos » pour cette fois, sans l'oublier
+  if (C.dossier && !reprise) {
+    const retenu = C.dossier;
+    verifierDossier(retenu).then((d) => ({d}), (err) => ({d: err.connexionInterrompue ? retenu : null, mot: err.connexionInterrompue ? '' : `${err.message} Pour cette fois, ta vidéo ira dans « vidéos » du projet.`}))
+      .then(({d, mot = ''}) => { if (C.dossier !== retenu) return; C.dossier = d; C.motDossier = mot; dessinerDossier(); });
+  }
   f.addEventListener('input', ({target}) => {
     if (target.matches('[data-ex-de]')) C.deSaisi = target.value;
     if (target.matches('[data-ex-a]')) C.finSaisie = target.value;
@@ -6724,7 +6760,10 @@ async function feuilleExporter() {
     if (fo) { if (C.formes.has(fo)) C.formes.delete(fo); else C.formes.add(fo); return dessiner(); }
     if (e.target.matches('[data-ex-passage]')) { C.passage = e.target.checked; return dessiner(); }
     if (e.target.matches('[data-ex-wav]')) { C.wav = e.target.checked; return dessiner(); }
-    if (!e.target.closest('[data-go]')) return;
+    if (e.target.closest('[data-ex-dossier]')) return choisirDossier([...$$('#ex-dossier button', f), $('[data-go]', f)]);
+    if (e.target.closest('[data-ex-dossier-projet]')) { C.dossier = null; C.motDossier = ''; prefs.ecrire('export.dossier', ''); return dessinerDossier(); }
+    const go = e.target.closest('[data-go]');
+    if (!go) return;
     arreterLecture();
     try {
       // le passage : les deux temps tapés (sinon tout le montage)
@@ -6735,14 +6774,15 @@ async function feuilleExporter() {
         C.de = de; C.a = Math.min(a, seq.duree);
       }
       const plus = C.source === 'timeline' ? {lufs: C.lufs === 'tel' ? null : Number(C.lufs), formes: [...C.formes], passage: C.passage ? {de: C.de, a: C.a} : null, wav: C.wav} : {};
-      const {tache} = await api('POST', '/api/exporter/video', {source: C.source, video: C.video, qualite: Number(C.qualite), reseaux: [...C.reseaux], plateforme: styleDuProjet().plateforme, ...plus});
+      go.disabled = true; // un disque réseau peut mettre du temps à répondre : un deuxième clic ne lance pas un deuxième export
+      const {tache} = await api('POST', '/api/exporter/video', {source: C.source, video: C.video, qualite: Number(C.qualite), reseaux: [...C.reseaux], plateforme: styleDuProjet().plateforme, dossier: C.dossier, ...plus});
       ui.renduTache = tache;
       const nomQ = choisie()?.qualites?.find((x) => x.id === C.qualite)?.nom ?? '';
       feuille(`<h3>Export en ${esc(nomQ)}…</h3><p class="sous-titre">${C.source === 'ia' ? 'La vidéo de ton IA est rendue de nouveau, image par image, à cette taille : le même montage, des images plus fines.' : 'Ta timeline est rendue image par image, puis le son est réglé et la vidéo contrôlée.'} Tu peux masquer cette fenêtre et continuer : elle revient quand c’est prêt.</p>
         <div class="jauge"><i id="jauge-rendu" style="width:2%"></i></div><p class="dim" id="etat-rendu" style="margin-top:10px">En attente…</p>
         <div class="pied"><button class="btn" data-fermer>Masquer</button></div>`).querySelector('[data-fermer]').onclick = fermerFeuille;
       suivreFile();
-    } catch (err) { note(err.message, true); }
+    } catch (err) { go.disabled = false; note(err.message, true); }
   });
 }
 /** Crée la vidéo ouverte, figée au clic, puis montre le suivi (la feuille revient quand elle est prête). */
@@ -6771,11 +6811,12 @@ function afficherRendu(t, {retour = null} = {}) {
     return;
   }
   const r = t.resultat;
+  const range = r.enregistre && !r.enregistre.erreur ? `« ${esc(nomDuChemin(r.enregistre.dossier))} »` : ''; // le dossier choisi, s'il a tout reçu
   const f = feuille(`<h3>${ic('ok')} ${r.sequence?.nom ? `« ${esc(r.sequence.nom)} » est prête` : r.qualite ? `Ta vidéo en ${esc(r.qualite)} est prête` : 'Ta vidéo est prête'}</h3><p class="sous-titre">${esc(r.reseau_nom)} · ${r.largeur} × ${r.hauteur} · ${dureeLisible(r.duree)} · ${esc(r.taille_lisible)}</p>
     <div class="resultat-video${r.largeur > r.hauteur ? ' large' : ''}"><video src="/video?nom=${encodeURIComponent(r.nom)}&j=${JETON}" controls playsinline></video>
-      <div class="verifs" style="margin:0">${r.controles.map((c) => `<div class="verif petit ${c.ok ? (c.info ? 'info' : 'ok') : 'attention'}">${ic(c.ok ? 'ok' : 'attention')}<div class="espace">${esc(c.t)}${c.d ? `<small>${esc(c.d)}</small>` : ''}</div></div>`).join('')}
+      <div class="verifs" style="margin:0">${range ? `<div class="verif petit ok">${ic('dossier')}<div class="espace">Enregistrée dans ${range}<small>${esc(r.enregistre.fichiers.map(nomDuChemin).join(', '))}</small></div></div>` : ''}${r.controles.map((c) => `<div class="verif petit ${c.ok ? (c.info ? 'info' : 'ok') : 'attention'}">${ic(c.ok ? 'ok' : 'attention')}<div class="espace">${esc(c.t)}${c.d ? `<small>${esc(c.d)}</small>` : ''}</div></div>`).join('')}
       ${(r.avertissements ?? []).map((a) => `<div class="verif petit attention">${ic('attention')}<div class="espace">${esc(a)}</div></div>`).join('')}
-      ${r.copies?.length ? `<div class="verif petit info">${ic('dupliquer')}<div class="espace">Une copie par réseau : ${esc(r.copies.map((c) => NOMS_COPIES[c.reseau] ?? c.reseau).join(', '))}<small>Dans « vidéos / par réseau ».</small></div></div>` : ''}</div></div>
+      ${r.copies?.length ? `<div class="verif petit info">${ic('dupliquer')}<div class="espace">Une copie par réseau : ${esc(r.copies.map((c) => NOMS_COPIES[c.reseau] ?? c.reseau).join(', '))}<small>Dans ${range || '« vidéos / par réseau »'}.</small></div></div>` : ''}</div></div>
     ${r.fragments?`<p class="real-aide">${r.fragments.repli?'La réutilisation était indisponible. Le film a été rendu en entier.':esc(r.fragments.reprises)+' images reprises sur '+esc(r.fragments.images)+' · '+esc(r.fragments.calculees)+' recalculées.'}</p>`:''}
     <div class="real-ligne"><button class="btn petit" data-relire>Vérifier le brief</button><button class="btn petit" data-retouches>Voir les retouches</button></div>
     <div class="apres-rendu">${boutonNote(r.nom, {grand: true, duree:r.duree})}
@@ -6787,7 +6828,7 @@ function afficherRendu(t, {retour = null} = {}) {
   if (retour) f.querySelector('[data-retour]').onclick = () => { vid.pause(); retour(); };
   vid.addEventListener('loadedmetadata', () => { vid.currentTime = Math.min(1.5, vid.duration / 3); }, {once: true});
   f.querySelector('[data-fermer]').onclick = fermerFeuille;
-  f.querySelector('[data-finder]').onclick = () => api('POST', '/api/ouvrir', {chemin: r.video}).catch((e) => note(e.message, true));
+  f.querySelector('[data-finder]').onclick = () => api('POST', '/api/ouvrir', {chemin: r.enregistre?.fichiers[0] ?? r.video}).catch((e) => note(e.message, true));
   f.querySelector('[data-ia]').onclick = () => { fermerFeuille(); montrerClaude(true); };
   // le bouton de note est redessiné quand la note arrive : le clic s'écoute sur ce qui l'entoure
   f.querySelector('.apres-rendu').addEventListener('click', (e) => { if (e.target.closest('.note-video')) { vid.pause(); fermerFeuille(); noterVideo(r.nom); } });
@@ -7028,7 +7069,7 @@ let chargementClaude = null;
 let claudeARelire = false; // une relecture demandée pendant qu'une autre était en route (relireClaudeEnSuite)
 
 // ——— adresses des fichiers de la conversation (le jeton est dans l'adresse : les balises <img> n'ont pas d'en-tête) ———
-const urlPiece = (id, quoi = 'apercu') => `/claude/piece/${id}/${quoi}?j=${JETON}&p=${ui.cleProjet ?? ''}`;
+const urlPiece = (id, quoi = 'apercu') => `/claude/piece/${encodeURIComponent(id).replaceAll("'", '%27')}/${quoi}?j=${JETON}&p=${ui.cleProjet ?? ''}`;
 const urlDirect = (r, n) => `/claude/direct/${encodeURIComponent(r.id)}/f-${String(n).padStart(5, '0')}.jpg?j=${JETON}&p=${ui.cleProjet ?? ''}`;
 const urlVue = (n) => `/claude/vue/${n}?j=${JETON}&p=${ui.cleProjet ?? ''}`;
 const urlVideo = (nom) => `/video?nom=${encodeURIComponent(nom)}&j=${JETON}&p=${ui.cleProjet ?? ''}`;
@@ -7206,18 +7247,18 @@ function mdLeger(t) {
 function vignettePiece(x, voir = false) {
   const titre = `${x.nom}${ui.claude?.roles?.[x.role] ? ` · ${ui.claude.roles[x.role]}` : ''}${x.taille_lisible ? ` · ${x.taille_lisible}` : ''}${x.introuvable ? ' · fichier introuvable' : ''}`;
   const fond = x.apercu && !x.introuvable ? ` style="background-image:url('${urlPiece(x.id)}')"` : '';
-  return `<span class="pj-vig t-${x.type}${fond ? ' image' : ''}${x.introuvable ? ' perdue' : ''}"${voir ? ` data-cl="voir-piece" data-id="${x.id}"` : ''} title="${esc(titre)}"${fond}>${fond ? '' : ic(ICONES_PIECE[x.type] ?? 'trombone')}${x.type === 'video' && fond ? `<i>${ic('lire', 'plein')}</i>` : ''}</span>`;
+  return `<span class="pj-vig t-${esc(x.type)}${fond ? ' image' : ''}${x.introuvable ? ' perdue' : ''}"${voir ? ` data-cl="voir-piece" data-id="${esc(x.id)}"` : ''} title="${esc(titre)}"${fond}>${fond ? '' : ic(ICONES_PIECE[x.type] ?? 'trombone')}${x.type === 'video' && fond ? `<i>${ic('lire', 'plein')}</i>` : ''}</span>`;
 }
-const selectRole = (x) => `<select class="pj-role" data-role="${x.id}" title="Ce que c’est, pour l’IA">${Object.entries(ui.claude?.roles ?? {}).map(([k, n]) => option(k, n, k === x.role)).join('')}</select>${x.type === 'video' && x.role === 'reference' ? '<i class="pj-comme" title="Ton IA reprend son style (structure, rythme, textes, transitions, son), jamais son contenu. En Mode Hollywood, Gemini la décompose d’abord, plan par plan.">Comme cette vidéo</i>' : ''}${x.type === 'document' && x.role === 'reference' && /(?:^|[\s._-])motion(?:[_-]design)?\.md$/i.test(x.nom ?? '') ? '<i class="pj-comme" title="Un Motion.md : une vidéo déjà décomposée plan par plan (le format d’OpenMotion). Ton IA reprend ce style avec tes rushes et ta marque, sans la vidéo d’origine.">Comme cette vidéo (Motion.md)</i>' : ''}`;
+const selectRole = (x) => `<select class="pj-role" data-role="${esc(x.id)}" title="Ce que c’est, pour l’IA">${Object.entries(ui.claude?.roles ?? {}).map(([k, n]) => option(k, n, k === x.role)).join('')}</select>${x.type === 'video' && x.role === 'reference' ? '<i class="pj-comme" title="Ton IA reprend son style (structure, rythme, textes, transitions, son), jamais son contenu. En Mode Hollywood, Gemini la décompose d’abord, plan par plan.">Comme cette vidéo</i>' : ''}${x.type === 'document' && x.role === 'reference' && /(?:^|[\s._-])motion(?:[_-]design)?\.md$/i.test(x.nom ?? '') ? '<i class="pj-comme" title="Un Motion.md : une vidéo déjà décomposée plan par plan (le format d’OpenMotion). Ton IA reprend ce style avec tes rushes et ta marque, sans la vidéo d’origine.">Comme cette vidéo (Motion.md)</i>' : ''}`;
 /** Une puce de pièce jointe, dans la zone d'écriture (elle partira avec le prochain message). */
 function pucePiece(x) {
   const etat = x.erreur ? ` — ${x.erreur}` : x.en_preparation ? ' — Dérush la prépare pour ton IA…' : '';
-  return `<div class="cl-pj${x.en_preparation ? ' prepare' : ''}${x.erreur || x.introuvable ? ' erreur' : ''}" title="${esc(x.nom + etat)}">${vignettePiece(x, true)}<span class="nom"><b>${esc(x.nom)}</b>${selectRole(x)}</span><button class="cl-pj-x" data-cl="retirer-piece" data-id="${x.id}" title="Retirer">${ic('fermer')}</button></div>`;
+  return `<div class="cl-pj${x.en_preparation ? ' prepare' : ''}${x.erreur || x.introuvable ? ' erreur' : ''}" title="${esc(x.nom + etat)}">${vignettePiece(x, true)}<span class="nom"><b>${esc(x.nom)}</b>${selectRole(x)}</span><button class="cl-pj-x" data-cl="retirer-piece" data-id="${esc(x.id)}" title="Retirer">${ic('fermer')}</button></div>`;
 }
 /** Une ligne de « Ce que l’IA a reçu ». */
 function lignePiece(x) {
   const infos = [x.taille_lisible, x.infos?.duree ? dureeLisible(x.infos.duree) : null, x.extrait ? `${x.extrait.fichiers} fichiers` : null, x.introuvable ? 'fichier introuvable' : null].filter(Boolean).join(' · ');
-  return `<div class="cl-recu">${vignettePiece(x, true)}<span class="nom"><b>${esc(x.nom)}</b><small>${esc(infos)}</small></span>${selectRole(x)}<button class="icone-btn" data-cl="retirer-piece" data-id="${x.id}" title="Ne plus donner ce fichier à l’IA">${ic('poubelle')}</button></div>`;
+  return `<div class="cl-recu">${vignettePiece(x, true)}<span class="nom"><b>${esc(x.nom)}</b><small>${esc(infos)}</small></span>${selectRole(x)}<button class="icone-btn" data-cl="retirer-piece" data-id="${esc(x.id)}" title="Ne plus donner ce fichier à l’IA">${ic('poubelle')}</button></div>`;
 }
 /** Un fichier envoyé par la fenêtre (copié-collé, ou introuvable sur le disque) : copié dans le projet. */
 function televerserPiece(f) {
@@ -7301,7 +7342,7 @@ function voirPiece(id) {
       : x.type === 'video' ? `<video class="apercu-grand" src="${url}" controls autoplay playsinline></video>`
         : x.type === 'son' ? `<audio src="${url}" controls autoplay style="width:100%"></audio>`
           : x.apercu ? `<img class="apercu-grand" src="${urlPiece(x.id)}" alt="">` : '';
-  const plus = x.extrait ? `<p class="dim" style="font-size:12px">${x.extrait.fichiers} fichiers dans l’archive : ${esc(x.extrait.apercu_liste.slice(0, 12).join(', '))}${x.extrait.fichiers > 12 ? '…' : ''}</p>` : '';
+  const plus = x.extrait ? `<p class="dim" style="font-size:12px">${esc(x.extrait.fichiers)} fichiers dans l’archive : ${esc(x.extrait.apercu_liste.slice(0, 12).join(', '))}${x.extrait.fichiers > 12 ? '…' : ''}</p>` : '';
   const f = feuille(`<h3>${esc(x.nom)}</h3><p class="sous-titre">${esc([ui.claude?.roles?.[x.role], x.taille_lisible, x.infos?.duree ? dureeLisible(x.infos.duree) : null, x.message != null ? 'Déjà donné à Claude' : 'Partira avec ton prochain message'].filter(Boolean).join(' · '))}</p>${corps}${plus}${x.erreur ? `<p class="cl-erreur-pj">${ic('attention')}${esc(x.erreur)}</p>` : ''}<div class="pied"><button class="btn" data-retirer>${ic('poubelle')}Retirer</button><span class="espace"></span><button class="btn principal" data-fermer>OK</button></div>`, true);
   f.addEventListener('click', async (e) => {
     if (e.target.closest('[data-fermer]')) return fermerFeuille();

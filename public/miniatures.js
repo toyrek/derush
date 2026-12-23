@@ -165,10 +165,21 @@ export function creerAtelierMiniatures(o) {
       format.onchange = () => { if (automatique.checked) regler(); };
     }
     let lotAffiche = '', relecture = 0, envoi = false;
+    const boutonFichier = `<button class="btn petit" data-fichier>${ic('dossier')}Ouvrir l’emplacement du fichier</button>`;
+    zone.addEventListener('click', (e) => {
+      if (e.target.closest('[data-fichier]')) api('POST', '/api/miniatures/montrer?' + cible, {contexte}).catch((err) => note(err.message, true));
+    });
+    /** Sous la proposition choisie aussi, là où la personne vient de cliquer : les autres n'ont pas encore de fichier. */
+    function montrerFichier() {
+      for (const [n, article] of [...zone.querySelectorAll('.mn-propositions article')].entries()) {
+        article.querySelector('[data-fichier]')?.remove();
+        if (s.choisie?.lot === lotAffiche && s.choisie.indice === n) article.insertAdjacentHTML('beforeend', boutonFichier);
+      }
+    }
     function montrerChoix() {
       const choix = s.choisie;
-      $('[data-choix]').innerHTML = choix ? `<div class="mn-choisie"><img src="${esc(cheminImage('choisie', '', choix.choisie_le))}" alt="Couverture choisie"><div><b>Miniature choisie</b><small>${esc(choix.nom_image || 'Image de la vidéo')}</small></div><button class="btn petit" data-fichier>${ic('dossier')}Voir le JPEG</button></div>` : '';
-      if (choix) $('[data-fichier]').onclick = () => api('POST', '/api/miniatures/montrer?' + cible, {contexte}).catch((e) => note(e.message, true));
+      $('[data-choix]').innerHTML = choix ? `<div class="mn-choisie"><img src="${esc(cheminImage('choisie', '', choix.choisie_le))}" alt="Couverture choisie"><div><b>Miniature choisie</b><small>${esc(choix.nom_image || 'Image de la vidéo')}</small></div>${boutonFichier}</div>` : '';
+      montrerFichier();
     }
     async function montrerPropositions() {
       const r = s.propositions;
@@ -210,6 +221,7 @@ export function creerAtelierMiniatures(o) {
           };
           liste.append(article);
         }
+        montrerFichier();
       } catch (e) { if (ouverte()) { lotAffiche = ''; etape.textContent = e.message; } }
     }
     async function afficher() {

@@ -60,8 +60,12 @@ try {
   const {creerClient, changerEspace, trouverEspace, poserLogo} = await import('../lib/espaces.mjs');
   const {ajouterSequence} = await import('../lib/sequences.mjs');
   const {etatMiniatures, proposerMiniatures, reglerImport, imageMiniature, choisirMiniature} = await import('../lib/miniatures.mjs');
-  const {fichierChoisi} = await import('../lib/couverture.mjs');
+  const {fichierChoisi, dossierPublication, dossierMiniatures} = await import('../lib/couverture.mjs');
   const {creerPorte, outilsServeur} = await import('../lib/porte-ia.mjs');
+  const cacheEssai = path.join(T, 'cache-essai'), refuse = (f) => { try { f(); return false; } catch { return true; } };
+  verifier('une vidéo au nom fait de points ne range rien hors de son dossier du cache',
+    dossierPublication({cache: cacheEssai}, 'film.mp4') === path.join(cacheEssai, 'publication', 'film')
+    && ['..mp4', '...mp4', '.film.mp4'].every((nom) => refuse(() => dossierPublication({cache: cacheEssai}, nom)) && refuse(() => dossierMiniatures({cache: cacheEssai}, {video: nom}))));
   const {navigateurToile} = await import('../lib/toile.mjs');
   const {souhaitMiniature} = await import('../public/miniatures.js');
   verifier('la conversation reconnaît une demande de miniature seule et garde les demandes de montage complètes',

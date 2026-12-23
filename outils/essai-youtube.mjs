@@ -227,6 +227,16 @@ relais = await ouvrirBoite({permis: false, visibilite: null});
 await essai('la boîte refuse si YouTube n’a pas été demandé', 'normal', parBoite(relais), ['--encore'], (r) => r.code === 1 && r.j.raison === 'non_demande' && journal.length === 0, {fichier: lien});
 await relais.fermer?.();
 
+// l'aide : demandée, elle sort avec le code 0 (une IA qui lit « code 1 » croit la commande en panne) ; sans rien, le code 1
+{
+  const {spawnSync} = await import('node:child_process');
+  const codeDe = (...a) => spawnSync(process.execPath, [`${D}/outils/publier-youtube.mjs`, ...a], {env: {PATH: process.env.PATH}}).status;
+  const codes = [codeDe('--help'), codeDe('-h'), codeDe()];
+  const bon = codes.join() === '0,0,1';
+  console.log(`${bon ? '✓' : '✗'} l’aide demandée sort avec le code 0, la commande sans rien avec le code 1 → codes ${codes.join(', ')}`);
+  resultats.push(bon);
+}
+
 console.log(`\n${resultats.filter(Boolean).length} essais réussis sur ${resultats.length}`);
 serveur.close();
 // seul le dossier que cet essai a créé est effacé, et gardé si un essai a échoué (pour regarder)

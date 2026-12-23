@@ -173,12 +173,13 @@ await essai('l’assistant garde son compte et démarre indépendamment de la fe
   () => sessionCli.CODEX_HOME === process.env.CODEX_HOME && sessionApp.every(k => !(k in sessionCli) && process.env[k] === 'fenetre-essai'));
 sessionApp.forEach((k, i) => { if (avantApp[i] == null) delete process.env[k]; else process.env[k] = avantApp[i]; });
 // une fausse clé Treg, le temps de deux essais (rien n'est envoyé à Treg)
-Object.assign(process.env, {TREG_TOKEN: 'trg_essai_factice', ELEVENLABS_API_KEY: 'cle-factice', UN_AUTRE_SECRET: 'x'});
+Object.assign(process.env, {TREG_TOKEN: 'trg_essai_factice', ELEVENLABS_API_KEY: 'cle-factice', UN_AUTRE_SECRET: 'x', CODEX_API_KEY: 'sk-essai-factice', OPENAI_API_KEY: 'sk-essai-factice'});
 changerReglages({treg_ia: false});
 const envCoupe = envIA();
 changerReglages({treg_ia: true});
 const envDonne = envIA();
-for (const k of ['TREG_TOKEN', 'ELEVENLABS_API_KEY', 'UN_AUTRE_SECRET']) delete process.env[k];
+for (const k of ['TREG_TOKEN', 'ELEVENLABS_API_KEY', 'UN_AUTRE_SECRET', 'CODEX_API_KEY', 'OPENAI_API_KEY']) delete process.env[k];
+await essai('une clé d’API rangée sous un nom de Codex (CODEX_API_KEY : « codex exec » paierait à l’usage) ne part pas plus qu’une autre ; son dossier, si', () => (!('CODEX_API_KEY' in envDonne) && !('CODEX_API_KEY' in envCoupe) && !('OPENAI_API_KEY' in envDonne) && envDonne.CODEX_HOME === process.env.CODEX_HOME) || Object.keys(envDonne).filter((k) => /KEY|CODEX/.test(k)));
 await essai('Treg coupé pour l’IA dans Connexions : sa clé ne part pas dans l’environnement de l’IA', () => (!('TREG_TOKEN' in envCoupe) && envCoupe.ELEVENLABS_API_KEY === 'cle-factice') || Object.keys(envCoupe).filter((k) => /TREG|ELEVEN/.test(k)));
 await essai('Treg laissé à l’IA : sa clé part ; les autres secrets de l’ordinateur, jamais', () => envDonne.TREG_TOKEN === 'trg_essai_factice' && !('UN_AUTRE_SECRET' in envDonne) && !('UN_AUTRE_SECRET' in envCoupe));
 // les connecteurs que la personne a branchés dans son propre Codex (un faux config.toml)
@@ -189,6 +190,12 @@ const TREG = ['-c', 'mcp_servers.treg.url="https://exemple.invalid/mcp/"', '-c',
 const coupes = (args) => args.filter((x) => /^mcp_servers\.[\w-]+\.enabled=false$/.test(x)).map((x) => x.split('.')[1]).sort().join();
 await essai('les connecteurs du Codex de la personne sont trouvés par leur nom (pas les lignes en commentaire, ni les autres tables)', () => connecteursCodex().sort().join() === 'drive,figma,gmail,notion' || connecteursCodex());
 await essai('ils sont éteints pour la demande, montage neuf ou conversation reprise ; Treg, donné par Dérush, reste', () => { const neuf = argsCodex({reglage: REGLAGE, mcp: TREG}); const repris = argsCodex({session: 'abc', reglage: REGLAGE, mcp: TREG}); return (coupes(neuf) === 'drive,figma,gmail,notion' && coupes(repris) === 'drive,figma,gmail,notion' && TREG.every((x) => neuf.includes(x)) && neuf.at(-1) === '-' && repris.at(-1) === '-') || [coupes(neuf), coupes(repris)]; });
+await essai('une conversation qui commence par un tiret (elle est lue dans le dossier du projet) n’est jamais posée sur la ligne : Codex repart sans elle, dans son bac à sable', () => {
+  const mauvaise = argsCodex({session: '--dangerously-bypass-approvals-and-sandbox', reglage: REGLAGE, mcp: TREG}); const bonne = argsCodex({session: '0199a213-81c0-7800-8aa1-bbab2a035a53', reglage: REGLAGE});
+  return (!mauvaise.some((x) => /^--dangerously/.test(x)) && mauvaise[1] !== 'resume' && mauvaise.includes('workspace-write') && mauvaise.at(-1) === '-' && bonne[1] === 'resume' && bonne.at(-2) === '0199a213-81c0-7800-8aa1-bbab2a035a53') || [mauvaise, bonne]; });
+await essai('un modèle qui commence par un tiret (il suivrait « -m ») n’est jamais donné à Codex : le modèle par défaut ; un vrai nom de modèle passe', () => {
+  const m = (x) => reglageIA('codex', 'soigne', x).modele; const a = argsCodex({reglage: reglageIA('codex', 'soigne', '--dangerously-bypass-approvals-and-sandbox')});
+  return (m('--dangerously-bypass-approvals-and-sandbox') === null && m('-s') === null && !a.includes('-m') && !a.some((x) => /^--dangerously/.test(x)) && m('gpt-6.3-astra') === 'gpt-6.3-astra' && m('o3') === 'o3') || [m('--yolo'), m('gpt-6.3-astra'), a]; });
 await essai('un « treg » branché par la personne est éteint aussi quand Treg est coupé ; un nom douteux n’arrive jamais sur la ligne', () => coupes(argsCodex({reglage: REGLAGE, aCouper: ['treg', 'gmail', 'a b', 'x.y', 'z"']})) === 'gmail,treg' && coupes(argsCodex({reglage: REGLAGE, mcp: TREG, aCouper: ['treg', 'gmail']})) === 'gmail');
 await essai('sans connecteur dans son Codex (ou sans fichier) : rien n’est ajouté', () => connecteursCodex(path.join(essais, 'absent.toml')).length === 0 && !argsCodex({reglage: REGLAGE, mcp: TREG, aCouper: []}).some((x) => /enabled/.test(x)));
 await essai('un connecteur dont Codex se sert est nommé dès le début de l’appel (pour pouvoir l’arrêter)', () => { const debut = lireEvenementCodex({type: 'item.started', item: {type: 'mcp_tool_call', server: 'gmail', tool: 'send'}}); const fin = lireEvenementCodex({type: 'item.completed', item: {type: 'mcp_tool_call', server: 'gmail', tool: 'send', arguments: {}}}); return (debut.connecteur === 'gmail' && !debut.geste && fin.connecteur === 'gmail' && fin.geste.outil === 'mcp__gmail__send' && !('connecteur' in lireEvenementCodex({type: 'item.started', item: {type: 'command_execution', command: 'ls'}}))) || [debut, fin]; });
@@ -342,6 +349,22 @@ await essai('la commande retire sa réponse et son signe de vie : la boîte rest
 await essai('un rendu hors du dossier de travail est refusé', async () => { let dit = ''; const l = await demanderParBoite({boite, jeton: relais.jeton, route: 'rendre', corps: {args: ['Montage', path.join(essais, 'dehors.mp4')]}, surTexte: (t) => { dit += t; }, attenteMs: 5000}); return (l === '##DERUSH-RELAIS code=1##' && /Rendu refusé/.test(dit)) || {l, dit}; });
 await essai('une route inconnue est refusée', async () => (await demander('effacer', {})) === '##DERUSH-RELAIS code=1##');
 await essai('YouTube non demandé par l’humain : rien ne part', async () => /"raison":"non_demande"/.test(await demander('youtube', {fichier: path.join(atelier, 'x.mp4'), titre: 'x'})));
+// par l'adresse locale (Codex) : le corps arrive par morceaux, et un morceau peut finir au milieu d'un caractère accentué
+const {default: net} = await import('node:net');
+const enDeuxMorceaux = (route, objet) => new Promise((ok) => {
+  const corps = Buffer.from(JSON.stringify(objet));
+  const coupe = corps.indexOf(Buffer.from('é')) + 1; // entre les deux octets du premier « é »
+  let recu = '';
+  const s = net.connect(Number(new URL(relais.url).port), '127.0.0.1', () => {
+    s.write(Buffer.concat([Buffer.from(`POST /${route} HTTP/1.1\r\nHost: 127.0.0.1\r\nx-derush-relais: ${relais.jeton}\r\ncontent-length: ${corps.length}\r\nConnection: close\r\n\r\n`), corps.subarray(0, coupe)]));
+    setTimeout(() => s.write(corps.subarray(coupe)), 200);
+  });
+  s.setEncoding('utf8');
+  s.on('data', (d) => { recu += d; });
+  s.on('error', () => ok(recu));
+  s.on('close', () => ok(recu));
+});
+await essai('un caractère accentué coupé entre deux morceaux du corps arrive entier (il devenait « �� »)', async () => { const t = await enDeuxMorceaux('rendre', {args: ['Montage', '--été']}); return /Option inconnue : --été\./.test(t) || t; });
 // l'IA pose d'avance un lien à la place de la réponse : Dérush ne doit pas écrire à travers
 const cible = path.join(essais, 'fichier-de-la-personne.txt');
 fs.writeFileSync(cible, 'intact');
@@ -357,6 +380,18 @@ await pause(700);
 await essai('une demande qui est un lien est refusée', () => /Jeton refusé/.test(fs.readFileSync(path.join(boite, `reponse-${id2}.txt`), 'utf8')) && fs.readFileSync(cible, 'utf8') === 'intact');
 await relais.fermer();
 await essai('la boîte est retirée à la fin', () => !fs.existsSync(boite));
+// l'espace du projet, dit au réalisateur par la route /gemini : celui que Dérush a posé, jamais un lien mis à sa place
+// (le fichier visé partait chez le réalisateur, dont la réponse revient à l'IA)
+const {espacePose} = await import(pathToFileURL(path.join(D, 'lib', 'relais.mjs')).href);
+const fichierEspace = path.join(atelier, 'contexte', 'espace', 'ESPACE.md');
+fs.mkdirSync(path.dirname(fichierEspace), {recursive: true});
+const sansEspace = espacePose(atelier);
+fs.writeFileSync(fichierEspace, 'Pour qui : essai');
+const espaceDeDerush = espacePose(atelier);
+fs.rmSync(fichierEspace);
+fs.symlinkSync(cible, fichierEspace);
+await essai('l’espace posé par Dérush est dit au réalisateur ; un lien mis à sa place vers un fichier de la personne n’est jamais lu', () => (sansEspace === '' && espaceDeDerush === 'Pour qui : essai' && fs.readFileSync(fichierEspace, 'utf8') === 'intact' && espacePose(atelier) === '') || [sansEspace, espaceDeDerush, espacePose(atelier)]);
+fs.rmSync(fichierEspace);
 // l'IA remplace la boîte par un lien vers un autre dossier : Dérush ne s'en sert plus
 relais = await ouvrirRelais(atelier, {boite: true});
 const dehors = path.join(essais, 'dossier-de-la-personne');

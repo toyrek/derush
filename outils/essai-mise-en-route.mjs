@@ -17,7 +17,8 @@ const env = {...process.env,
   DERUSH_SUPPORT: path.join(dossier, 'support'), DERUSH_BIBLIOTHEQUE: path.join(dossier, 'projets'),
   DERUSH_DRIVE: path.join(dossier, 'drive'), DERUSH_SONS: path.join(dossier, 'sons'),
   DERUSH_CODEX: 'sans-codex-ici', DERUSH_CLAUDE: 'sans-claude-ici', DERUSH_AGY: 'sans-agy-ici',
-  DERUSH_SANS_MAJ: '1', DERUSH_SANS_NAVIGATEUR: '1', TMPDIR: dossier, HOME: dossier, USERPROFILE: dossier,
+  // (TEMP et TMP aussi : Windows ne lit pas TMPDIR, et le serveur d'essai faisait son ménage dans le vrai dossier temporaire)
+  DERUSH_SANS_MAJ: '1', DERUSH_SANS_NAVIGATEUR: '1', TMPDIR: dossier, TEMP: dossier, TMP: dossier, HOME: dossier, USERPROFILE: dossier,
   APPDATA: path.join(dossier, 'app'), LOCALAPPDATA: path.join(dossier, 'local'),
 };
 for (const nom of Object.keys(env)) if (/TOKEN|PASSW|ELEVENLABS|PRIVATE|TREG_|API_KEY|SECRET|OPENAI_|ANTHROPIC_/i.test(nom)) delete env[nom];

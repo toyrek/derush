@@ -670,8 +670,8 @@ function afficher(e, avant = null, force = false) {
       const long = x.de === 'ia' && x.texte.length > 420 && !deplies.has(cle);
       const etat = x.pendant === 'lu' ? `${ic('coche')}Lu pendant le travail` : x.pendant === 'bientot' ? `${ic('horloge')}Lu au prochain geste` : x.pendant === 'apres' ? `${ic('horloge')}Partira à la fin du travail` : '';
       return x.de === 'moi'
-        ? `<div class="m-b moi"><div class="m-b-texte">${esc(fr(x.texte))}</div>${x.pieces ? `<small>${ic('trombone')}${x.pieces} pièce${x.pieces > 1 ? 's' : ''} jointe${x.pieces > 1 ? 's' : ''}</small>` : ''}${etat ? `<small>${etat}</small>` : ''}</div>`
-        : `<div class="m-b ia${x.erreur ? ' erreur' : ''}${x.arret ? ' arret' : ''}"><p class="m-b-qui"><b>${esc(x.nom_ia)}</b>${x.version ? `<span>version ${x.version}</span>` : ''}${x.duree_s ? `<span>${esc(dureeDite(x.duree_s))}</span>` : ''}</p><div class="m-b-texte${long ? ' coupe' : ''}">${mdLeger(x.texte)}</div>${long ? `<button class="m-lien" data-deplier="${esc(cle)}">Tout lire</button>` : ''}</div>`;
+        ? `<div class="m-b moi"><div class="m-b-texte">${esc(fr(x.texte))}</div>${x.pieces ? `<small>${ic('trombone')}${esc(x.pieces)} pièce${x.pieces > 1 ? 's' : ''} jointe${x.pieces > 1 ? 's' : ''}</small>` : ''}${etat ? `<small>${etat}</small>` : ''}</div>`
+        : `<div class="m-b ia${x.erreur ? ' erreur' : ''}${x.arret ? ' arret' : ''}"><p class="m-b-qui"><b>${esc(x.nom_ia)}</b>${x.version ? `<span>version ${esc(x.version)}</span>` : ''}${x.duree_s ? `<span>${esc(dureeDite(x.duree_s))}</span>` : ''}</p><div class="m-b-texte${long ? ' coupe' : ''}">${mdLeger(x.texte)}</div>${long ? `<button class="m-lien" data-deplier="${esc(cle)}">Tout lire</button>` : ''}</div>`;
     }).join('');
     poser('fil', $('#m-fil'), html);
   }

@@ -957,6 +957,29 @@ try {
   essai('série animée : l’épisode suivant reçoit la bible et les passeports, et SERIE.md renvoie à la compétence', fs.existsSync(path.join(episodeAnime, 'contexte', 'serie', 'public', 'serie', 'personnages', 'robot', 'passeport.md')) && fs.readFileSync(path.join(episodeAnime, 'contexte', 'serie', 'SERIE.md'), 'utf8').includes('derush-serie-animee'));
   Se.retirerSerie('moi', anime.id);
 
+  // des fichiers d'espace abîmés (du JSON valide, mais plus la bonne forme) ne bloquent ni le tableau de bord, ni la recette
+  {
+    const [{tableauDeBord, rapport}, {lireSuivi, lecturesDues, publicationsAvecChiffres}, {recetteEnTexte, lireRecette}] = await Promise.all(['tableau', 'suivi', 'recette'].map((m) => import(`../lib/${m}.mjs`)));
+    const abime = E.creerClient({nom: 'Fichiers abîmés'});
+    const dossierAbime = path.join(E.DOSSIER_ESPACES, abime.id);
+    fs.mkdirSync(path.join(dossierAbime, 'series', 'sans-nom'), {recursive: true});
+    const sans = (f) => { try { f(); return true; } catch (e) { return e.message; } };
+    fs.writeFileSync(path.join(dossierAbime, 'suivi.json'), JSON.stringify({v: 1, publications: {'tiktok:1': null, 'tiktok:2': [1], 'tiktok:3': {cle: 'tiktok:3', reseau: 'tiktok', cle_fiche: 'abc', publie_le: new Date(Date.now() - 2 * 864e5).toISOString(), suivi: 'treg', lectures: [null, 'x', {jours: 1, vues: 10, quand: new Date().toISOString()}]}}, medianes: null}));
+    fs.writeFileSync(path.join(dossierAbime, 'fiches.jsonl'), `${JSON.stringify({type: 'fiche', cle: 'abc', quand: new Date().toISOString(), titre: 'Une vidéo', projet: 'Projet', duree_s: 20, textes: 'abc', musique: 7, publications: {a: 1}})}\n${JSON.stringify({type: 'publication', cle: 'abc', publication: {reseau: 'tiktok', id: '3'}})}\n[1,2]\n"texte"\n`);
+    fs.writeFileSync(path.join(dossierAbime, 'recette.json'), JSON.stringify({resume: 'Ce qui marche.', ca_marche: [null, 'x', {quoi: 'les titres courts'}], a_eviter: 'rien', idees: [null, {sujet: 'un sujet'}]}));
+    fs.writeFileSync(path.join(dossierAbime, 'series', 'sans-nom', 'serie.json'), JSON.stringify({id: 'sans-nom', cree_le: 5}));
+    const suiviLu = lireSuivi(abime.id);
+    essai('suivi abîmé : ce qui n’est pas une publication est écarté, une lecture illisible aussi', Object.keys(suiviLu.publications).join() === 'tiktok:3' && suiviLu.publications['tiktok:3'].lectures.length === 1 && !!suiviLu.medianes && !Array.isArray(suiviLu.medianes), suiviLu);
+    const lectures = [() => tableauDeBord(abime.id, {periode: 'tout'}), () => rapport(abime.id, {periode: 'tout'}), () => recetteEnTexte(abime.id), () => lecturesDues(lireSuivi(abime.id)), () => publicationsAvecChiffres(abime.id)].map(sans);
+    essai('fichiers abîmés : le tableau de bord, le rapport, la recette et les lectures dues se lisent quand même', lectures.every((x) => x === true), lectures);
+    const recetteLue = lireRecette(abime.id);
+    essai('recette abîmée : seules ses entrées lisibles restent', recetteLue.ca_marche.length === 1 && recetteLue.a_eviter.length === 0 && recetteLue.idees.length === 1 && /les titres courts/.test(recetteEnTexte(abime.id) ?? ''), recetteLue);
+    const atelierAbime = path.join(T, 'atelier-abime');
+    fs.mkdirSync(path.join(atelierAbime, 'remotion', 'src'), {recursive: true});
+    const neuve = sans(() => Se.creerSerie({P: {d: {titre: 'Projet'}}, espaceId: abime.id, atelier: atelierAbime, version: {n: 1}, video: {nom: 'v1.mp4', titre: 'V1'}, nom: 'Une série de plus'}));
+    essai('une série au serie.json sans nom n’empêche pas d’en créer une autre', neuve === true, neuve);
+  }
+
   r = await fetch(`${base}/api/ping`).then((y) => y.json());
   essai('toujours vivant après tout ça (aucune erreur n’a fait tomber le serveur)', r.derush === true, r);
 } catch (e) {

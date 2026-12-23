@@ -46,6 +46,8 @@ const serveur = http.createServer((req, res) => {
     const json = (code, o, h = {}) => { res.writeHead(code, {'content-type': 'application/json', ...h}); res.end(JSON.stringify(o)); };
     const u = new URL(req.url, 'http://x');
     if (!req.url.startsWith('/envoi/') && req.headers['x-goog-api-key'] !== CLE) return json(400, {error: {code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT', details: [{reason: 'API_KEY_INVALID'}]}});
+    // la ligne tombe en pleine réponse : les en-têtes sont partis, le corps s'arrête
+    if (u.pathname === '/v1beta/models' && regle.coupe) { res.writeHead(200, {'content-type': 'application/json', 'content-length': '100000'}); res.write('{"models": ['); return void setTimeout(() => res.socket.destroy(), 50); }
     if (u.pathname === '/v1beta/models') return json(200, {models: [
       {name: 'models/gemini-3.8-flash', displayName: 'Gemini 3.8 Flash', supportedGenerationMethods: ['generateContent']},
       {name: 'models/gemini-4-hydrogen', displayName: 'Gemini 4 Hydrogen', supportedGenerationMethods: ['generateContent']},
@@ -55,7 +57,7 @@ const serveur = http.createServer((req, res) => {
       {name: 'models/gemini-3.5-flash-lite', displayName: 'Gemini 3.5 Flash Lite', supportedGenerationMethods: ['generateContent']}]});
     if (u.pathname === '/upload/v1beta/files') { envois++; return json(200, {}, {'x-goog-upload-url': `http://127.0.0.1:${serveur.address().port}/envoi/${envois}`}); }
     if (u.pathname.startsWith('/envoi/')) return json(200, {file: {name: `files/f${u.pathname.split('/').pop()}`, uri: `https://faux/files/f${u.pathname.split('/').pop()}`, mimeType: 'video/mp4', state: 'PROCESSING'}});
-    if (u.pathname.startsWith('/v1beta/files/')) return json(200, {name: u.pathname.slice(8), uri: `https://faux/${u.pathname.slice(8)}`, mimeType: 'video/mp4', state: 'ACTIVE'});
+    if (u.pathname.startsWith('/v1beta/files/')) return json(200, {name: u.pathname.slice(8), uri: `https://faux/${u.pathname.slice(8)}`, mimeType: 'video/mp4', state: regle.fichier ?? 'ACTIVE'});
     const m = /^\/v1beta\/models\/([^:]+):generateContent$/.exec(u.pathname);
     if (m) {
       if (m[1] === 'gemini-4-carbon' && regle.carbon === 'occupe') return json(503, {error: {code: 503, message: 'This model is currently experiencing high demand.', status: 'UNAVAILABLE'}});
@@ -122,6 +124,17 @@ const r2 = await G.regarderRush(P, m);
 essai('un rush déjà regardé ne repart pas', r2.deja === true && envois === avant);
 const r3 = await G.regarderRush(P, P.d.medias[1]);
 essai('un son seul s’écoute aussi', !!r3.index.resume && /Écoute ce rush/.test(requetes.filter((r) => /generateContent/.test(r.url)).at(-1).json.contents[0].parts[1].text));
+const effaces = () => requetes.filter((r) => r.methode === 'DELETE' && /^\/v1beta\/files\/f\d+$/.test(r.url)).map((r) => r.url);
+essai('ce qui a été envoyé ne reste pas chez Google : chaque fichier est effacé après la réponse', envois === 2 && effaces().join() === '/v1beta/files/f1,/v1beta/files/f2', effaces().join());
+regle.fichier = 'FAILED';
+fs.rmSync(path.join(P.cache, 'medias', 'M1'), {recursive: true, force: true});
+const illisible = await attrape(() => G.regarderRush(P, m));
+essai('un fichier que Google n’arrive pas à lire : dit, et effacé chez lui aussi', /n’a pas pu lire ce fichier \(FAILED\)/.test(illisible?.message ?? '') && effaces().at(-1) === `/v1beta/files/f${envois}` && effaces().length === envois, `${illisible?.message} · ${effaces().join()}`);
+delete regle.fichier;
+const sansNote = G.lireAvis(JSON.stringify({note: null, resume: 'Sans note.', remarques: [{a: null, gravite: 'a_corriger', quoi: 'Fin abrupte'}]}), 3);
+const sansTemps = G.nettoyerIndex({note: null, moments: [{de: null, a: 2, image: 'sans début'}, {de: 0, a: 2, image: 'plan', interet: null}], texte_a_l_ecran: [{a: '', texte: 'SORTIE'}]}, 3);
+essai('ce que le modèle laisse vide (null, "") reste vide : ni note de 0, ni temps à 0:00', sansNote.note === null && sansNote.remarques[0].a === null && sansTemps.note === null
+  && sansTemps.moments.length === 1 && sansTemps.moments[0].interet === 3 && sansTemps.texte_a_l_ecran.length === 0, JSON.stringify({sansNote, sansTemps}));
 
 console.log('Un modèle débordé, un quota atteint');
 regle.carbon = 'occupe';
@@ -195,6 +208,10 @@ essai('Connexions le montre', G.etatGeminiCle().fermes?.[0]?.modele === 'gemini-
 regle.carbon = 'ok';
 const vok = await G.verifierCleGemini({force: true});
 essai('facturation activée : « Vérifier » reprend Carbon', vok.modele === 'gemini-4-carbon' && !vok.fermes?.length);
+regle.coupe = true;
+const vc = await G.verifierCleGemini({force: true});
+delete regle.coupe;
+essai('une réponse coupée en route est un raté du réseau : la vérification réussie reste, la clé n’est pas notée refusée', vc.ok === true && vc.modele === 'gemini-4-carbon' && lireReglages().gemini_api?.ok === true && G.voiesGemini().includes('cle'), JSON.stringify(vc));
 
 console.log('Une clé refusée');
 fs.writeFileSync(env, 'DERUSH_GEMINI_CLE=une-autre-cle-pas-bonne-0000\n');
@@ -258,6 +275,15 @@ const allow = trace.reglages?.permissions?.allow ?? [];
 essai('dans son bac à sable : lire la vidéo, son plateau et ses compétences, rien d’autre (ni écrire, ni le web), jamais .env.local', trace.args.includes('--sandbox') && trace.args.includes('gemini-4-hydrogen-high') && trace.reglages.toolPermission === 'proceed-in-sandbox' && allow.length > 0 && allow.every((r) => /^read_file\(/.test(r)) && allow.some((r) => /derush-gemini-/.test(r)) && allow.some((r) => /derush-plateau-/.test(r)) && allow.some((r) => /competences/.test(r)) && trace.reglages.permissions.deny.some((r) => r.includes('.env.local')), JSON.stringify(trace.reglages));
 essai('son plateau : son rôle de réalisateur (AGENTS.md) et les mêmes compétences que le monteur, effacé après', /le réalisateur de l'équipe/.test(trace.plateau?.agents ?? '') && ['editing-montage', 'viral-hooks', 'film-taste', 'cutting-rhythm'].every((n) => trace.plateau.competences.includes(n)) && /derush-plateau-/.test(trace.cwd) && !fs.existsSync(trace.cwd), `${trace.plateau?.competences?.length} compétences, plateau ${trace.cwd}`);
 essai('l’index garde sa voie', JSON.parse(fs.readFileSync(path.join(P.cache, 'medias', 'M1', 'gemini.json'), 'utf8')).voie === 'commande');
+if (WINDOWS) {
+  // un PC sans le droit de créer des liens symboliques (pas de mode développeur) : le refus de Windows est rejoué, la jonction reste permise
+  const vraiLien = fs.symlinkSync;
+  fs.symlinkSync = (cible, lien, type) => { if (type !== 'junction') throw Object.assign(new Error('EPERM: operation not permitted, symlink'), {code: 'EPERM'}); return vraiLien(cible, lien, type); };
+  fs.rmSync(path.join(P.cache, 'medias', 'M1'), {recursive: true, force: true});
+  try { await G.regarderRush(P, m); } finally { fs.symlinkSync = vraiLien; }
+  const sansDroit = JSON.parse(fs.readFileSync(path.join(tmp, 'trace-agy', '.agy-faux.json'), 'utf8')).plateau.competences;
+  essai('sans le droit de créer des liens symboliques, le réalisateur garde ses compétences (des jonctions)', ['editing-montage', 'viral-hooks'].every((n) => sansDroit.includes(n)), `${sansDroit.length} compétences`);
+}
 const vus = JSON.parse(fs.readFileSync(path.join(tmp, 'trace-agy', '.fichiers.json'), 'utf8'));
 essai('le son lui est donné à part, en MP3, sur les mêmes temps que l’image (une vidéo seule ne lui donne parfois que les images)', vus.length === 2 && /rush\.mp4$/.test(vus[0]) && /son\.mp3$/.test(vus[1]), JSON.stringify(vus));
 process.env.AGY_FAUX = 'oeil-sans-lire';

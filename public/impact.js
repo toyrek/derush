@@ -117,8 +117,8 @@ export async function ouvrirImpact({api,feuille,feuilleOuverte,fermerFeuille,esc
         <label>Version ${lettre}<select data-imp-version="${lettre}">${exportsLus.map(x=>`<option value="${esc(x.nom)}" ${x===v?'selected':''}>${esc(x.nom)}</option>`).join('')}</select></label>
         <video playsinline controls preload="metadata" aria-label="Version ${lettre}" src="${esc(urlVideo(v.nom))}"></video>
         ${m?`<div class="imp-mesures">${indic('Mots repérés',m.mots)}${indic('Mots / min',m.debit)}${indic('Pause max.',m.pause,' s')}${indic('Niveau',m.niveau,' LUFS')}</div>
-          <p>${seconde(m.duree)}${m.coupes==null?'':' · '+m.coupes+' coupes détectées'}${m.limite?' · '+esc(m.limite):''}</p>
-          ${m.passages.length?`<div class="imp-pauses">${m.passages.map(([de,a])=>`<button class="imp-temps" data-imp-revoir="${de}" title="Écouter à partir de ${seconde(de)}">${horloge(de)} · ${seconde(Math.round((a-de)*100)/100)}</button>`).join('')}</div>`:''}`:
+          <p>${seconde(m.duree)}${m.coupes==null?'':' · '+esc(m.coupes)+' coupes détectées'}${m.limite?' · '+esc(m.limite):''}</p>
+          ${m.passages.length?`<div class="imp-pauses">${m.passages.map(([de,a])=>`<button class="imp-temps" data-imp-revoir="${esc(de)}" title="Écouter à partir de ${seconde(de)}">${horloge(de)} · ${seconde(Math.round((a-de)*100)/100)}</button>`).join('')}</div>`:''}`:
           `<button class="btn" data-imp-mesure="${lettre}">${ic('onde')}Mesurer sur cet ordinateur</button>`}
       </section>`;
     };

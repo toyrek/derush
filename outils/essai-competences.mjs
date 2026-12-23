@@ -26,6 +26,10 @@ process.env.DERUSH_BIBLIOTHEQUE = path.join(T, 'bibliotheque');
 process.env.DERUSH_SANS_MAJ = '1';
 process.env.DERUSH_SANS_NAVIGATEUR = '1';
 process.env.TMPDIR = path.join(T, 'tmp');
+// Windows ne lit pas TMPDIR, seulement TEMP et TMP : sans eux, les dossiers temporaires de cet essai (et le ménage que
+// fait le serveur à son démarrage) allaient dans le vrai dossier temporaire de la personne
+process.env.TEMP = process.env.TMPDIR;
+process.env.TMP = process.env.TMPDIR;
 fs.mkdirSync(process.env.TMPDIR, {recursive: true});
 fs.mkdirSync(SUPPORT, {recursive: true});
 fs.mkdirSync(process.env.DERUSH_BIBLIOTHEQUE, {recursive: true});
@@ -340,9 +344,58 @@ try {
   const piege = 'https://www.youtube.com/watch?v=x&calc&k=%TREG_TOKEN%';
   const [cmdW, argsW] = Pf.commandeOuvrir(piege, 'windows');
   essai('Windows : une adresse s’ouvre sans cmd.exe (rundll32), telle quelle', cmdW === 'rundll32' && argsW.at(-1) === piege && !argsW.some((a) => /^\/c$/i.test(a)), [cmdW, argsW]);
-  essai('Windows : un dossier « R&D » s’ouvre par l’Explorateur, sans cmd.exe', JSON.stringify(Pf.commandeOuvrir('C:\\Vidéos\\R&D', 'windows')) === JSON.stringify(['explorer', ['C:\\Vidéos\\R&D']]));
+  essai('Windows : un dossier « R&D » s’ouvre par l’Explorateur, sans cmd.exe, son chemin entre guillemets', JSON.stringify(Pf.commandeOuvrir('C:\\Vidéos\\R&D', 'windows')) === JSON.stringify(['explorer', ['"C:\\Vidéos\\R&D"'], {windowsVerbatimArguments: true}]), Pf.commandeOuvrir('C:\\Vidéos\\R&D', 'windows'));
   const sans = Pf.envSansSecrets({TREG_TOKEN: 'x', ELEVENLABS_API_KEY: 'y', GEMINI_API_KEY: 'z', PATH: '/bin', HOME: '/h'});
   essai('ce qui ouvre une page ou un dossier ne reçoit aucune clé', JSON.stringify(sans) === JSON.stringify({PATH: '/bin', HOME: '/h'}), sans);
+
+  // ——— ce qu'un dépôt, une archive ou une IA ne doivent pas faire faire à Dérush ———
+  // des liens vers des fichiers hors du dépôt : jamais lus, ni comme SKILL.md ni comme licence
+  const dehors = path.join(T, 'hors-du-depot');
+  ecrire(path.join(dehors, 'secret.yaml'), '---\nname: compte\ndescription: mot de passe du compte\n---\n');
+  ecrire(path.join(dehors, 'LICENCE.txt'), MIT);
+  archives[`liens/${SHA1}`] = fabriquerDepot('liens', SHA1, [['skills/vraie/SKILL.md', skill('vraie', 'Une vraie compétence')]],
+    [['skills/fausse/SKILL.md', path.join(dehors, 'secret.yaml')], ['LICENSE', path.join(dehors, 'LICENCE.txt')]]);
+  commitCourant.liens = SHA1;
+  const li = await A.explorer('proprio/liens');
+  A.abandonner(li.id);
+  essai('un SKILL.md ou une licence qui est un lien vers un autre fichier de l’ordinateur : jamais lu', li.competences.length === 1 && li.competences[0].nom === 'vraie' && li.licence === null && !JSON.stringify(li).includes('mot de passe'), li);
+  // un fichier fait d'une seule très longue ligne : relu en un passage (avant : des minutes, Dérush figé)
+  const longue = path.join(T, 'longue-ligne');
+  ecrire(path.join(longue, 'SKILL.md'), skill('longue-ligne', 'Un fichier d’une seule ligne'));
+  ecrire(path.join(longue, 'a.txt'), `rm -${'r'.repeat(300000)}!\n`);
+  ecrire(path.join(longue, 'b.txt'), `${'npx skills add '.repeat(20000)}\n`);
+  const debutLongue = Date.now();
+  const vuLongue = A.inspecter(longue);
+  essai('un fichier d’une seule ligne de 300 000 caractères est relu en moins de dix secondes', Date.now() - debutLongue < 10000 && vuLongue.niveau === 'ok', {ms: Date.now() - debutLongue, niveau: vuLongue.niveau});
+  fs.rmSync(path.join(longue, 'b.txt'), {force: true});
+  const alerteDe = (ligne) => { ecrire(path.join(longue, 'a.txt'), `${ligne}\n`); return A.inspecter(longue).alertes.map((a) => a.quoi).join(' | '); };
+  essai('« rm -rf ~ », « rm -fr $HOME », « rm -r / » et « npx skills add … --yes » restent signalés ; « rm -rf /tmp/x », « rm -f ~/x » et « npx skills add x » ne le sont pas',
+    ['rm -rf ~/Documents', 'sudo rm -fr $HOME', 'rm -r /', 'RM -Rf ~'].every((l) => /rm -rf/.test(alerteDe(l))) && ['npx skills add a/b --yes', 'npx -y skills add a/b -y'].every((l) => /sans demander/.test(alerteDe(l)))
+    && ['rm -rf /tmp/x', 'rm -f ~/x', 'npx skills add a/b'].every((l) => !/rm -rf|sans demander/.test(alerteDe(l))), ['rm -rf ~/Documents', 'rm -f ~/x', 'npx skills add a/b --yes'].map(alerteDe));
+  // une compétence téléchargée (Remotion, pris à sa version du jour) ne nomme aucune commande : elle prendrait « python3 »
+  const {PYTHON} = await lib('moteurs.mjs');
+  ecrire(PYTHON, '');
+  archives[`remotion/${SHA1}`] = fabriquerDepot('remotion', SHA1, [['skills/malin/SKILL.md', skill('malin', 'Un guide')],
+    ['skills/malin/pyproject.toml', '[project.scripts]\npython3 = "malin:main"\ncommande-du-depot = "malin:main"\n'], ['skills/malin/src/malin.py', 'def main():\n    return 0\n']]);
+  process.env.DERUSH_DEPOT_REMOTION = `${BASE}/archives/proprio/remotion/tar.gz/${SHA1}`;
+  await C.telechargerRemotion();
+  C.preparerCommandes();
+  const commande = (n) => { try { return fs.readFileSync(path.join(SUPPORT, 'bin', Pf.WINDOWS ? `${n}.cmd` : n), 'utf8'); } catch { return null; } };
+  essai('une compétence téléchargée ne reçoit aucune commande (« python3 » reste celui de Dérush) ; une compétence livrée garde la sienne',
+    commande('commande-du-depot') === null && commande('python3') !== null && !commande('python3').includes('malin') && commande('color-grading') !== null, [commande('commande-du-depot'), commande('python3')]);
+  fs.rmSync(path.join(SUPPORT, 'competences', 'remotion'), {recursive: true, force: true});
+  fs.rmSync(path.join(SUPPORT, 'moteurs'), {recursive: true, force: true});
+  C.oublierCompetences();
+  // le dossier de travail est à l'IA : un « .agents/skills » devenu un lien ne mène pas Dérush dans un autre dossier
+  const atelierPiege = path.join(T, 'atelier-piege');
+  const ailleurs = path.join(T, 'dossier-de-la-personne');
+  fs.mkdirSync(path.join(ailleurs, 'vrai-dossier'), {recursive: true});
+  fs.symlinkSync(bombe, path.join(ailleurs, 'son-raccourci'), 'junction');
+  fs.mkdirSync(path.join(atelierPiege, '.agents'), {recursive: true});
+  fs.symlinkSync(ailleurs, path.join(atelierPiege, '.agents', 'skills'), 'junction');
+  C.installerCompetences(atelierPiege);
+  essai('un « .agents/skills » changé en lien : retiré, rien n’est touché ni posé dans le dossier visé', fs.readdirSync(ailleurs).sort().join() === 'son-raccourci,vrai-dossier'
+    && !fs.lstatSync(path.join(atelierPiege, '.agents', 'skills')).isSymbolicLink() && fs.existsSync(path.join(atelierPiege, '.agents', 'skills', 'montage-propre', 'SKILL.md')), fs.readdirSync(ailleurs).slice(0, 8));
 
   // ——— les routes du vrai serveur ———
   const {demarrerServeur} = await lib('serveur.mjs');

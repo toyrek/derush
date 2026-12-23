@@ -312,9 +312,9 @@
 .mn-propositions h4 { margin: 0; }
 .mn-propositions details { width: 100%; font-size: 12px; }
 .mn-propositions details textarea { margin-top: 6px; }
-.mn-choisie { padding: 8px; border: 1px solid var(--ligne-forte); border-radius: 7px; }
+.mn-choisie { flex-wrap: wrap; padding: 8px; border: 1px solid var(--ligne-forte); border-radius: 7px; }
 .mn-choisie img { width: 82px; height: 48px; object-fit: contain; }
-.mn-choisie div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mn-choisie div { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 .mn-choisie small { display: block; }
 /* Lecture du film par intervalle, comparaison des titres et sources. */
 .pa-web { display:inline-flex; align-items:center; gap:7px; color:var(--dim); font-size:12px; line-height:1.45; }

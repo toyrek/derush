@@ -35,12 +35,16 @@ let nomIA = process.env.DERUSH_PORTE_IA || null; // le nom montré sur le curseu
 // n'a pas le droit aux outils du montage à distance (changer de projet, se relancer, s'arrêter)
 const INTERNE = !!process.env.DERUSH_PORTE_IA;
 
+// Combien de temps le pont attend la réponse de Dérush à une demande (DERUSH_PONT_REPONSE_MS : pour les essais).
+const REPONSE_MS = Number(process.env.DERUSH_PONT_REPONSE_MS) || 300000;
 /** Envoie un message à Dérush ; rend {code, corps, entetes} ou lève une erreur « fermé ». */
 function poster(msg, porte) {
   return new Promise((ok, ko) => {
     const corps = JSON.stringify(msg);
     const req = http.request({
-      host: '127.0.0.1', port: porte.port, path: '/mcp', method: 'POST',
+      // une connexion neuve par demande (agent: false) : une connexion gardée, que Dérush venait de fermer de son côté
+      // (après un refus, ou au bout de quelques secondes de repos), rendait une erreur prise pour « Dérush fermé »
+      host: '127.0.0.1', port: porte.port, path: '/mcp', method: 'POST', agent: false,
       headers: {
         'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'Content-Length': Buffer.byteLength(corps),
         Authorization: `Bearer ${porte.cle}`, ...(session ? {'Mcp-Session-Id': session} : {}), ...(protocole ? {'MCP-Protocol-Version': protocole} : {}),
@@ -52,8 +56,10 @@ function poster(msg, porte) {
       res.on('data', (x) => { b += x; });
       res.on('end', () => ok({code: res.statusCode, corps: b, entetes: res.headers}));
     });
-    req.on('error', (e) => ko(Object.assign(new Error('fermé'), {ferme: true, cause: e})));
-    req.setTimeout(300000, () => req.destroy(new Error('trop long')));
+    // Dérush qui travaille encore n'est pas un Dérush fermé : le pont ne le relance pas (une seconde fenêtre s'ouvrait
+    // par-dessus celle de la personne) et ne dit pas « rien n'a été changé » d'un travail qui continue.
+    req.on('error', (e) => ko(e?.tropLong ? e : Object.assign(new Error('fermé'), {ferme: true, cause: e})));
+    req.setTimeout(REPONSE_MS, () => req.destroy(Object.assign(new Error('il travaille encore à cette demande après plusieurs minutes, et elle continue de son côté. Fais le point (faire_le_point) avant de la relancer.'), {tropLong: true})));
     req.end(corps);
   });
 }
@@ -156,7 +162,9 @@ async function traiter(msg) {
     if (requete) ecrire({jsonrpc: '2.0', id, error: {code: -32603, message: `Dérush n’a pas pu répondre : ${e.message}`}});
     return;
   }
-  if (r?.json) return ecrire(r.json);
+  // un refus de la porte elle-même (demande trop grande, clé refusée) revient sans numéro : le pont lui rend celui de
+  // la demande, sinon l'app d'IA attend la réponse à son appel jusqu'au bout de sa patience
+  if (r?.json) return ecrire(requete && r.json.id === null && r.json.error ? {...r.json, id} : r.json);
   if (r?.vide || !requete) return;
   // un outil appelé pendant que Dérush est fermé : le pont l'ouvre, lui rejoue l'initialisation, puis lui passe l'appel
   if (msg.method === 'tools/call' && ['chercher_outils', 'lire_guide_derush'].includes(msg.params?.name)) {
@@ -201,13 +209,19 @@ if(process.argv.includes('--profils')) {
 } else {
 const lignes = readline.createInterface({input: process.stdin, crlfDelay: Infinity});
 const enCours = new Set();
+// Un message que le pont lui-même ne sait pas traiter reçoit une erreur, et le pont reste debout pour les suivants :
+// sans cela, une seule erreur ici arrêtait le pont, et l'app d'IA perdait Dérush jusqu'à son redémarrage.
+const sansTomber = (msg) => traiter(msg).catch((e) => {
+  dire('erreur :', e.message);
+  if (typeof msg?.method === 'string' && msg.id !== undefined && msg.id !== null) ecrire({jsonrpc: '2.0', id: msg.id, error: {code: -32603, message: `Le pont de Dérush n’a pas pu répondre : ${e.message}`}});
+});
 lignes.on('line', (l) => {
   const t = l.trim();
   if (!t) return;
   let msg;
   try { msg = JSON.parse(t); } catch { return ecrire({jsonrpc: '2.0', id: null, error: {code: -32700, message: 'JSON illisible.'}}); }
   // un lot de messages (ancien protocole) : chacun à son tour, réponses ensemble
-  const p = Array.isArray(msg) ? Promise.all(msg.map(traiter)) : traiter(msg);
+  const p = Array.isArray(msg) ? Promise.all(msg.map(sansTomber)) : sansTomber(msg);
   enCours.add(p);
   p.finally(() => enCours.delete(p));
 });

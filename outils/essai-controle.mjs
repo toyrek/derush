@@ -164,7 +164,7 @@ for n, (txt, x) in enumerate([("J'ai reçu la", 200), ("cettecollection", 220), 
   let jc = null;
   try { jc = JSON.parse(c.stdout); } catch { /* pas du JSON */ }
   essai('derush-controle répond en JSON, code 2 tant qu’il reste un problème', c.status === 2 && jc?.problemes?.length >= 2, `${c.status} ${c.stdout.slice(0, 200)}`);
-  essai('… avec la planche de toute la vidéo pour le second regard (jusqu’à 8 sur 10)', !!jc?.second_regard?.planche && fs.existsSync(jc.second_regard.planche) && /8/.test(jc.second_regard.consigne), JSON.stringify(jc?.second_regard ?? null));
+  essai('… avec la planche de toute la vidéo pour le second regard (deux passes au plus)', !!jc?.second_regard?.planche && fs.existsSync(jc.second_regard.planche) && /deux passes au plus/.test(jc.second_regard.consigne), JSON.stringify(jc?.second_regard ?? null));
 }
 console.log('Hors du Mac : les mots que rend le lecteur (outils/vision_pc.py)');
 // RapidOCR coupe un mot dès qu'une lettre est large (« W » + « OW ») et ne rend pas la lettre coupée au bord : ces deux

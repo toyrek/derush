@@ -533,6 +533,11 @@ try {
   G.regarderEnFond(P, [M3, M4]);
   ef = await attendreOeil();
   essai('relancé à 85 % : ChatGPT n’est pas lancé du tout', lancements() === avant && /80 % de son forfait/.test(ef.arret ?? '') && ef.attente === 2, ef);
+  // un montage dont le temps donné au réalisateur est écoulé : ce qui reste (M3, M4) part en fond, avec la même règle
+  avant = lancements();
+  await G.regarderPourMontage(P, null, {budgetMs: 0});
+  await new Promise((x) => setTimeout(x, 2500));
+  essai('la suite en fond d’un montage s’arrête elle aussi à 80 % du forfait : ChatGPT n’est pas lancé', lancements() === avant && !G.indexDe(P, M3) && !G.indexDe(P, M4), `${lancements() - avant} lancement(s)`);
   await lancerAnalyseIA(P, ['M3'], {moteur: 'chatgpt-oeil'});
   ea = etatAnalyseIA(P);
   for (let i = 0; i < 600 && ea?.etat === 'en_cours'; i++) { await new Promise((x) => setTimeout(x, 100)); ea = etatAnalyseIA(P); }

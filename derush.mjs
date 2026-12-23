@@ -116,6 +116,8 @@ if (commande === 'derusher-disque') {
   } catch (e) { console.error(e.message); process.exit(1); }
 }
 const port = Number(option('--port')) || 4321;
+// un numéro hors des ports possibles arrêtait Dérush sur une erreur de Node, en anglais, au moment d'écouter
+if (!Number.isInteger(port) || port < 1 || port > 65535) { console.error('--port attend un numéro entre 1 et 65535 (par exemple --port 4334).'); process.exit(1); }
 const sansNavigateur = drapeau('--sans-navigateur') || process.env.DERUSH_SANS_NAVIGATEUR === '1';
 const modeApp = drapeau('--app');
 // lancé par l'app Mac native : elle lit notre adresse sur la sortie (DERUSH_URL=…) et affiche l'interface elle-même

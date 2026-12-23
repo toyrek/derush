@@ -181,6 +181,56 @@ try {
     essai(`… et la commande « C:\\Users\\Jean Dupont\\…\\claude.cmd » reste d'un seul tenant`, lire(cmd) === 'C:\\Users\\Jean Dupont\\AppData\\Roaming\\npm\\claude.cmd', lire(cmd));
   }
   essai('un argument simple : entre guillemets, échappés pour cmd.exe', argumentPourCmd('--version') === '^"--version^"' && argumentPourCmd('--version', true) === '^^^"--version^^^"');
+  // un retour à la ligne dans un argument : cmd.exe arrête sa lecture là, et tout ce qui suivait était perdu (les options
+  // posées après la demande faite à une IA, par exemple) ; il part donc comme une espace
+  const plusieursLignes = ['-p', 'ligne 1\nligne 2\r\nligne 3', '--sandbox'];
+  const surUneLigne = JSON.stringify(['-p', 'ligne 1 ligne 2 ligne 3', '--sandbox']);
+  for (const deuxFois of [true, false]) {
+    const ligne = ligneCmd('C:\\outils\\ia.cmd', plusieursLignes, deuxFois);
+    const premiere = lire(ligne.slice(ligne.indexOf(' ') + 1));
+    const recus = decouper(deuxFois ? lire(premiere) : premiere);
+    essai(`cmd.exe ${deuxFois ? '(deux lectures)' : '(une lecture)'} : un argument de plusieurs lignes part sur une seule, et ceux qui le suivent arrivent`,
+      !/[\r\n]/.test(ligne) && JSON.stringify(recus) === surUneLigne, {ligne, recus});
+  }
+  if (WINDOWS) {
+    // … et pour de vrai, avec un script .cmd qui renvoie ses arguments à Node
+    const montre = path.join(T, 'montre arguments.cmd');
+    fs.writeFileSync(path.join(T, 'montre.cjs'), 'console.log(JSON.stringify(process.argv.slice(2)));\n');
+    fs.writeFileSync(montre, `@echo off\r\n"${process.execPath}" "%~dp0montre.cjs" %*\r\n`);
+    const lancement = preparerLancement(montre, plusieursLignes, {});
+    const rendu = spawnSync(lancement.cmd, lancement.args, {...lancement.options, encoding: 'utf8', windowsHide: true});
+    essai('un vrai script .cmd reçoit les trois arguments (avant : « -p » et « ligne 1 », rien d’autre)', String(rendu.stdout).trim() === surUneLigne, `${rendu.stdout}${rendu.stderr}`);
+    // arreterArbre quand « taskkill » ne se lance pas : seul le programme visé est concerné, Dérush continue
+    const sansOutils = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH'));
+    const code = `const P = await import(${JSON.stringify(pathToFileURL(path.join(D, 'lib', 'plateforme.mjs')).href)}); P.arreterArbre({pid: 999999}); setTimeout(() => console.log('vivant'), 400);`;
+    const vivant = spawnSync(process.execPath, ['--input-type=module', '-e', code], {env: {...sansOutils, PATH: T}, encoding: 'utf8', windowsHide: true});
+    essai('arreterArbre sans « taskkill » à lancer : Dérush reste en vie (avant : il s’arrêtait net)', vivant.status === 0 && /vivant/.test(vivant.stdout ?? ''), String(vivant.stderr).slice(-300));
+    // la corbeille de Windows : un dossier qu'elle ne peut pas prendre était effacé pour de bon, sans un mot (la demande
+    // est faite « sans question »), et Dérush l'annonçait « à la corbeille » ; il est refusé avant, et reste là
+    // « trouver » ne rend pas un programme posé dans le dossier courant (celui d'un montage, où une IA en bac à sable
+    // écrit ce qu'elle veut) avant celui du PATH : il était ensuite lancé hors du bac à sable
+    const piegeCourant = path.join(T, 'dossier courant');
+    fs.mkdirSync(piegeCourant);
+    for (const n of ['git.exe', 'nvidia-smi.exe', 'cmd.exe']) fs.copyFileSync(path.join(process.env.SystemRoot, 'System32', 'hostname.exe'), path.join(piegeCourant, n));
+    const codeTrouver = `const P = await import(${JSON.stringify(pathToFileURL(path.join(D, 'lib', 'plateforme.mjs')).href)}); console.log(JSON.stringify(['git', 'nvidia-smi', 'cmd'].map((n) => P.trouver(n))));`;
+    const trouves = JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', codeTrouver], {cwd: piegeCourant, encoding: 'utf8', windowsHide: true}).stdout || '[]');
+    essai('trouver : jamais le programme du dossier courant (avant : un « git.exe » ou un « nvidia-smi.exe » posé là passait devant celui du PATH), et celui du PATH est toujours trouvé',
+      trouves.length === 3 && trouves.every((f) => !String(f ?? '').toLowerCase().startsWith(piegeCourant.toLowerCase())) && /\\system32\\cmd\.exe$/i.test(trouves[2] ?? ''), trouves);
+    const {mettreDossierALaCorbeille} = await lib('plateforme.mjs');
+    const refusCorbeille = (d) => { try { mettreDossierALaCorbeille(d); return null; } catch (e) { return e.message; } };
+    const tropGros = path.join(T, 'projet plus gros que la corbeille');
+    fs.mkdirSync(tropGros);
+    fs.writeFileSync(path.join(tropGros, 'rush.bin'), Buffer.alloc(2 * 1024 * 1024));
+    process.env.DERUSH_ESSAI_CORBEILLE_MO = '1';
+    const refusGros = refusCorbeille(tropGros);
+    delete process.env.DERUSH_ESSAI_CORBEILLE_MO;
+    essai('un dossier plus gros que la corbeille : refusé, et il est toujours là (avant : effacé pour de bon)', /plus gros que la corbeille/.test(refusGros ?? '') && fs.existsSync(path.join(tropGros, 'rush.bin')), refusGros);
+    const parReseau = `\\\\localhost\\${tropGros[0]}$${tropGros.slice(2)}`;
+    if (fs.existsSync(parReseau)) {
+      const refusReseau = refusCorbeille(parReseau);
+      essai('un dossier sur un disque sans corbeille (ici par un chemin réseau) : refusé, et il est toujours là', /sans corbeille/.test(refusReseau ?? '') && fs.existsSync(path.join(tropGros, 'rush.bin')), refusReseau);
+    } else console.log('  (pas de partage réseau de ce disque ici : l’essai du disque sans corbeille est passé)');
+  }
   // hors Windows (ou pour un .exe), rien ne change : ni cmd.exe, ni interpréteur de commandes
   const l = preparerLancement('/usr/bin/env', ['a b'], {cwd: T, shell: true});
   essai(WINDOWS ? 'un .exe est lancé tel quel' : 'hors Windows : lancé tel quel, sans interpréteur de commandes', l.cmd === '/usr/bin/env' && l.args[0] === 'a b' && l.options.shell === false && l.options.cwd === T, l);
@@ -228,7 +278,20 @@ try {
   essai('DERUSH_ESSAI_SANS_DROITS (les essais) : ce dossier et ce qu’il contient comptent comme un tel disque, pas son voisin ni son parent',
     simules.join() === 'false,false,true,true' && gardeLesDroits(fauxDisque), simules);
   if (WINDOWS) essai('sous Windows, le disque du dossier d’essai dit son vrai format', /^[A-Za-z0-9]{2,12}$/.test(formatDuDisque(T)), formatDuDisque(T));
-  // ——— 3 ter. Le navigateur de rendu, par son vrai chemin ———
+  // ——— 3 ter. L'Explorateur, qui lit sa ligne de commande à sa façon ———
+  // Les guillemets autour du chemin seul, et Node qui n'y touche plus. Avec ceux de Node (autour de « /select, » et du
+  // chemin), l'Explorateur ouvrait « Documents » dès que le chemin avait un espace : « Mes vidéos », « Japon en été »…
+  const {commandeOuvrir, commandeMontrer} = await lib('plateforme.mjs');
+  const tel = {windowsVerbatimArguments: true};
+  const pareil = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const pieges = ['C:\\Users\\Hélène\\Vidéos\\Japon en été\\vidéos\\Le matin - TikTok.mp4', 'D:\\Japon,Tottori\\a.mp4', 'E:\\R&D 100% [v2]\\l’été.jpg', '\\\\nas\\Mes vidéos\\a.mp4'];
+  essai('« Afficher dans le dossier » sous Windows : le chemin seul entre guillemets (espace, virgule, « & », « % », crochets, disque réseau)',
+    pieges.every((f) => pareil(commandeMontrer(f, 'windows'), ['explorer', [`/select,"${f}"`], tel])), pieges.map((f) => commandeMontrer(f, 'windows')));
+  essai('… un chemin écrit avec des « / » arrive avec des « \\ », et un guillemet ne ferme jamais le chemin',
+    pareil(commandeMontrer('C:/Mes vidéos/a.mp4', 'windows')[1], ['/select,"C:\\Mes vidéos\\a.mp4"']) && pareil(commandeOuvrir('C:\\a" /root,"b', 'windows')[1], ['"C:\\a \\root,b"']), commandeOuvrir('C:\\a" /root,"b', 'windows'));
+  essai('… sur Mac, le Finder montre le fichier ; sous Linux, son dossier s’ouvre', pareil(commandeMontrer('/Users/h/Mes vidéos/a.mp4', 'mac'), ['open', ['-R', '/Users/h/Mes vidéos/a.mp4']])
+    && pareil(commandeMontrer('/home/h/Mes vidéos/a.mp4', 'linux'), ['xdg-open', ['/home/h/Mes vidéos']]), [commandeMontrer('/Users/h/a.mp4', 'mac'), commandeMontrer('/home/h/Mes vidéos/a.mp4', 'linux')]);
+  // ——— 3 quater. Le navigateur de rendu, par son vrai chemin ———
   // Remotion cherche son navigateur à partir du dossier courant, donc par le lien node_modules du dossier de travail :
   // sous Windows, ce chemin passe vite 260 caractères (le nom du projet y est deux fois) et le navigateur ne démarre
   // plus. Dérush le nomme donc partout par son vrai chemin, celui du moteur, qui est court (navigateurRendu, lib/rendu.mjs).

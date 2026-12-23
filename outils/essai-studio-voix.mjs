@@ -23,7 +23,7 @@ process.env.DERUSH_SUPPORT=path.join(d,'support');process.env.DERUSH_BIBLIOTHEQU
 process.env.DERUSH_SANS_MAJ='1';process.env.DERUSH_SANS_NAVIGATEUR='1';
 delete process.env.DERUSH_VOIX_RELAIS_URL;delete process.env.DERUSH_VOIX_RELAIS_CLE;
 const {Projet}=await import('../lib/projet.mjs');
-const {creerStudioVoix}=await import('../lib/seances-voix.mjs');
+const {creerStudioVoix,outilsVoixInvitees}=await import('../lib/seances-voix.mjs');
 const {creerPorte,clePorte,outilsServeur}=await import('../lib/porte-ia.mjs');
 const {creerCollecteVoix,empreinteVoix,GRACE_VOIX}=await import('../lib/studio-voix-web.mjs');
 const {FFMPEG,FFPROBE,lancer,renommer}=await import('../lib/outils.mjs');
@@ -53,7 +53,16 @@ async function fauxTunnel(cible){
 const projet=new Projet(path.join(d,'Premier')), autre=new Projet(path.join(d,'Autre'));
 const ctx={P:projet,file:{ajouter(){}}};
 const nouveauStudio=()=>creerStudioVoix(ctx,{intervalle:600000,...(!publicReel?{tunnel:fauxTunnel}:{})});
-ctx.studioVoix=nouveauStudio();
+// Pour le premier lien simulé, rendre la main avant que le nom soit publié. La suite passe par le vrai MCP.
+let publier, ouvertures=0;
+const premierRelais=async(base,signal,etape)=>{
+  ouvertures++;
+  etape('publication');
+  await new Promise(ok=>{publier=ok;});
+  signal.throwIfAborted();
+  return fauxTunnel(base);
+};
+ctx.studioVoix=!publicReel&&!heberge?creerStudioVoix(ctx,{tunnel:premierRelais,intervalle:600000}):nouveauStudio();
 let porte=creerPorte(ctx,{serveur:outilsServeur(ctx)}), session=null,appel=0;
 const serveur=http.createServer((q,s)=>porte.traiter(q,s)),base=await ouvre(serveur);
 async function rpc(method,params){
@@ -122,7 +131,33 @@ try{
   projet.d.espace='neutre';await assert.rejects(outil('retenir_preference_voix',preference));delete projet.d.espace;
   const sequence=projet.d.sequence;projet.d.sequence='V2';assert.equal((await outil('lire_prompteur')).texte,null);projet.d.sequence=sequence;
   console.log('✓ Script par vidéo, ton, respiration, découpage et découverte par MCP.');
-  const r=await outil('inviter_voix_off'),nom=r.seance;assert.equal((await outil('lister_seances_voix'))[0].seance,nom);
+  if(!publicReel&&!heberge){
+    const bilan=async()=> (await rpc('tools/call',{name:'lister_seances_voix',arguments:{}})).structuredContent;
+    for(let i=0;i<2;i++){
+      const attente=await outil('inviter_voix_off',{inclure_texte:true});
+      assert.equal(attente.en_attente,true);assert.equal(attente.etape,'publication');
+      assert(!('lien' in attente||'script' in attente||'seance' in attente));
+      assert.match(attente.message,/lister_seances_voix/);
+    }
+    assert.equal(ouvertures,1);assert.equal(ctx.studioVoix.occupe(),true);
+    const vide=await bilan();assert.deepEqual(vide.donnees,[]);assert.match(vide.texte,/publier/);
+    publier();
+    await attendre(()=>ctx.studioVoix.ouverture().etape==='pret','Le relais doit rester disponible sans créer de séance.');
+    const pret=await bilan();assert.deepEqual(pret.donnees,[]);assert.match(pret.texte,/répond en HTTPS/);
+    assert(!pret.texte.includes('://'));
+  }
+  let r=await outil('inviter_voix_off');
+  if(publicReel&&r.en_attente){
+    // Sur option explicite uniquement, garder le relais existant et attendre son verdict.
+    while(ctx.studioVoix.ouverture().en_cours)await pause(5000);
+    assert.equal(ctx.studioVoix.ouverture().etape,'pret',ctx.studioVoix.ouverture().message);
+    r=await outil('inviter_voix_off');
+  }
+  const nom=r.seance;assert.equal((await outil('lister_seances_voix'))[0].seance,nom);
+  if(!publicReel&&!heberge){
+    assert.equal(ouvertures,1);assert.deepEqual(ctx.studioVoix.ouverture(),{en_cours:false});
+    console.log('✓ Publication tardive par MCP, aucune invitation en arrière-plan, un seul relais repris sur demande.');
+  }
   assert.equal(r.hebergement,heberge?'permanent':'temporaire');
   let url=new URL(r.lien),invite=url.hash.slice(1).split('.')[1],origine=url.origin;
   const api=(suite='',method='GET',body,ancien)=>clientPublic(origine+'/seance/'+nom+suite,{method,headers:{Authorization:'Bearer '+invite,...(ancien?{'If-Match':ancien}:{})},body});
@@ -366,7 +401,14 @@ try{
     const perimee=path.join(registreP,randomBytes(16).toString('hex')+'.json'),ecritureCoupee=path.join(registreP,'coupee.json.1.tmp');
     fs.writeFileSync(perimee,JSON.stringify({id:path.basename(perimee,'.json'),projet:'ailleurs',etat:'fermee',expire:Date.now()-31*86400000,phrases:[]}));
     fs.writeFileSync(ecritureCoupee,'{');const ilYADeuxHeures=new Date(Date.now()-2*3600000);fs.utimesSync(ecritureCoupee,ilYADeuxHeures,ilYADeuxHeures);
-    studio.fermer();studio=ouvrirAtelier({intervalle:15});
+    studio.fermer();
+    let publierDeNouveau;
+    studio=ouvrirAtelier({intervalle:15,tunnel:async(base,_signal,etape)=>{
+      if(publierDeNouveau)return fauxTunnel(base);
+      etape('publication');
+      await new Promise(ok=>{publierDeNouveau=ok;});
+      return fauxTunnel(base);
+    }});
     const ouvertes=()=>studio.liste(pannes).filter(s=>s.etat==='ouverte');
     // Constats 3 et 6 — les liens déjà envoyés ne répondent plus, et la liste le dit sans attendre qu'on les redemande.
     assert.deepEqual(ouvertes().map(s=>s.seance).sort(),[bob.seance,cleo2.seance,relance.seance].sort());
@@ -374,6 +416,17 @@ try{
     await assert.rejects(telephone(bob));
     await attendre(()=>!fs.existsSync(perimee)&&!fs.existsSync(ecritureCoupee),'Le registre devait oublier la vieille séance et l’écriture restée en plan.');
     assert(fs.existsSync(path.join(registreP,cleo.seance+'.json'))); // fermée il y a un instant : elle reste visible
+    // Tant que l'on ne reprend pas expressément le lien, aucune ancienne adresse n'est remplacée.
+    const commandes=outilsVoixInvitees(()=>pannes,studio);
+    const adresses=()=>ouvertes().map(s=>JSON.parse(fs.readFileSync(path.join(registreP,s.seance+'.json'),'utf8')).adresse);
+    const avant=adresses();
+    const attenteLien=await commandes.lien_seance_voix({seance:bob.seance,qr:true,inclure_texte:true});
+    assert(attenteLien.donnees.en_attente&&!attenteLien.donnees.qr&&!attenteLien.donnees.lien&&!attenteLien.donnees.script);
+    assert(adresses().every((a,i)=>a===avant[i]));
+    publierDeNouveau();
+    await attendre(()=>studio.ouverture().etape==='pret','Le relais doit attendre une demande avant toute mise à jour.');
+    await pause(65); // plusieurs relèves, sans invitation automatique ni réécriture des adresses
+    assert(adresses().every((a,i)=>a===avant[i]));assert(ouvertes().every(s=>!s.en_ligne));
     // Un seul lien redemandé rouvre le relais : tous les liens ouverts retiennent la nouvelle adresse et la signalent,
     // jusqu'à ce que la personne invitée s'en serve.
     const bobVif=await studio.lien(pannes,bob.seance);
@@ -433,6 +486,46 @@ try{
     relaisDuJour=async()=>{throw Object.assign(new Error('Le relais HTTPS n’a pas répondu. Réessaie dans un instant.'),{relais:true});};
     await assert.rejects(studio.creer(coupure,une('Après la coupure')),/Le relais HTTPS n.a pas répondu\. Réessaie dans un instant\./);
     assert.deepEqual(studio.liste(coupure),[]);assert.equal(studio.occupe(),false);
+    // Un échec après le retour de la commande reste lisible et ne crée aucune séance.
+    let refuser;
+    relaisDuJour=async(_base,_signal,etape)=>{
+      etape('publication');
+      await new Promise((ok,ko)=>{refuser=ko;});
+    };
+    await assert.rejects(studio.creer(coupure,une('Différée')),e=>e.publication);
+    refuser(Object.assign(new Error('détail confidentiel'),{code:'ENOTFOUND'}));
+    await attendre(()=>!studio.occupe(),'Le relais défaillant devait être libéré.');
+    assert.equal(studio.ouverture().etape,'echec');assert.doesNotMatch(studio.ouverture().message,/confidentiel/);
+    assert.deepEqual(studio.liste(coupure),[]);
+    let coupe=false;
+    const interrompu=ouvrirAtelier({tunnel:async(_base,signal,etape)=>{
+      etape('publication');
+      await new Promise((ok,ko)=>signal.addEventListener('abort',()=>{coupe=true;ko(signal.reason);},{once:true}));
+    }});
+    await assert.rejects(interrompu.creer(coupure,une('Fermeture')),e=>e.publication);
+    interrompu.fermer();
+    await attendre(()=>coupe&&!interrompu.occupe(),'La fermeture doit interrompre le relais.');
+    assert.deepEqual(interrompu.liste(coupure),[]);
+    let reservationsFermees=0;
+    const sansSuite=ouvrirAtelier({dureeReserve:50,tunnel:async(_base,_signal,etape)=>{
+      etape('publication');
+      return {url:'https://relais.invalid',arreter(){reservationsFermees++;}};
+    }});
+    await assert.rejects(sansSuite.creer(coupure,une('Sans suite')),e=>e.publication);
+    await attendre(()=>!sansSuite.occupe(),'Un relais qui ne sert pas doit se refermer.');
+    assert.equal(reservationsFermees,1);assert.deepEqual(sansSuite.liste(coupure),[]);
+    assert.equal(sansSuite.ouverture().etape,'echec');
+    let couper;
+    const perdu=ouvrirAtelier({tunnel:async(_base,_signal,etape)=>{
+      etape('publication');
+      return {url:'https://relais.invalid',arreter(){},fermeture:new Promise(ok=>{couper=ok;})};
+    }});
+    await assert.rejects(perdu.creer(coupure,une('Coupée')),e=>e.publication);
+    await attendre(()=>perdu.ouverture().etape==='pret','La réservation doit apparaître.');
+    couper();
+    await attendre(()=>!perdu.occupe(),'La réservation doit disparaître après la coupure.');
+    assert.deepEqual(perdu.liste(coupure),[]);assert.equal(perdu.ouverture().etape,'echec');
+    console.log('✓ Échec tardif, fermeture, attente sans suite et relais coupé, aucune séance ni accès privé.');
     // Pendant l'ouverture, l'écran sait où elle en est (ici, le premier téléchargement du relais).
     let annonce;relaisDuJour=(base,_signal,surEtape)=>{surEtape('installation');annonce=studio.ouverture();return fauxTunnel(base);};
     const reprise=await studio.creer(coupure,une('Après la coupure'));
@@ -440,6 +533,16 @@ try{
     assert.deepEqual(studio.ouverture(),{en_cours:false});
     assert.match(fs.readFileSync(path.join(coupure.cache,'studio-voix-id'),'utf8'),/^[a-f0-9]{32}$/);
     assert.deepEqual(studio.liste(coupure).map(s=>s.seance),[reprise.seance]);
+    // Le même dossier ouvert sous une autre écriture (ici par un lien ; sous Windows, « c:\ » pour « C:\ ») garde ses
+    // séances. Une copie du projet, autre dossier au même identifiant, ne les voit toujours pas.
+    const parLien=path.join(d,'Coupure par un lien'),copie=path.join(d,'Coupure copiée');
+    let lie=true;try{fs.symlinkSync(coupure.racine,parLien,'junction');}catch{lie=false;} // un disque sans liens : la copie seule est essayée
+    if(lie){
+      assert.deepEqual(studio.liste(new Projet(parLien)).map(s=>s.seance),[reprise.seance]);
+      try{fs.unlinkSync(parLien);}catch{fs.rmdirSync(parLien);}
+    }
+    fs.cpSync(coupure.racine,copie,{recursive:true});
+    assert.deepEqual(studio.liste(new Projet(copie)),[]);
     // Constat 9 — le dossier du projet change de nom, puis le projet d'espace : ses séances le suivent.
     const nouveauNom=path.join(d,'Coupure déplacée');renommer(coupure.racine,nouveauNom);
     const deplace=new Projet(nouveauNom);ctxP.P=deplace;deplace.d.espace='clients';
@@ -463,6 +566,17 @@ try{
   const gardee=randomBytes(16).toString('hex'),chezElle=suite=>h+'/seance/'+gardee+suite,enRegie=suite=>h+'/regie/'+gardee+suite;
   assert.equal((await fetch(enRegie(''),{method:'PUT',headers:auth,body:JSON.stringify({...carte,phrases:lecture.phrases.slice(0,1)})})).status,201);
   assert.equal((await fetch(chezElle('/prise/0'),{method:'PUT',headers:{...auth,'If-Match':'-'},body:a})).status,200);
+  // Une fiche retenue un instant par un autre programme (sauvegarde, antivirus) pendant le ménage n'est pas une fiche
+  // absente : la séance, qui n'a pas bougé depuis hier, garde sa prise. Un dossier sans fiche du même âge part bien.
+  const dossierGardee=path.join(permanent,gardee),ficheGardee=path.join(dossierGardee,'fiche.json'),temoin=path.join(permanent,randomBytes(16).toString('hex'));
+  fs.mkdirSync(temoin);fs.utimesSync(temoin,hier,hier);fs.utimesSync(dossierGardee,hier,hier);
+  const lireVraiment=fs.readFileSync;let passage;
+  fs.readFileSync=(f,...reste)=>{if(f===ficheGardee)throw Object.assign(new Error('EBUSY: resource busy or locked'),{code:'EBUSY'});return lireVraiment(f,...reste);};
+  try{
+    passage=creerCollecteVoix({dossier:permanent,cle,heure:()=>date});
+    await attendre(()=>!fs.existsSync(temoin),'Le ménage devait enlever le dossier sans fiche.');await pause(80);
+  }finally{fs.readFileSync=lireVraiment;passage?.close();}
+  assert.equal((await(await fetch(enRegie('/prise/0'),{headers:auth})).arrayBuffer()).byteLength,a.length);
   const envoyee=await(await fetch(chezElle('/fin'),{method:'POST',headers:auth})).json();
   assert.equal(envoyee.etat,'envoyee');assert.equal(envoyee.garde_jusque,envoyee.expire+GRACE_VOIX);
   date+=8*86400000;assert.equal((await fetch(h+centre,{headers:auth})).status,410);

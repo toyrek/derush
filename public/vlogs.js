@@ -26,7 +26,7 @@ export function ouvrirRevueVlog({titre,url,nom,consulter,lancer,valider,retouche
   const resultat=zone.querySelector('.vg-note'),outils=zone.querySelector('.vg-outils'),revision=zone.querySelector('.vg-revision');
   if(retoucher)revision.innerHTML='<details><summary>Demander une retouche</summary><form><label>Correction souhaitée<textarea name="correction" maxlength="1200" placeholder="Par exemple, raccourcis l’introduction."></textarea></label><button class="vg-btn" type="submit">Envoyer la demande</button></form></details>';
   const validation=zone.querySelector('.vg-validation');
-  let enCours=false,minute,dernier,notePrete=false,priorites=[],boutonsAffiches=null;
+  let enCours=null,minute,dernier,notePrete=false,priorites=[],boutonsAffiches=null;
   /**
    * Valider et télécharger ne dépendent pas de la note : si aucune IA ne répond, la personne garde la main sur sa vidéo.
    * La zone n’est réécrite que si elle change, pour ne pas retirer un bouton sous le doigt à chaque relecture de la note.
@@ -40,7 +40,10 @@ export function ouvrirRevueVlog({titre,url,nom,consulter,lancer,valider,retouche
     if(boutons!==boutonsAffiches){boutonsAffiches=boutons;validation.innerHTML=boutons;}
   }
   async function lire(action=false){
-    if(enCours || !d.open)return;enCours=true;
+    // Une analyse demandée pendant une lecture de la note attend sa fin : ce clic ne faisait rien, sans un mot.
+    if(enCours && action)await enCours;
+    if(enCours || !d.open)return;
+    let fin;enCours=new Promise(ok=>{fin=ok;});
     try{
       const e=await (action?lancer(zone.querySelector('[name=moteur]').value,notePrete):consulter());
       if(!d.open)return;
@@ -60,7 +63,7 @@ export function ouvrirRevueVlog({titre,url,nom,consulter,lancer,valider,retouche
       }
       montrerValidation();
       clearTimeout(minute);if(travail)minute=setTimeout(()=>lire(),2300);
-    }catch(e){if(d.open)message.textContent=e.message;}finally{enCours=false;}
+    }catch(e){if(d.open)message.textContent=e.message;}finally{enCours=null;fin();}
   }
   zone.addEventListener('click',async ev=>{
     const b=ev.target.closest('[data-vg]');if(!b)return;

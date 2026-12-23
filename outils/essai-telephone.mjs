@@ -34,7 +34,8 @@ const BIBLIO = path.join(T, 'bibliotheque');
 const MAISON = path.join(T, 'maison');
 for (const d of [SUPPORT, BIBLIO, path.join(MAISON, 'Documents'), path.join(T, 'tmp')]) fs.mkdirSync(d, {recursive: true});
 Object.assign(process.env, {DERUSH_SUPPORT: SUPPORT, DERUSH_BIBLIOTHEQUE: BIBLIO, DERUSH_SANS_MAJ: '1', DERUSH_SANS_NAVIGATEUR: '1', DERUSH_DRIVE: path.join(T, 'pas-de-drive'),
-  HOME: MAISON, USERPROFILE: MAISON, TMPDIR: path.join(T, 'tmp'),
+  // (TEMP et TMP aussi : Windows ne lit pas TMPDIR, et le serveur d'essai faisait son ménage dans le vrai dossier temporaire)
+  HOME: MAISON, USERPROFILE: MAISON, TMPDIR: path.join(T, 'tmp'), TEMP: path.join(T, 'tmp'), TMP: path.join(T, 'tmp'),
   // la porte créée par le serveur de Dérush : cet ordinateur seul, un port libre
   DERUSH_TELEPHONE_HOTE: '127.0.0.1', DERUSH_TELEPHONE_PORT: '0'});
 for (const k of ['TREG_TOKEN', 'ELEVENLABS_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY']) delete process.env[k];
@@ -69,11 +70,18 @@ const VIDEO = path.join(T, 'film.mp4');
 fs.writeFileSync(VIDEO, Buffer.from(Array.from({length: 5000}, (_, i) => i % 251)));
 const recus = {ecrits: [], arrets: 0, images: []};
 const fausseSource = () => ({
-  etat: async () => ({ordinateur: 'Ordinateur d’essai', projet: {titre: 'Projet d’essai'}, travail: {titre: 'L’IA monte ta vidéo', etape: 'ia', depuis_s: Math.round(Date.now() / 1000) % 1000, pct: null}, file: null, fil: [], videos: []}),
+  etat: async () => ({ordinateur: 'Ordinateur d’essai', projet: {titre: 'Projet d’essai'}, travail: {titre: 'L’IA monte ta vidéo', etape: 'ia', depuis_s: Math.round(Date.now() / 1000) % 1000, pct: null}, file: null, fil: [], videos: [],
+    collecte: {id: 'c1', lien: 'https://drive.google.com/drive/folders/dossier-d-essai'}}),
   image: async (genre, a, b) => { recus.images.push([genre, a, b]); return genre === 'direct' && a === 'r1' ? IMAGE : genre === 'vue' && a === '3' ? IMAGE : null; },
   video: async (nom) => (nom === 'film-été.mp4' ? {chemin: VIDEO, nom} : null),
   affiche: async (nom) => (nom === 'film-été.mp4' ? IMAGE : null),
-  ecrire: async (texte) => { if (texte === 'déjà') throw new Error('L’IA travaille déjà sur ce projet.'); recus.ecrits.push(texte); return {ok: true, pendant: true}; },
+  ecrire: async (texte) => {
+    if (texte === 'déjà') throw new Error('L’IA travaille déjà sur ce projet.');
+    // deux pannes de l'ordinateur : ce que le système dit (un code, un chemin), et une phrase de Dérush qui porte un chemin
+    if (texte === 'panne') throw Object.assign(new Error('EPERM: operation not permitted, open \'D:/Montages/Projet secret/derush.json\''), {code: 'EPERM'});
+    if (texte === 'chemin') throw new Error('Fichier introuvable (/Users/lea/Projet secret/rush.mp4)');
+    recus.ecrits.push(texte); return {ok: true, pendant: true};
+  },
   arreter: async () => { recus.arrets++; return true; },
 });
 const CARTES = {lo0: [{address: '127.0.0.1', family: 'IPv4', internal: true}], en0: [{address: '192.168.1.23', family: 'IPv4', internal: false}, {address: 'fe80::1', family: 'IPv6', internal: false}]};
@@ -280,14 +288,21 @@ try {
   r = await demande(tel, '/api/ecrire', {methode: 'POST', jeton, corps: {message: 'Raccourcis la fin.'}});
   const arret = await demande(tel, '/api/arreter', {methode: 'POST', jeton, corps: {}});
   essai('coupé (le réglage de départ) : écrire et arrêter sont refusés, rien n’arrive à l’IA', r.code === 403 && arret.code === 403 && /regarder/.test(r.j.erreur) && recus.ecrits.length === 0 && recus.arrets === 0, [r.code, arret.code, recus]);
+  const sansDroit = (await demande(tel, '/api/etat', {jeton})).j;
+  essai('… un téléphone qui regarde seulement ne reçoit pas le dossier où déposer des prises', sansDroit.peut.ecrire === false && !('collecte' in sansDroit) && !JSON.stringify(sansDroit).includes('drive.google.com'), sansDroit);
   e = tel.regler({ecrire: true});
-  essai('« Écrire à l’IA depuis le téléphone » allumé : gardé dans le réglage, dit au téléphone', e.ecrire === true && reglage().ecrire === true && (await demande(tel, '/api/etat', {jeton})).j.peut.ecrire === true);
+  const avecDroit = (await demande(tel, '/api/etat', {jeton})).j;
+  essai('« Écrire à l’IA depuis le téléphone » allumé : gardé dans le réglage, dit au téléphone', e.ecrire === true && reglage().ecrire === true && avecDroit.peut.ecrire === true);
+  essai('… et le dossier de collecte lui est alors donné', avecDroit.collecte?.lien === 'https://drive.google.com/drive/folders/dossier-d-essai', avecDroit.collecte);
   r = await demande(tel, '/api/ecrire', {methode: 'POST', jeton, corps: {message: '  Raccourcis la fin.  '}});
   essai('… le message arrive à l’IA, sans ses espaces autour', r.code === 200 && r.j.ok === true && recus.ecrits.join() === 'Raccourcis la fin.', [r.j, recus.ecrits]);
   const vide = await demande(tel, '/api/ecrire', {methode: 'POST', jeton, corps: {message: '   '}});
   const pasTexte = await demande(tel, '/api/ecrire', {methode: 'POST', jeton, corps: {message: {a: 1}}});
   const deja = await demande(tel, '/api/ecrire', {methode: 'POST', jeton, corps: {message: 'déjà'}});
   essai('… un message vide est refusé ; ce que Dérush refuse est dit tel quel au téléphone', vide.code === 400 && pasTexte.code === 400 && deja.code === 409 && deja.j.erreur === 'L’IA travaille déjà sur ce projet.' && recus.ecrits.length === 1, [vide.code, pasTexte.code, deja]);
+  const panne = await demande(tel, '/api/ecrire', {methode: 'POST', jeton, corps: {message: 'panne'}});
+  const chemin = await demande(tel, '/api/ecrire', {methode: 'POST', jeton, corps: {message: 'chemin'}});
+  essai('… une panne de l’ordinateur n’est jamais dite telle quelle : ni son code, ni un chemin (« réessaie », et le détail reste sur l’ordinateur)', [panne, chemin].every((x) => x.code === 500 && /réessaie/.test(x.j?.erreur ?? '') && !/EPERM|Montages|Users|secret/.test(x.t)) && journal.some((l) => /EPERM/.test(l)) && recus.ecrits.length === 1, [panne.code, panne.t, chemin.code, chemin.t]);
   const sansJeton = await demande(tel, '/api/ecrire', {methode: 'POST', corps: {message: 'x'}});
   const parFormulaire = await demande(tel, '/api/ecrire', {methode: 'POST', jeton, brut: 'message=x', entetes: {'content-type': 'application/x-www-form-urlencoded'}});
   essai('… jamais sans jeton, jamais par le formulaire d’une autre page', sansJeton.code === 401 && parFormulaire.code === 415 && recus.ecrits.length === 1, [sansJeton.code, parFormulaire.code]);
@@ -451,6 +466,9 @@ try {
   essai('la conversation : qui parle, la version, la durée, une erreur ; un long texte est coupé', fil.length === 4 && fil[0].de === 'moi' && fil[1].de === 'ia' && fil[1].nom_ia === 'Codex' && fil[1].version === 2 && fil[1].texte.length === 6000 && fil[2].erreur === true && fil[2].nom_ia === 'Claude', fil.map((x) => ({...x, texte: x.texte.slice(0, 20)})));
   essai('… les pièces jointes sont comptées, jamais leur chemin ; un message écrit pendant le travail dit s’il est lu', fil[0].pieces === 1 && !JSON.stringify(fil).includes('/Users/') && fil[3].pendant === 'bientot', [fil[0], fil[3]]);
   essai('… les quatorze derniers échanges seulement', T_.filPourTelephone({echanges: Array.from({length: 40}, (_, k) => ({role: 'humain', texte: `m${k}`, quand: String(k)}))}).length === 14);
+  // claude/etat.json est dans le projet : un projet reçu, ou réécrit par une IA, ne doit rien faire afficher de son cru
+  const reecrit = T_.filPourTelephone({echanges: [{role: 'claude', texte: 'ok', quand: 'a', version: '<img src=x onerror=alert(1)>'}, {role: 'humain', texte: 'salut', quand: 'b', pieces: {length: '<b>gras</b>'}}, {role: 'claude', texte: 'ok', quand: 'c', version: 3}, {role: 'humain', texte: 'x', quand: 'd', pieces: ['J1', 'J2']}]});
+  essai('… une conversation réécrite dans le projet : la version reste un numéro, les pièces un compte, jamais un texte du fichier', !('version' in reecrit[0]) && !('pieces' in reecrit[1]) && reecrit[2].version === 3 && reecrit[3].pieces === 2 && !JSON.stringify(reecrit).includes('<'), reecrit);
 
   // ————————————————————————————————————————————————————————————————————————————————
   titre('La vraie source de Dérush, sur un projet jetable (en lecture seulement)');
@@ -563,6 +581,31 @@ try {
   const app = lire('public', 'app.js');
   essai('la page du téléphone ne met jamais son jeton dans une adresse, et n’exécute jamais un texte reçu', !/[?&]t=\$\{/.test(mobileJs) && !/location\.(hash|href|search)\s*=/.test(mobileJs) && !/\beval\(|new Function\(|document\.write\(/.test(mobileJs) && /'X-Derush-Telephone': jeton/.test(mobileJs));
   essai('… le code scanné quitte la barre d’adresse tout de suite', /history\.replaceState\(null, '', location\.pathname\)/.test(mobileJs));
+  essai('… ce qu’elle reçoit de la conversation passe par esc() avant l’affichage (la version, le nombre de pièces)', mobileJs.includes('version ${esc(x.version)}') && mobileJs.includes('${esc(x.pieces)} pièce'));
+  // la fenêtre de l'ordinateur, jouée sans navigateur : « Relier » que Dérush refuse (la demande a disparu entre-temps)
+  {
+    const notes = [];
+    const appels = [];
+    const gestes = {};
+    const feuille = {classList: {add() {}, toggle() {}, contains: () => true}, addEventListener(t, fn) { gestes[t] = fn; }, querySelector: () => null, querySelectorAll: () => []};
+    const documentAvant = globalThis.document;
+    globalThis.document = {getElementById: (id) => (id === 'feuille' ? feuille : null)};
+    try {
+      const {creerTelephone} = await import(pathToFileURL(path.join(D, 'public', 'telephone.js')).href);
+      const vu = {actif: true, ecoute: true, port: 4380, erreur: null, ecrire: false, adresses: [], adresse: '192.168.1.2', court: '192.168.1.2:4380', jumelage: {lien: 'x', chiffres: '123456', qr: null, expire_dans_s: 500},
+        demandes: [{id: 'd1', nom: 'Android · Chrome', nombre: '42', depuis_s: 3}], appareils: [{id: 'a1', nom: 'iPhone de Léa', relie_le: null, vu_le: null, en_ligne: false}], en_ligne: 0, pare_feu: null};
+      const fenetre = creerTelephone({note: (t, erreur = false) => notes.push([erreur, t]), esc: String, ic: () => '', feuille: () => feuille, fermerFeuille() {}, copierTexte() {},
+        api: async (methode, chemin) => { appels.push(`${methode} ${chemin}`); if (chemin === '/api/telephone/distance') return {phase: 'ferme', ecoute: false, appareils: [], demandes: [], en_ligne: 0}; if (chemin === '/api/telephone/repondre') throw new Error('Cette demande n’est plus là.'); return vu; }});
+      await fenetre.ouvrir();
+      await gestes.click({target: {closest: (s) => (s === '[data-tel]' ? {dataset: {tel: 'relier', id: 'd1'}} : null)}});
+      essai('la fenêtre de l’ordinateur : un « Relier » refusé par Dérush est dit, sans annoncer qu’un téléphone est relié', notes.length === 1 && notes[0][0] === true && !notes.some(([, t]) => /est relié/.test(t)), notes);
+      // passée à l'onglet « À distance » puis refermée : le code du Wi-Fi qu'elle a montré ne doit pas lui survivre
+      await gestes.click({target: {closest: (s) => (s === '[data-tel-mode]' ? {dataset: {telMode: 'distance'}} : null)}});
+      appels.length = 0;
+      feuille.avantFermeture(); // la fenêtre refermée ne relit plus rien
+      essai('… refermée depuis l’onglet « À distance », elle annule quand même le code du Wi-Fi', appels.includes('POST /api/telephone/fermer'), appels);
+    } finally { globalThis.document = documentAvant; }
+  }
   essai('… elle ne demande rien à un autre site (ni police, ni image, ni script)', !/https?:\/\//.test(mobileJs.replace(/\/\/[^\n]*/g, '')) && !/url\(\s*['"]?https?:/.test(mobileCss) && !/@import/.test(mobileCss));
   essai('… elle marche sur un téléphone d’il y a quelques années (pas de .at(), pas de attente au premier niveau)', !/\.at\(/.test(mobileJs) && !/^await /m.test(mobileJs) && !/structuredClone|replaceAll\(/.test(mobileJs));
   const classes = (css) => [...new Set([...css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{[^{}]*\}/g, '{}').matchAll(/\.([a-zA-Z][\w-]*)/g)].map((x) => x[1]))];

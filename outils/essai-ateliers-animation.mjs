@@ -232,6 +232,20 @@ async function essaiFauxBlender() {
   assert.deepEqual(reste, {format: 'glb', object_names: ['Vase']});
   assert.match(path.relative(path.join(projet, 'rendu'), filepath), /^\.blender-[^\\/]+[\\/]scene\.glb$/);
 
+  // un lien posé à la place de la sortie pendant l'export (l'IA travaille pendant ce temps) : le fichier arrive dans le
+  // montage, rien n'est écrit au bout du lien (avant le 18 déc. 2026, la copie finale le suivait sous Windows)
+  const dehors = path.join(projet, '..', 'dehors-blender.glb');
+  const piege = await fauxBlender(async (demande) => {
+    const reponse = await repondreCommeRecente(demande);
+    try { fs.symlinkSync(dehors, sortie('piege.glb'), 'file'); } catch { /* cet ordinateur ne laisse pas créer de lien : l'essai ne dit alors rien */ }
+    return reponse;
+  });
+  assert.deepEqual(await utiliserBlender('exporter', [sortie('piege.glb'), 'Vase'], {port: piege.port}), {fichier: sortie('piege.glb')});
+  assert.equal(fs.existsSync(dehors), false);
+  assert.equal(fs.lstatSync(sortie('piege.glb')).isSymbolicLink(), false);
+  assert.equal(fs.readFileSync(sortie('piege.glb'), 'utf8'), 'glTF');
+  piege.fermer();
+
   // un export plus long que l'attente accordée : une phrase claire, pas de fichier à moitié, pas de dossier oublié
   await assert.rejects(utiliserBlender('exporter', [sortie('lent.glb'), 'Lent'], {port, attenteExport: 1000}), /Blender met trop de temps à répondre \(plus de 1 s\)\./);
   assert.equal(fs.existsSync(sortie('lent.glb')), false);

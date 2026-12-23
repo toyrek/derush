@@ -292,6 +292,13 @@ export async function lancerPython(script, args) {
   let importe = null;
   try { T.lireFichierTranscription('vide.json', JSON.stringify({segments: []})); } catch (e) { importe = e; }
   essai('… et un fichier importé sans aucun mot aussi', /Aucun mot/.test(importe?.message ?? ''), importe?.message);
+  // une entrée vide (null) au milieu d'un fichier importé : elle est passée, le reste est lu
+  let troue = null;
+  try {
+    troue = [{words: [null, {text: 'Bonjour', start: 0.1, end: 0.5}]}, {segments: [null, {text: 'Bonjour à tous', start: 0, end: 2}]}, {segments: [{words: [null, {word: 'Bonjour', start: 0, end: 1}]}]}]
+      .map((d) => T.lireFichierTranscription('troué.json', JSON.stringify(d)).mots.length);
+  } catch (e) { troue = e; }
+  essai('une transcription importée avec une entrée vide se lit quand même', Array.isArray(troue) && troue.join() === '1,3,1', String(troue?.message ?? troue));
 
   await Dt.decoupesFichier(path.join(tmp, 'plan.mp4'), path.join(cache, 'decoupes-a'), 10, 20, () => {}, 25);
   await Dt.decoupesFichier(path.join(tmp, 'plan.mp4'), path.join(cache, 'decoupes-b'), 10, 20);

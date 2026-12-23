@@ -17,6 +17,10 @@ Object.assign(process.env, {DERUSH_CLAUDE: 'sans-claude-pendant-l-essai', DERUSH
 
 const D = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'derush-essai-maj-'));
+// le dossier temporaire de cet essai et des Dérush qu'il lance : sous Windows, TEMP et TMP (TMPDIR n'y est pas lu), sinon
+// le ménage que fait chaque serveur à son démarrage se faisait dans le vrai dossier temporaire de la personne
+process.env.TMPDIR = process.env.TEMP = process.env.TMP = path.join(T, 'tmp');
+fs.mkdirSync(process.env.TMPDIR, {recursive: true});
 const SUPPORT = path.join(T, 'support');
 process.env.DERUSH_SUPPORT = SUPPORT;
 const {trouverGit} = await import('../lib/plateforme.mjs');

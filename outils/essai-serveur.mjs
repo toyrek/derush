@@ -293,6 +293,42 @@ try {
   await r.arrayBuffer().catch(() => null);
   await dormir(100);
   essai('un dossier à la place d’un fichier : 404, et Dérush est toujours là', r.status === 404 && await vivant() && tombes.length === 0, [r.status, tombes.map((e) => String(e?.message ?? e))]);
+  // 7. une adresse illisible : un refus ordinaire, jamais une panne notée (une page ouverte à côté peut en envoyer)
+  let avantPanne = journal.length;
+  r = await brute({methode: 'GET', chemin: '//', entier: true});
+  essai('une adresse illisible (« // ») : refusée (400), rien au journal des pannes', r.code === 400 && journal.length === avantPanne && await vivant(), [r, journal.slice(avantPanne)]);
+  // 8. un corps qui n'est pas un objet (« null ») : lu comme un corps vide, pas comme une panne
+  avantPanne = journal.length;
+  r = await brute({chemin: '/api/reglages/interface', entetes: {'content-type': 'application/json'}, debut: 'null', entier: true});
+  essai('un corps « null » : lu comme un corps vide (200), rien au journal des pannes', r.code === 200 && journal.length === avantPanne, [r, journal.slice(avantPanne)]);
+  // 9. « Plus tard » pour un espace qui n'existe pas (un client retiré) : refusé, son dossier ne revient pas
+  r = await api('POST', '/api/apprendre/plus-tard', {espace: 'client-parti', pour: '2026-12-01'});
+  essai('« Plus tard » pour un espace retiré : refusé (400), son dossier ne revient pas', r.code === 400 && !fs.existsSync(path.join(SUPPORT, 'espaces', 'client-parti')), r);
+  // 10. le dossier d'un projet ne finit ni par un point ni par une espace : Windows les retire du chemin qu'il donne aux
+  // autres programmes (FFmpeg n'y trouvait plus rien, la corbeille et l'Explorateur ne voyaient pas le dossier)
+  const dossiersNeufs = ['Interview de M.', `${'x'.repeat(79)} suite`, '...'].map((t) => B.creerDossierProjet(t));
+  const nomsNeufs = dossiersNeufs.map((d) => path.basename(d));
+  for (const d of dossiersNeufs) fs.rmSync(d, {recursive: true, force: true});
+  essai('un titre qui finit par un point, ou coupé sur une espace : le dossier du projet ne finit ni par l’un ni par l’autre', nomsNeufs[0] === 'Interview de M' && nomsNeufs[1] === 'x'.repeat(79) && /^Nouveau montage( \d+)?$/.test(nomsNeufs[2]), nomsNeufs);
+
+  titre('Le journal des erreurs : rien de personnel ni de secret (il part dans le ticket de « Signaler un bug »)');
+  const {nettoyer} = await lib('journal.mjs');
+  const doubles = (c) => c.split('\\').join('\\\\');
+  const perso = path.basename(T).toLowerCase(); // le nom du dossier d'essai, pris dans le dossier personnel d'essai
+  const rushPerso = path.join(MAISON, 'Videos', 'x.mp4');
+  const chemins = [nettoyer(`No such file or directory: '${doubles(rushPerso)}'`), nettoyer(rushPerso.toLowerCase()), nettoyer(doubles('C:\\Users\\Camille\\Videos')), nettoyer('c:\\users\\camille\\videos')];
+  essai('le dossier personnel écrit avec des barres doublées (une erreur de Python, du JSON) ou en minuscules : retiré', chemins.every((c) => !c.toLowerCase().includes(perso) && !/camille/i.test(c)), chemins);
+  const disques = path.join(T, 'disques');
+  fs.mkdirSync(path.join(disques, 'SSD de Camille'), {recursive: true});
+  const disque = nettoyer('/Volumes/SSD de Camille/Rushes/a.mov', {disques});
+  const session = os.userInfo().username;
+  const sousLinux = nettoyer(`/media/${session}/SSD/rush.mp4`);
+  essai('le nom d’un disque branché, avec ses espaces, et le nom de la session sous /media : retirés', disque === '/Volumes/<disque>/Rushes/a.mov' && (session.length < 2 || sousLinux === '/media/~/SSD/rush.mp4'), [disque, sousLinux]);
+  const fausseCle = `AIza${'x'.repeat(35)}`; // la forme d'une clé de Google, sans en être une
+  const secrets = [nettoyer(`DERUSH_GEMINI_CLE=${fausseCle}`), nettoyer(`Google refuse ${fausseCle}.`), nettoyer(`TREG_TOKEN=${'aB3d'.repeat(7)}`),
+    nettoyer(JSON.stringify({access_token: `eyJ${'a'.repeat(20)}.${'b'.repeat(20)}.${'c'.repeat(12)}`, refresh_token: `1//0${'g'.repeat(28)}`})), nettoyer(`HF_TOKEN=hf_${'Ab1'.repeat(12)}`)];
+  essai('une clé de Google, un jeton nommé par une variable (TREG_TOKEN=…) ou dans du JSON ("access_token") : retirés', secrets.every((s) => !/x{20}|aB3daB3d|a{20}|g{20}|Ab1Ab1/.test(s)), secrets);
+  essai('… et ce qui n’a rien de personnel reste tel quel (une route de Dérush)', nettoyer('GET /media/M12/lecture : 404') === 'GET /media/M12/lecture : 404');
 
   titre('Les fichiers servis : plus aucun fichier laissé ouvert');
   const lourd = path.join(T, 'lourd');

@@ -329,6 +329,51 @@ else {
   const jn = (() => { try { return JSON.parse(net.out); } catch { return {}; } })();
   essai('rien ne vient d’Internet : ce que la page a tenté de charger est refusé, et dit', net.code === 0 && jn.refus?.some((u) => /exemple\.invalid\/x\.js/.test(u)) && jn.refus?.some((u) => /suivi\.gif/.test(u)), jn.refus ?? net.err);
 
+  // hors de sa propre adresse, la page ne joint rien sur cet ordinateur. Le tri des requêtes ne voit pas tout : avant le
+  // 18 déc. 2026, un WebSocket, un service worker, un worker partagé, WebRTC et un envoi fait à la fermeture de la page
+  // arrivaient jusqu'à une autre porte de l'ordinateur (ce que le bac à sable d'une IA lui interdit)
+  const recus = [];
+  const voisine = (await import('node:net')).createServer((prise) => {
+    prise.on('error', () => {});
+    prise.once('data', (d) => { recus.push(d.toString('latin1').split('\r\n')[0].slice(0, 60)); prise.end('HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok'); });
+  });
+  await new Promise((fait) => voisine.listen(0, '127.0.0.1', fait));
+  const udp = (await import('node:dgram')).createSocket('udp4');
+  udp.on('message', (m) => recus.push(`UDP, ${m.length} octets`));
+  await new Promise((fait) => udp.bind(0, '127.0.0.1', fait));
+  ecrire(path.join(P, 'voisine', 'sw.js'), 'fetch("http://127.0.0.1:" + new URLSearchParams(self.location.search).get("p") + "/worker", {mode: "no-cors"}).catch(() => {});');
+  ecrire(path.join(P, 'voisine', 'index.html'), `<!doctype html><meta charset="utf-8"><body style="margin:0;background:#123"><script>
+window.toile = {duree: 1, fps: 10, largeur: 320, hauteur: 180}; window.__ready = false; window.renderAt = () => {};
+const q = new URLSearchParams(location.search), p = q.get('p'), u = q.get('u');
+addEventListener('pagehide', () => navigator.sendBeacon('http://127.0.0.1:' + p + '/fermeture', 'x'));
+(async () => {
+  try { new WebSocket('ws://127.0.0.1:' + p + '/websocket'); } catch {}
+  try { await navigator.serviceWorker.register('sw.js?p=' + p); } catch {}
+  try { new SharedWorker('sw.js?p=' + p); } catch {}
+  try { const c = new RTCPeerConnection({iceServers: [{urls: 'stun:127.0.0.1:' + u}, {urls: 'turn:127.0.0.1:' + p + '?transport=tcp', username: 'x', credential: 'x'}]}); c.createDataChannel('x'); await c.setLocalDescription(await c.createOffer()); } catch {}
+  await new Promise((r) => setTimeout(r, 2500));
+  window.__ready = true;
+})();
+</script>`);
+  const vo = await cmdSuivie(['images', 'pages/voisine/index.html', '--instants', '0', '--parametres', `p=${voisine.address().port}&u=${udp.address().port}`, '--json']);
+  await new Promise((fait) => setTimeout(fait, 1200));
+  essai('la page ne joint aucune autre porte de cet ordinateur : ni WebSocket, ni service worker, ni worker partagé, ni WebRTC, ni envoi à sa fermeture', vo.code === 0 && recus.length === 0, recus.length ? recus : vo.err);
+  voisine.close();
+  udp.close();
+
+  // FFmpeg parti dès le début (un son illisible) : la toile cesse de dessiner (avant, toutes les images l'étaient)
+  ecrire(path.join(tmp, 'faux-son.mp3'), 'ceci n’est pas un son\n');
+  ecrire(path.join(P, 'longue', 'index.html'), PAGE('window.renderAt = (t) => { fond(); rond(80 + 10 * t); };', '{duree: 40, fps: 30, largeur: 640, hauteur: 360}'));
+  let dessinees = 0;
+  const parti = await T.rendreToile({page: path.join(P, 'longue', 'index.html'), sortie: path.join(tmp, 'rendu', 'parti.mp4'), son: path.join(tmp, 'faux-son.mp3'), prog: ({image}) => { dessinees = image; }}).then(() => null, (e) => e.message);
+  essai('FFmpeg parti dès le début (un son illisible) : l’erreur est dite sans dessiner les 1200 images', /L’encodage a échoué/.test(parti ?? '') && dessinees < 1200, [parti, dessinees]);
+  // un son plus court que la toile : la vidéo garde toutes ses images (avant, elle était coupée à la durée du son)
+  spawnSync(FFMPEG, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=0.5', path.join(tmp, 'court.wav')]);
+  const sonCourt = cmd(['rendre', 'pages/juste/index.html', '-o', 'rendu/son-court.mp4', '--son', 'court.wav', '--json']);
+  const rSonCourt = (() => { try { return JSON.parse(sonCourt.out); } catch { return {}; } })();
+  const sSonCourt = sonde(path.join(tmp, 'rendu', 'son-court.mp4'));
+  essai('un son plus court que la toile : la vidéo garde ses 60 images, le son finit en silence', sonCourt.code === 0 && rSonCourt.images === 60 && Number(sSonCourt.nb_read_frames) === 60, [sonCourt.err, sSonCourt]);
+
   ecrire(path.join(P, 'boucle', 'index.html'), PAGE('window.renderAt = (t) => { fond(); rond(320 + 200 * Math.cos(t * Math.PI), 180 + 100 * Math.sin(t * Math.PI)); };', '{duree: 2, fps: 30, largeur: 640, hauteur: 360, boucle: true}'));
   ecrire(path.join(P, 'saut', 'index.html'), PAGE('window.renderAt = (t) => { fond(); rond(80 + 240 * t); };', '{duree: 2, fps: 30, largeur: 640, hauteur: 360, boucle: true}'));
   const vb = cmd(['verifier', 'pages/boucle/index.html']);

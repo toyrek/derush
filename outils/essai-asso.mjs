@@ -102,6 +102,8 @@ essai('ce qui vient d’ailleurs est écarté : logo, images, vidéos ; un picto
   && louche.faits.length === 1 && louche.faits[0].icone === 'coeur' && louche.videos.length === 1 && louche.videos[0].titre === 'bonne', louche);
 essai('un logo de projet : un fichier de public/marque ou une image du site, rien d’autre', A.lireAsso({dons: {projets: [{slug: 'x', titre: 'P', lien: `${DON}collectes/x`, logo: '/marque/../../secret.png'}]}}).dons.projets[0].logo === null
   && A.lireAsso({dons: {projets: [{slug: 'x', titre: 'P', lien: `${DON}collectes/x`, logo: 'https://www.yabai.fr/images/logo.webp'}]}}).dons.projets[0].logo === 'https://www.yabai.fr/images/logo.webp');
+essai('le dossier ImageKit du site ne se quitte ni par « .. », ni par un sous-domaine', ['https://ik.imagekit.io/tnefgb1lg/../autre-compte/a.jpg', 'https://ik.imagekit.io/tnefgb1lg/%2e%2e/autre-compte/a.jpg', 'https://ik.imagekit.io/tnefgb1lg/x/../../autre-compte/a.jpg', 'https://x.ik.imagekit.io/tnefgb1lg/a.jpg'].every((src) => A.lireAsso({photos: [{src, legende: 'x'}]}).photos.length === 0)
+  && A.lireAsso({photos: [{src: 'https://ik.imagekit.io/tnefgb1lg/ok.jpg', legende: 'x'}]}).photos[0]?.src === 'https://ik.imagekit.io/tnefgb1lg/ok.jpg');
 essai('Revolut : une page de don de revolut.com, et rien d’autre', A.PAGE_REVOLUT.test(a.dons.revolut.lien) && a.dons.revolut.titre.length > 3 && a.dons.revolut.texte.length > 20
   && ['http://revolut.com/app/donations/549cad02-8123-4062-bda1-f84543750d7d', 'https://revolut.com.exemple.test/app/donations/549cad02-8123-4062-bda1-f84543750d7d', 'https://exemple.test/app/donations/549cad02-8123-4062-bda1-f84543750d7d',
     'https://revolut.com/app/donations/549cad02-8123-4062-bda1-f84543750d7d?vers=ailleurs', 'https://revolut.com/app/autre/549cad02-8123-4062-bda1-f84543750d7d', 'https://revolut.com/app/donations/pas-un-identifiant'].every((l) => !A.PAGE_REVOLUT.test(l)), a.dons.revolut);
@@ -124,6 +126,12 @@ essai('une image qui ne vient pas de HelloAsso n’est pas reprise', lues.find((
 essai('collecte ou don libre, reconnus à leur adresse', lues[0].genre === 'collecte' && lues.find((c) => c.slug === '2').genre === 'don');
 essai('aucun montant n’est repris (unité non établie)', lues.every((c) => !('goal' in c) && !('currentAmount' in c) && !('objectif' in c)));
 essai('une liste abîmée ne casse rien', A.lireCampagnes(null).length === 0 && A.lireCampagnes([null, 3, {url: 5}]).length === 0);
+essai('une page qui sort du dossier de l’association par une barre encodée (« ..%2f ») est écartée', [`${DON}..%2f..%2fautre%2fcollectes%2fpirate`, `${DON}..%2Fautre/collectes/pirate`, `${DON}..%5c..%5cautre`, `${DON}../autre/collectes/pirate`, `${DON}%2e%2e/autre/collectes/pirate`].every((url) => A.lireCampagnes([{slug: 'p', title: 'T', url}]).length === 0)
+  && A.lireCampagnes([{slug: 'p', title: 'T', url: `${DON}collectes/x?retour=a%2Fb`}]).length === 1);
+const finLue = (d) => A.lireCampagnes([{slug: 's', title: 'T', url: `${DON}collectes/s`, endDate: d}])[0].fin;
+essai('la date de fin : le jour seul, ou l’instant en ISO, jamais le texte du site tel quel', finLue('2027-01-30') === '2027-01-30' && finLue('demain') === null && finLue(null) === null
+  && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(finLue('2027-01-30 10:00:00')) && Date.parse(finLue('2027-01-30 10:00:00')) === Date.parse('2027-01-30 10:00:00')
+  && [finLue('2027-01-30 (<img src=x onerror=1>)')].every((f) => f === null || /^[\dTZ:.-]+$/.test(f)), ['2027-01-30 10:00:00', '2027-01-30 (<img src=x onerror=1>)'].map(finLue));
 
 site.campagnes = brut;
 let e = null;
@@ -146,6 +154,18 @@ essai('le site ne répond plus : la dernière liste connue sert, et c’est dit'
 fs.rmSync(path.join(process.env.DERUSH_SUPPORT, 'asso-campagnes.json'), {force: true});
 s = await A.soutien({force: true});
 essai('jamais lue et hors ligne : les projets de asso.json, sans planter', s.direct === false && s.dons.projets.length >= 1 && s.dons.projets[0].slug === 'la-6t-a-tottori-former-fabriquer-partir', s.dons.projets);
+// l'horloge de l'ordinateur était en avance quand la liste a été gardée, puis elle a été remise à l'heure
+fs.writeFileSync(path.join(process.env.DERUSH_SUPPORT, 'asso-campagnes.json'), JSON.stringify({le: Date.now() + 400 * 864e5, liste: []}));
+site.campagnes = brut;
+const avantFutur = site.appels;
+s = await A.soutien();
+essai('une liste gardée datée du futur est relue, pas gardée jusqu’à cette date', site.appels === avantFutur + 1 && s.direct === true && s.dons.projets.length === 2, {appels: site.appels - avantFutur, n: s.dons.projets.length});
+site.campagnes = [{slug: 'finie-avant', title: 'Finie en 2020', description: '', url: `${DON}collectes/finie-avant`, endDate: '2020-01-01 00:00:00'}, {...brut[0], endDate: dans(60)}];
+s = await A.soutien({force: true});
+essai('une collecte finie reste écartée quand le site écrit sa date avec une espace', s.dons.projets.map((p) => p.slug).join() === 'la-6t-a-tottori-former-fabriquer-partir', s.dons.projets.map((p) => [p.slug, p.fin]));
+essai('la bannière compte les mêmes jours que « Soutenir » : sur la date dite par HelloAsso, pas sur celle de asso.json', s.dons.projets[0].jours >= 58 && A.etatBanniere().projet?.jours === s.dons.projets[0].jours, [s.dons.projets[0].jours, A.etatBanniere().projet]);
+site.campagnes = null;
+fs.rmSync(path.join(process.env.DERUSH_SUPPORT, 'asso-campagnes.json'), {force: true});
 site.campagnes = [{slug: '9', title: 'Un autre don libre', description: '', url: `${DON}formulaires/9`}];
 s = await A.soutien({force: true});
 essai('le don libre a changé sur HelloAsso : Dérush prend celui qui est ouvert', s.dons.asso.lien === `${DON}formulaires/9` && s.dons.projets.length === 0, s.dons);

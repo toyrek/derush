@@ -284,7 +284,7 @@ export function creerPublication(o) {
     const mini = c ? `<span class="pp-couv-mini"><img src="/couverture?video=${encodeURIComponent(S.video)}&choisie=1&j=${JETON}&v=${quand}" alt=""></span>` : ic('image');
     const titre = c ? (c.source === 'miniature' ? esc(c.nom_image || 'Ta miniature') : c.source === 'image' ? 'Ton image' : `À ${temps(c.instant_s)}`) : x.couverture.instant_s != null ? `Conseillée à ${temps(x.couverture.instant_s)}` : 'Au choix';
     return `<div class="pp-carte pp-couv">${mini}<div><small>L’image de couverture</small><b>${titre}${x.couverture.texte ? ` · « ${esc(x.couverture.texte)} »` : ''}</b>
-      <p class="pp-couv-actions"><button class="btn petit${c ? '' : ' bleu'}" data-pa="couv-choisir">${ic('image')}${c ? 'Changer' : 'Choisir'}</button>${c ? `<button class="btn petit" data-pa="couv-montrer" title="Le fichier, rangé à côté de ta vidéo">${ic('dossier')}Le fichier</button>` : x.couverture.instant_s != null ? `<button class="btn petit" data-pa="voir-couverture" data-t="${esc(x.couverture.instant_s)}">${ic('oeil')}La voir</button>` : ''}</p>
+      <p class="pp-couv-actions"><button class="btn petit${c ? '' : ' bleu'}" data-pa="couv-choisir">${ic('image')}${c ? 'Changer' : 'Choisir'}</button>${c ? `<button class="btn petit" data-pa="couv-montrer" title="L’image est rangée à côté de ta vidéo">${ic('dossier')}Ouvrir l’emplacement du fichier</button>` : x.couverture.instant_s != null ? `<button class="btn petit" data-pa="voir-couverture" data-t="${esc(x.couverture.instant_s)}">${ic('oeil')}La voir</button>` : ''}</p>
       ${c ? '<p class="dim">Elle part avec ta publication ; sinon, pose-la toi-même dans l’app.</p>' : ''}</div></div>`;
   }
   function couvChoixHtml() {

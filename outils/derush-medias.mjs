@@ -111,7 +111,9 @@ try {
   if (sortie && fs.existsSync(sortie)) sortir(`« ${sortie} » existe déjà : choisis un nouveau nom.`);
   if (index && !['qwen', 'pe-av'].includes(moteur)) sortir('--index ne sert qu’à qwen et pe-av.');
   if (sortie) fs.mkdirSync(path.dirname(path.resolve(sortie)), {recursive: true});
-  const code = await R.lancerReperer([moteur, manifeste, ...(sortie ? ['--sortie', sortie] : []), ...(index ? ['--index', index] : [])]);
+  // la sortie part sous son chemin complet : la carte de profondeur est écrite par FFmpeg, qui lirait « file:..\..\x.mkv »
+  // comme un protocole et l'écrirait hors du dossier que le relais vient de vérifier (voir derush-toile)
+  const code = await R.lancerReperer([moteur, manifeste, ...(sortie ? ['--sortie', path.resolve(sortie)] : []), ...(index ? ['--index', index] : [])]);
   // profondeur : le JSON est déjà affiché (--sortie y est la vidéo), une ligne de plus le rendrait illisible
   if (code === 0 && sortie && moteur !== 'profondeur') ecrire(`${moteur} : le résultat est dans ${sortie}.`);
   process.exit(code);

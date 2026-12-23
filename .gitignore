@@ -16,3 +16,6 @@ Thumbs.db
 # essais
 /essais/
 /.derush/
+
+# pièces jointes des sessions d'IA (captures d'écran, audits) : jamais dans le dépôt, qui est public
+/.codex-attachments/

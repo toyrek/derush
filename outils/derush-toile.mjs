@@ -104,6 +104,10 @@ const nombre = (nom, {min = -Infinity, max = Infinity} = {}) => {
   return n;
 };
 const ecrire = (t) => process.stdout.write(`${t}\n`);
+// Un fichier donné à FFmpeg (la sortie, le son, la planche) part sous son chemin complet. Tel qu'écrit, FFmpeg lit
+// « file:… » ou « concat:… » comme un protocole : il ouvrait alors un autre fichier que celui que le relais venait de
+// vérifier (« -o file:..\..\x.mp4 » : pour le relais, x.mp4 du dossier de travail ; pour FFmpeg, deux dossiers au-dessus).
+const chemin = (f) => (f ? path.resolve(f) : f);
 // dans le bac à sable de Codex (sans relais), le bac à sable de Chrome ne démarre pas
 const bacASable = !!(process.env.CODEX_SANDBOX || process.env.DERUSH_RELAIS_JETON);
 const temps = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
@@ -175,7 +179,7 @@ try {
       const instants = String(opt('--instants') ?? '0').split(/[,; ]+/).filter(Boolean).map((x) => Number(x.replace(',', '.')));
       if (!instants.length || instants.some((x) => !Number.isFinite(x) || x < 0)) sortir('--instants attend des secondes séparées par des virgules (ex. : --instants 0.5,2,4.5).');
       const dossier = opt('-o') ?? opt('--sortie');
-      const planche = opt('--planche');
+      const planche = chemin(opt('--planche'));
       const echelle = nombre('--echelle', {min: 0.25, max: 4}) ?? 1;
       const transparent = drapeau('--transparent');
       const page = fichierDonne('la page', 'derush-toile images toile/index.html --instants 1,3');
@@ -203,13 +207,13 @@ try {
       }
       if (!r.ok) process.exit(2);
     } else {
-      const sortie = opt('-o') ?? opt('--sortie');
+      const sortie = chemin(opt('-o') ?? opt('--sortie'));
       if (!sortie) sortir('il manque la sortie (derush-toile rendre toile/index.html -o rendu/toile.mp4).');
       const o = {
         sortie, fps: nombre('--fps', {min: 1, max: T.LIMITES.fps}), duree: nombre('--duree', {min: 0.04, max: T.LIMITES.duree}),
         de: nombre('--debut', {min: 0, max: T.LIMITES.duree}) ?? 0, a: nombre('--fin', {min: 0, max: T.LIMITES.duree}),
         echelle: nombre('--echelle', {min: 0.25, max: 4}) ?? 1, flou: nombre('--flou', {min: 1, max: T.LIMITES.flou}) ?? 1, crf: nombre('--crf', {min: 0, max: 40}) ?? 14,
-        son: opt('--son'), transparent: drapeau('--transparent'), horloge: drapeau('--horloge'),
+        son: chemin(opt('--son')), transparent: drapeau('--transparent'), horloge: drapeau('--horloge'),
       };
       if (o.son && !fs.existsSync(o.son)) sortir(`son introuvable : ${o.son}.`);
       const page = fichierDonne('la page', 'derush-toile rendre toile/index.html -o rendu/toile.mp4');

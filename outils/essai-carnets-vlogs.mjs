@@ -73,7 +73,7 @@ function atelierFactice(nom) {
   }
   async function rediger(demande) {
     vu.appelsIA++;vu.demandes.push(demande);
-    if(pannes.ia)throw Error('Le service ne répond pas.');
+    if(pannes.ia)throw Error(typeof pannes.ia==='string'?pannes.ia:'Le service ne répond pas.');
     const {reperes,jour,retouche}=demande,numero=vu.appelsIA;
     const plan=(repere,secondes=3)=>({id:repere.id,rush:repere.rush,de:repere.de,a:Math.min(repere.a,repere.de+secondes)});
     return {auteur:'Conseiller d’essai',questions:['Quelle scène compte ?'],idees:[
@@ -81,12 +81,16 @@ function atelierFactice(nom) {
       {titre:'Récit '+jour+' B'+numero,angle:'La fin',plans:[plan(reperes.at(-1))]}]};
   }
   async function rendre(P,plans,{nom,signal}) {
-    vu.rendus.push({nom,plans:plans.length});
+    const videos=path.join(P.racine,'vidéos');
+    // « deja » : le MP4 de ce nom était là avant le rendu. Le vrai rendu le livrerait tel quel, sans monter les plans.
+    vu.rendus.push({nom,plans:plans.length,deja:fs.existsSync(path.join(videos,nom))});
     // Un montage lent ne finit que si on l’arrête, comme un long encodage que la personne interrompt.
     if(pannes.montageLent)await new Promise((_,ko)=>{signal.throwIfAborted();signal.addEventListener('abort',()=>ko(signal.reason),{once:true});});
     if(pannes.rendu)throw Error('ffmpeg a échoué (code 1) : Invalid data found when processing input');
-    const videos=path.join(P.racine,'vidéos');fs.mkdirSync(videos,{recursive:true});
+    fs.mkdirSync(videos,{recursive:true});
     fs.writeFileSync(path.join(videos,nom),'film '+nom);
+    // La personne arrête à l’instant où le rendu finit : le MP4 est écrit, sa version n’est jamais livrée.
+    if(pannes.arretApresRendu){pannes.arretApresRendu=false;atelier.c.agir(atelier.c.liste()[0].id,'arreter');}
     return fichierLivre(P,nom);
   }
   // pannes.note : « absente » quand aucune IA ne répond, « lente » quand l’analyse reste en cours.
@@ -268,7 +272,32 @@ async function essaiRedemarrage() {
     assert.deepEqual(restes.filter(reste=>fs.existsSync(reste)),[],'Les restes d’un arrêt brutal sont rangés au lancement suivant.');
   });
 }
+async function essaiVersionAbandonnee() {
+  await avecCarnet('abandon',async({pannes,vu,agir,carte,version,monter,fini,vue})=>{
+    const [x]=vue().idees;
+    await monter(x);
+    // Une retouche arrêtée à l’instant où son rendu finit : son MP4 est écrit, la version 2 n’est pas livrée.
+    pannes.arretApresRendu=true;agir('retoucher',{...version(x),texte:'Plus court.'});await fini();
+    assert.equal(carte(x).etat,'livree');assert.equal(carte(x).version.numero,1);
+    // La retouche suivante reprend le numéro 2 : elle ne doit pas trouver ce fichier, que le vrai rendu livrerait tel quel.
+    agir('retoucher',{...version(x),texte:'Autre chose.'});await fini();
+    assert.equal(carte(x).version.numero,2);
+    assert.equal(vu.rendus.at(-1).deja,false,'Le MP4 d’une version abandonnée ne doit pas être repris pour de nouveaux plans.');
+  });
+}
+async function essaiCheminDansUnePanne() {
+  await avecCarnet('chemin',async({pannes,agir,fini,vue})=>{
+    const {jour}=vue().jours[0];
+    // L’erreur d’une IA cite un fichier de l’ordinateur entre apostrophes, comme Node l’écrit sur Mac et sous Linux.
+    pannes.ia='Claude s’est arrêté sans répondre : ENOENT, open \'/Users/camille/Library/Application Support/Dérush/vlogs/jour.json\'.';
+    agir('proposer',{jour});await fini();pannes.ia=false;
+    assert.match(vue().avertissement,/propositions actuelles sont gardées/);
+    assert.ok(!/Users|camille/.test(vue().avertissement),'Un chemin du PC ne part ni vers le téléphone ni vers l’IA.');
+  });
+}
 const issues=[
+  ['une version abandonnée après son rendu n’est pas reprise par la suivante',essaiVersionAbandonnee],
+  ['un chemin du PC cité par une IA en panne ne quitte pas l’ordinateur',essaiCheminDansUnePanne],
   ['un MP4 déplacé n’arrête pas la file ; il se remonte ou s’écarte',essaiMp4Deplace],
   ['valider et télécharger sans note',essaiSansNote],
   ['un rush abîmé ou une IA en panne ne fait pas réécrire les idées',essaiIdeesGardees],

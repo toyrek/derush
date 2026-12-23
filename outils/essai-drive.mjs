@@ -164,7 +164,7 @@ export async function resolve(specifier, context, next) {
 register(pathToFileURL(path.join(B, 'crochets.mjs')).href);
 
 const DM = await import(pathToFileURL(path.join(D, 'lib', 'drive-medias.mjs')).href);
-const {etatDrive} = await import(pathToFileURL(path.join(D, 'lib', 'drive.mjs')).href);
+const {etatDrive, envoyerSurDrive} = await import(pathToFileURL(path.join(D, 'lib', 'drive.mjs')).href);
 const {Projet} = await import(pathToFileURL(path.join(D, 'lib', 'projet.mjs')).href);
 const {arreterEnfants} = await import(pathToFileURL(path.join(D, 'lib', 'outils.mjs')).href);
 
@@ -408,6 +408,41 @@ await essai('importer deux fois la même chose : rien n’est copié deux fois, 
   (encore.deja === 5 && encore.ajoutes.length === 0 && P.d.medias.length === 5 && fs.readdirSync(path.join(P.racine, 'rushes')).filter((n) => !n.startsWith('.')).length === 5) || {encore, n: P.d.medias.length});
 await essai('les routes de « Depuis mon Drive » laissent passer celles du serveur (/api/drive, « Envoyer sur mon Drive »)', async () =>
   (await appeler('GET', '/api/drive')).code === null && (await appeler('POST', '/api/drive/envoyer', {})).code === null && (await appeler('GET', '/api/drive/inconnue')).code === null);
+// « Envoyer sur mon Drive » : le dossier du projet ne finit ni par un point ni par une espace (sous Windows,
+// l'Explorateur et FFmpeg ne le verraient plus)
+{
+  const titreAvant = P.d.titre;
+  P.d.titre = 'Interview de M.';
+  const film = path.join(P.racine, 'vidéos', 'film.mp4');
+  fs.mkdirSync(path.dirname(film), {recursive: true});
+  fs.writeFileSync(film, 'une vidéo');
+  const envoi = envoyerSurDrive(P, film);
+  P.d.titre = titreAvant;
+  await essai('« Envoyer sur mon Drive » : un titre « Interview de M. » donne un dossier sans point final', () =>
+    (fs.existsSync(path.join(DRIVE, 'Dérush', 'Interview de M', 'film.mp4')) && !fs.readdirSync(path.join(DRIVE, 'Dérush')).some((n) => /[. ]$/.test(n)) && envoi.dossier.endsWith('Interview de M')) || {envoi, dossiers: fs.readdirSync(path.join(DRIVE, 'Dérush'))});
+}
+// pendant la copie d'un fichier du Drive (des minutes, s'il est à télécharger), un autre import range dans rushes/ un
+// fichier du même nom : il n'est pas remplacé
+{
+  const GLISSE = 'le rush que la personne vient de glisser dans la fenêtre';
+  const ecrire = fs.createWriteStream;
+  let pose = null;
+  fs.createWriteStream = (f, ...a) => {
+    if (String(f).endsWith('.derush-part')) { pose = String(f).replace(/\.derush-part$/, ''); fs.writeFileSync(pose, GLISSE); }
+    return ecrire(f, ...a);
+  };
+  try {
+    await DM.lancerImport(P, [R(`${JAPON}/Tokyo/IMG_0001.MOV`)], file, {lire: PLACE});
+    await attendre(() => DM.etatImport().etat !== 'en_cours', 60000);
+  } finally { fs.createWriteStream = ecrire; }
+  const apres = DM.etatImport();
+  if (!pose) console.log('   (ce disque clone les fichiers au lieu de les copier : essai sauté)');
+  else {
+    await essai('un fichier du même nom arrivé dans rushes/ pendant la copie n’est pas remplacé : celui du Drive prend un autre nom', () =>
+      (fs.readFileSync(pose, 'utf8') === GLISSE && apres.ajoutes.length === 1 && path.basename(P.d.medias.at(-1).chemin) === 'IMG_0001-2.MOV') || {apres, rushes: fs.readdirSync(path.join(P.racine, 'rushes'))});
+    fs.rmSync(pose, {force: true});
+  }
+}
 await essai('plus rien en route : Dérush peut se fermer ou se mettre à jour', () => DM.driveOccupe() === false);
 
 // la fin : les préparations légères lancées par l'import finissent avant l'effacement (seul le dossier de l'essai part)

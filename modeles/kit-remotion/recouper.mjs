@@ -219,20 +219,24 @@ coupes.forEach((c, k) => {
       de = Math.max(de, e0 - avant);
       a = Math.min(a, s0 + apres);
     }
-    images = Math.max(1, Math.round((a - de) * fps));
+    // la vitesse du plan (posée dans Dérush, gardée de l'original) : autant de secondes du rush par seconde du montage.
+    // Sans elle, un passage de 4 s d'un plan accéléré deux fois durait 4 s au lieu de 2, et le kit montrait 8 s du rush
+    const vitesse = !fixe && Number.isFinite(orig.vitesse) && orig.vitesse > 0 ? orig.vitesse : 1;
+    images = Math.max(1, Math.round(((a - de) / vitesse) * fps));
     const dureeS = images / fps;
+    const dureeRush = dureeS * vitesse;
     if (!fixe) {
       const fs2 = orig.source.fps || fps;
       it.source.entree = tempsSource(de, fs2);
-      it.source.sortie = tempsSource(de + dureeS, fs2);
+      it.source.sortie = tempsSource(de + dureeRush, fs2);
       it.fichier.debut_utile_s = arrondi(orig.fichier.debut_utile_s + (de - e0), 4);
-      it.fichier.fin_utile_s = arrondi(it.fichier.debut_utile_s + dureeS, 4);
+      it.fichier.fin_utile_s = arrondi(it.fichier.debut_utile_s + dureeRush, 4);
     } else {
       it.fichier.fin_utile_s = arrondi((orig.fichier.debut_utile_s ?? 0) + dureeS, 4);
     }
     // du temps de l'ancien montage vers le temps du rush, puis vers le nouveau montage
-    const versRush = (t) => e0 + (t - orig.debut.s);
-    const versNouveau = (tRush) => image / fps + (tRush - de);
+    const versRush = (t) => e0 + (t - orig.debut.s) * vitesse;
+    const versNouveau = (tRush) => image / fps + (tRush - de) / vitesse;
     if (orig.cadrage?.points?.length) {
       const pts = orig.cadrage.points.map((p) => ({...p, t: arrondi(versNouveau(versRush(p.t)))}));
       const d0 = image / fps;
@@ -243,7 +247,7 @@ coupes.forEach((c, k) => {
     // à défaut, ceux du plan d'origine
     const duRush = fixe ? null : motsDuRush(orig.source.id);
     const duPlan = (duRush ? duRush.mots.map((w) => ({...w, d: w.debut, f: w.fin})) : motsOrigine.mots.filter((w) => w.plan === id).map((w) => ({...w, d: versRush(w.debut), f: versRush(w.fin)})))
-      .filter((w) => (w.d + w.f) / 2 >= de && (w.d + w.f) / 2 < de + dureeS);
+      .filter((w) => (w.d + w.f) / 2 >= de && (w.d + w.f) / 2 < de + dureeRush);
     const recales = duPlan.map(({d, f: fin, plan, image_debut, image_fin, ...w}) => ({...w, debut: arrondi(Math.max(image / fps, versNouveau(d))), fin: arrondi(Math.min(image / fps + dureeS, versNouveau(fin)))}));
     const dit = phrase(recales.filter((w) => !w.evenement));
     it.texte = dit.length > 600 ? `${dit.slice(0, 600).replace(/\s+\S*$/, '')}… (la suite : ${duRush?.chemin ?? 'sous-titres/mots.json'})` : dit;
@@ -254,7 +258,7 @@ coupes.forEach((c, k) => {
       Object.assign(it.son, {avant_s: 0, apres_s: 0});
       delete it.son.silences;
     }
-    lignes.push(`  ${String(k + 1).padStart(2)}. ${nouvelId.padEnd(5)} ${fixe ? 'photo'.padEnd(17) : `${arrondi(de, 2)} → ${arrondi(de + dureeS, 2)} s`.padEnd(17)} ${arrondi(dureeS, 2)} s  ${it.texte ? `« ${it.texte.slice(0, 60)}${it.texte.length > 60 ? '…' : ''} »` : it.titre || orig.source.nom}`);
+    lignes.push(`  ${String(k + 1).padStart(2)}. ${nouvelId.padEnd(5)} ${fixe ? 'photo'.padEnd(17) : `${arrondi(de, 2)} → ${arrondi(de + dureeRush, 2)} s`.padEnd(17)} ${arrondi(dureeS, 2)} s  ${it.texte ? `« ${it.texte.slice(0, 60)}${it.texte.length > 60 ? '…' : ''} »` : it.titre || orig.source.nom}`);
   }
   it.debut = temps(image, fps);
   it.fin = temps(image + images, fps);

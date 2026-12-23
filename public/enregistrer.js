@@ -424,7 +424,10 @@ export function creerEnregistreur(o) {
       }
       if (a === 'go' && !prise && flux) {
         const bouton = $('[data-enr="go"]');
+        // changer de micro arrête le flux que la prise enregistre : la liste attend la fin de la prise (comme « Me filmer »)
+        const choixMicro = $('#enr-micro');
         bouton.disabled = true;
+        if (choixMicro) choixMicro.disabled = true;
         try {
           debut = montage ? lecture.t() : 0;
           prise = await demarrer('voix', flux, () => arreterVoix());
@@ -437,7 +440,7 @@ export function creerEnregistreur(o) {
           $('[data-enr="retoucher"]')?.setAttribute('disabled', '');
           horloge = setInterval(() => { $('#enr-temps').textContent = chrono((Date.now() - depart) / 1000); }, 250);
           if (lireCoche()) { lecture.sourdine(!!$('#enr-couper')?.checked); lecture.lire(); }
-        } catch (err) { prise = null; note(err.message, true); }
+        } catch (err) { prise = null; if (choixMicro) choixMicro.disabled = false; note(err.message, true); }
         bouton.disabled = false;
         return;
       }

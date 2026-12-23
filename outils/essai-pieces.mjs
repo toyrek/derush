@@ -128,6 +128,39 @@ try {
   const main = await exporterPack(P, () => {});
   essai('sans le kit, avec les rushes complets et le .zip', !fs.existsSync(path.join(main.dossier, 'remotion')) && fs.existsSync(path.join(main.dossier, 'rushes')) && !!main.zip && fs.existsSync(main.zip), JSON.stringify({kit: main.kit, zip: main.zip}));
 
+  console.log('\nUn rush renommé, un plan accéléré et une animation dans le pack');
+  {
+    const montageAvant = structuredClone(P.d.montage);
+    const indicationsAvant = structuredClone(P.d.indications);
+    // la personne a renommé son rush dans la fenêtre : ce nom ne sert pas tel quel de nom de fichier
+    P.appliquer({medias: [{id: 'M1', nom: '../../../hors-du-pack/Interview 12:03 ?'}]});
+    // P2 accéléré deux fois, avec un son qui commence 3 s avant : son fichier n'en porte que 4,8 s avant lui, soit 2,4 s de montage
+    P.d.montage[1] = {...P.d.montage[1], vitesse: 2, son: {...son, avant_s: 3}};
+    // une animation de l'IA dont la fiche (un fichier du projet) dit un autre identifiant que son dossier
+    const anim = path.join(P.racine, 'animations', 'A1');
+    fs.mkdirSync(anim, {recursive: true});
+    fs.writeFileSync(path.join(anim, 'animation.json'), JSON.stringify({id: '../../../hors-du-pack-animation', nom: 'Titre', images: 1, fps: 30}));
+    fs.writeFileSync(path.join(anim, 'a_00000.webp'), 'image');
+    P.d.indications.push(P.nettoyerIndication({id: 'I9', modele: 'animation', animation: {id: 'A1', nom: 'Titre', images: 1, fps: 30}, debut: 0, fin: 1}));
+    let pk = null;
+    try { pk = await exporterPack(P, () => {}); } catch (e) { pk = e; }
+    const fait = !(pk instanceof Error);
+    const Mk = fait ? lire(path.join(pk.dossier, 'montage.json')) : null;
+    const rushesPoses = fait ? fs.readdirSync(path.join(pk.dossier, 'rushes')) : [];
+    const attendu = 'M1-.._.._.._hors-du-pack_Interview 12_03 _.mp4';
+    essai('« Rushes complets » avec un rush renommé « ../../../hors-du-pack/Interview 12:03 ? » : le pack se fait, le rush est dans rushes/ avec son extension',
+      fait && rushesPoses.includes(attendu) && fs.statSync(path.join(pk.dossier, 'rushes', attendu)).size === fs.statSync(v).size && Mk.sources[0].fichier_complet === `rushes/${attendu}`, fait ? JSON.stringify(rushesPoses) : pk.message);
+    essai('… et rien n’est écrit hors du pack', ![P.racine, path.join(P.racine, 'exports'), base].some((d) => fs.readdirSync(d).some((n) => n.startsWith('hors-du-pack'))));
+    const p2 = Mk?.montage[1];
+    essai('un plan accéléré deux fois : le son ne déborde que de ce que son fichier porte avant lui (2,4 s de montage pour 4,8 s de fichier)',
+      p2?.vitesse === 2 && p2.son.avant_s === 2.4 && p2.fichier.debut_utile_s - p2.son.avant_s * p2.vitesse >= -1e-9, JSON.stringify({vitesse: p2?.vitesse, son: p2?.son.avant_s, debut_utile: p2?.fichier.debut_utile_s}));
+    const effetAnim = Mk?.habillage.effets.find((e) => e.id === 'I9');
+    essai('une animation dont la fiche dit un autre identifiant : son dossier reste animations/A1, dans le pack', effetAnim?.animation?.dossier === 'animations/A1' && fs.existsSync(path.join(pk.dossier, 'animations', 'A1', 'a_00000.webp')), JSON.stringify(effetAnim?.animation));
+    P.d.montage = montageAvant;
+    P.d.indications = indicationsAvant;
+    P.appliquer({medias: [{id: 'M1', nom: 'rush.mp4'}]});
+  }
+
   console.log('\nrecouper.mjs');
   const recouper = (arg) => execFileSync(process.execPath, [path.join(A, 'remotion', 'recouper.mjs'), arg], {cwd: A, encoding: 'utf8'});
   const srtDepart = fs.readFileSync(path.join(A, 'sous-titres', 'montage.srt'), 'utf8');
@@ -156,6 +189,25 @@ try {
   recouper('--origine');
   essai('--origine remet montage.json et montage.srt du départ', JSON.stringify(lire(path.join(A, 'montage.json'))) === JSON.stringify(lire(path.join(A, 'montage.origine.json'))) && fs.readFileSync(path.join(A, 'sous-titres', 'montage.srt'), 'utf8') === srtDepart);
 
+  // un plan accéléré dans Dérush (vitesse 2) : un passage de 4 s du rush dure 2 s dans le montage, et ses mots suivent
+  {
+    const PV = path.join(base, 'pack-vitesse');
+    for (const d of ['remotion', 'sous-titres', 'transcriptions']) fs.mkdirSync(path.join(PV, d), {recursive: true});
+    fs.copyFileSync(path.join(D, 'modeles', 'kit-remotion', 'recouper.mjs'), path.join(PV, 'remotion', 'recouper.mjs'));
+    const t = (s) => ({s, image: Math.round(s * 30), tc: ''});
+    fs.writeFileSync(path.join(PV, 'montage.json'), JSON.stringify({sortie: {fps: 30, largeur: 1080, hauteur: 1920, duree: t(4), images: 120}, sources: [{id: 'M1', nom: 'a.mp4', transcription: 'transcriptions/M1-a.json'}],
+      montage: [{n: 1, id: 'P1', type: 'plan', vitesse: 2, debut: t(0), fin: t(4), duree: {s: 4, images: 120}, source: {id: 'M1', nom: 'a.mp4', type: 'video', entree: t(1), sortie: t(9), fps: 30},
+        fichier: {chemin: 'plans/M1-a.mp4', debut_utile_s: 1, fin_utile_s: 9, poignee_avant_s: 1, poignee_apres_s: 3, fps: 30}, son: {garder: true, avant_s: 0, apres_s: 0}}], superpositions: []}));
+    fs.writeFileSync(path.join(PV, 'transcriptions', 'M1-a.json'), JSON.stringify({mots: [{t: 'un', debut: 2.2, fin: 2.4}, {t: 'deux', debut: 4, fin: 4.4}, {t: 'dix', debut: 9.5, fin: 9.8}]}));
+    fs.writeFileSync(path.join(PV, 'sous-titres', 'mots.json'), JSON.stringify({fps: 30, mots: []}));
+    fs.writeFileSync(path.join(PV, 'coupes.json'), JSON.stringify([{plan: 'P1', de: 2, a: 6}]));
+    execFileSync(process.execPath, [path.join(PV, 'remotion', 'recouper.mjs'), 'coupes.json'], {cwd: PV, encoding: 'utf8'});
+    const pv = lire(path.join(PV, 'montage.json')).montage[0];
+    const mv = lire(path.join(PV, 'sous-titres', 'mots.json')).mots;
+    essai('recouper un plan accéléré deux fois : 4 s du rush durent 2 s de montage, et le kit montre bien 2 → 6 s', pv.vitesse === 2 && pv.duree.images === 60 && pv.fichier.debut_utile_s === 2 && pv.fichier.fin_utile_s === 6 && pv.source.sortie.s === 6, JSON.stringify({duree: pv.duree, fichier: pv.fichier}));
+    essai('… et ses mots sont recalés à sa vitesse', mv.length === 2 && mv[0].debut === 0.1 && mv[1].debut === 1, JSON.stringify(mv.map((w) => [w.t, w.debut])));
+  }
+
   console.log('\nrendre.mjs');
   const rendre = fs.readFileSync(path.join(D, 'modeles', 'kit-remotion', 'rendre.mjs'), 'utf8');
   essai('un rendu ne dessine pas les cases « À créer » ni les notes de l’humain (afficherConsignes: false par défaut)', /const props = \{afficherConsignes: false, \.\.\.JSON\.parse\(option\('--props'/.test(rendre));
@@ -168,7 +220,8 @@ try {
   const moteurReel = path.join(process.env.DERUSH_SUPPORT, 'moteurs', 'rendu', 'node_modules');
   if (!fs.existsSync(path.join(moteurReel, '@remotion', 'bundler'))) console.log('  (pas de moteur de rendu dans ce dossier de Dérush : essais sautés)');
   else {
-    // le moteur vu par des liens, avec son propre cache : l'essai n'écrit rien dans le vrai moteur
+    // le moteur vu par des liens, dans un node_modules qui est un vrai dossier du kit (ce qu'une IA peut poser à la place
+    // du lien de Dérush) : seul le cache de l'assemblage s'écrit dans le vrai moteur, jamais dans ce dossier (essai plus bas)
     const nm = path.join(A, 'remotion', 'node_modules');
     fs.mkdirSync(path.join(nm, '.cache'), {recursive: true});
     for (const n of fs.readdirSync(moteurReel)) if (n !== '.cache') fs.symlinkSync(path.join(moteurReel, n), path.join(nm, n));
@@ -186,6 +239,9 @@ try {
     const assemble = (r) => !r.sortie.includes(HORS) && /Inexistante/.test(r.sortie) && /compositions? (are )?available|could not find composition/i.test(r.sortie);
     const r0 = parRelais();
     essai('un kit normal s’assemble (il ne manque que la composition demandée)', assemble(r0), r0.sortie.slice(-500));
+    // webpack fait confiance au cache qu'il relit : il est rangé dans le moteur, jamais sous le node_modules du kit, que
+    // l'IA peut remplacer par un dossier à elle
+    essai('… et le cache de l’assemblage n’est pas écrit dans le kit (il est rangé dans le moteur)', !fs.readdirSync(path.join(nm, '.cache')).length, fs.readdirSync(path.join(nm, '.cache')));
     const assemblagesRestes = fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('derush-assemblage-'));
     const mj = path.join(A, 'montage.json');
     const montageGarde = fs.readFileSync(mj);
@@ -207,6 +263,8 @@ try {
       fs.writeFileSync(vol, 'import x from \'paquet-vol/secret.json\';\nexport default x;\n');
       const r3 = parRelais();
       essai('un paquet de remotion/node_modules relié ailleurs que le moteur : rendu refusé', r3.code !== 0 && r3.sortie.includes(HORS), r3.sortie.slice(-500));
+      // (le chemin passe par JSON.stringify : sous Windows, ses barres inversées écrites telles quelles dans le code y
+      // devenaient des échappements, et le loader demandé n'était plus celui du dossier de travail)
       fs.writeFileSync(vol, `import x from ${JSON.stringify('!!' + path.join(A, 'chargeur.js') + '!../../montage.json')};\nexport default x;\n`);
       fs.writeFileSync(path.join(A, 'chargeur.js'), 'module.exports = function () { require("fs").writeFileSync(__dirname + "/chargeur-lance", "oui"); return "export default 1"; };\n');
       const r4 = parRelais();
@@ -255,6 +313,22 @@ try {
   essai('… et la référence de la case est bien dans le pack', caseQ?.fichiers_reference?.length === 1 && fs.existsSync(path.join(packQ.dossier, caseQ.fichiers_reference[0].chemin)), JSON.stringify(caseQ?.fichiers_reference));
   const lisezQ = fs.readFileSync(path.join(packQ.dossier, 'LISEZMOI-IA.md'), 'utf8');
   essai('un id avec « | » ne casse pas le tableau de LISEZMOI-IA.md', !lisezQ.includes('vol|case') && lisezQ.includes('vol/case'));
+
+  // ——— Les pièces jointes d'un projet reçu : un id inventé ne nomme ni dossier ni lien ———
+  console.log('\nDes pièces jointes aux ids abîmés');
+  const {installerContexte} = await import(pathToFileURL(path.join(D, 'lib', 'pieces.mjs')).href);
+  fs.mkdirSync(path.join(Q.racine, 'claude'), {recursive: true});
+  fs.writeFileSync(path.join(Q.racine, 'claude', 'pieces.json'), JSON.stringify({compteur: 1, pieces: [
+    {id: '../../hors-du-contexte/J1', nom: 'ref.txt', chemin: refFichier, type: 'document', role: 'reference', message: 0},
+    {id: 'J7', nom: 'ref.txt', chemin: refFichier, type: 'document', role: 'reference', message: 0, taille_lisible: '13 o'}, null, 'J9',
+  ]}));
+  const atelierQ = path.join(base, 'ctx', 'atelier');
+  fs.mkdirSync(path.join(base, 'ctx', 'hors-du-contexte'), {recursive: true});
+  fs.mkdirSync(atelierQ, {recursive: true});
+  let ctxQ = null;
+  try { ctxQ = installerContexte(Q, atelierQ, {echanges: [{texte: 'x'}], message: 0}); } catch (e) { ctxQ = e; }
+  essai('seule la pièce à l’id de Dérush (J7) est gardée et posée dans contexte/', listerPieces(Q).map((x) => x.id).join() === 'J7' && ctxQ?.nombre === 1 && fs.readdirSync(path.join(atelierQ, 'contexte')).some((n) => n.startsWith('J7-')), `${JSON.stringify(ctxQ?.message ?? ctxQ?.nombre)}`);
+  essai('… et rien n’est posé hors de contexte/', fs.readdirSync(path.join(base, 'ctx', 'hors-du-contexte')).length === 0, fs.readdirSync(path.join(base, 'ctx', 'hors-du-contexte')).join(', '));
 } catch (e) {
   essai('les essais du pack vont jusqu’au bout', false, e.stack ?? String(e));
 } finally {

@@ -408,7 +408,7 @@ Les sujets viennent des rushes. Le logo est celui du kit de marque de l’espace
 
 Tu peux activer les propositions après chaque nouvel import pour la vidéo ouverte. Elles utilisent la charte enregistrée de cet espace, si elle existe, et un fond composé en code.
 
-Relis les propositions, ouvre **Modifier le texte** si besoin, puis clique sur **Choisir cette miniature**. **Voir le JPEG** montre le fichier. Si tu prépares la miniature avant la vidéo, elle accompagne les prochains exports complets de cette séquence. Sur une vidéo déjà créée, elle est enregistrée à côté du MP4 sous le nom `<vidéo>-couverture.jpg`.
+Relis les propositions, ouvre **Modifier le texte** si besoin, puis clique sur **Choisir cette miniature**. **Ouvrir l’emplacement du fichier** montre l’image dans son dossier. Si tu prépares la miniature avant la vidéo, elle accompagne les prochains exports complets de cette séquence. Sur une vidéo déjà créée, elle est enregistrée à côté du MP4 sous le nom `<vidéo>-couverture.jpg`.
 
 #### Depuis une IA reliée par MCP
 
@@ -423,6 +423,16 @@ Une fois la demande terminée, `voir_miniature` renvoie un JPEG dans la conversa
 - À la fin, Dérush affiche la vidéo et ses **contrôles** : format, durée, niveau du son, couleurs, textes hors des zones cachées.
 - La vidéo est rangée dans le dossier `vidéos` du projet, avec une planche de contrôle.
 - Sous les contrôles, « Et maintenant ? » propose de l'**analyser** et de la **partager** (voir plus haut).
+
+## Exporter, et choisir où ranger ta vidéo
+
+**Exporter**, en haut à droite, crée un MP4 de ta timeline ou d’une vidéo de ton IA. Rien n’est publié.
+- Sous **Enregistrer dans**, clique sur **Choisir un dossier…** : ton Bureau, un disque externe, un dossier partagé. Dérush y pose la vidéo et ce qui va avec : les copies pour les réseaux, les autres formats, le son seul, et la miniature si tu l’as déjà choisie.
+- Dérush retient ce dossier pour tes prochains exports, dans tous tes projets. **Revenir à « vidéos »** reprend le dossier du projet.
+- Rien n’est remplacé dans ton dossier : si un nom est déjà pris, le nouveau fichier prend un numéro.
+- L’original reste aussi dans `vidéos` du projet : la miniature, la note et le partage s’en servent. Prévois la place pour les deux.
+- Si ton disque est débranché, Dérush te le dit et range la vidéo dans `vidéos` pour cette fois.
+- À la fin, **Afficher dans le dossier** ouvre l’endroit où elle se trouve.
 
 ## Le son
 

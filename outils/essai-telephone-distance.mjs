@@ -1,7 +1,9 @@
 // L'accès à distance du téléphone, sur deux projets jetables. Le relais est simulé, sauf avec DERUSH_ESSAI_RELAIS_PUBLIC=1.
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import {EventEmitter} from 'node:events';
 import fs from 'node:fs';
+import http2 from 'node:http2';
 import os from 'node:os';
 import path from 'node:path';
 import {setTimeout as attendre} from 'node:timers/promises';
@@ -257,4 +259,72 @@ await test('L’ouverture de l’accès à distance : ses étapes, ses pannes', 
     await telephone.agir('eteindre');
     assert.deepEqual(telephone.resume(), {actif: false, en_ligne: 0, recents: 0});
   });
+});
+
+// Huit téléphones au plus : le neuvième prend la place du plus ancien, qui n'est plus relié. Ses alertes de vlogs
+// doivent s'arrêter avec lui. Le service de notification est remplacé par un faux : rien ne sort de cet ordinateur.
+await test('À neuf téléphones, le plus ancien laisse sa place et ne reçoit plus d’alerte de vlog', async (t) => {
+  const envois = [];
+  const vraieConnexion = http2.connect;
+  http2.connect = (origine) => Object.assign(new EventEmitter(), {destroy() {}, setTimeout() {}, request(entetes) {
+    envois.push(origine + entetes[':path']);
+    const demande = new EventEmitter();
+    demande.end = () => setImmediate(() => demande.emit('response', {':status': 201}));
+    return demande;
+  }});
+  t.after(() => { http2.connect = vraieConnexion; });
+  let livrer = null; // ce que les carnets appellent quand un vlog est livré
+  const source = {...sourceDerush({P: null, porteTete: 0}, {ouvrirProjet: () => {}, demander: async () => ({ok: true})}),
+    vlogs: {ecouter: (fn) => { livrer = fn; return () => { livrer = null; }; }, sommaire: () => ({nombre: 0, a_revoir: 0, dernieres: []}), liste: () => []}};
+  const hote = 'essai-alertes.trycloudflare.com';
+  let origine = null;
+  const telephone = creerTelephoneDistant({source, eveil: () => {}, tunnel: async (o) => { origine = o; return {url: `https://${hote}`, fermeture: new Promise(() => {}), arreter: () => {}}; }});
+  t.after(() => telephone.fermer());
+  await telephone.agir('allumer', {ecrire: true});
+  await attendreEtat(() => telephone.etat().jumelage);
+  const demander = (chemin, corps = null, jeton = null) => fetch(origine + chemin, {
+    method: corps ? 'POST' : 'GET', signal: AbortSignal.timeout(20000), ...(corps ? {body: JSON.stringify(corps)} : {}),
+    headers: {Host: hote, 'X-Forwarded-Proto': 'https', ...(corps ? {'Content-Type': 'application/json'} : {}), ...(jeton ? {'X-Derush-Telephone': jeton} : {})},
+  });
+  async function relier() {
+    await telephone.agir('jumelage');
+    const code = new URLSearchParams(new URL(telephone.etat().jumelage.lien).hash.slice(1)).get('j');
+    const moi = crypto.randomBytes(18).toString('base64url');
+    await demander('/api/jumeler', {moi, code});
+    await telephone.agir('repondre', {demande: telephone.etat().demandes[0].id, accepter: true});
+    return (await (await demander('/api/jumeler', {moi})).json()).jeton;
+  }
+  const abonnement = (nom) => ({endpoint: `https://web.push.apple.com/${nom}`, keys: {p256dh: crypto.createECDH('prime256v1').generateKeys().toString('base64url'), auth: crypto.randomBytes(16).toString('base64url')}});
+  const premier = await relier();
+  assert.equal((await demander('/api/alerte-vlogs', {abonnement: abonnement('premier')}, premier)).status, 200);
+  let dernier = null;
+  for (let k = 0; k < 8; k++) dernier = await relier();
+  assert.equal((await demander('/api/alerte-vlogs', {abonnement: abonnement('dernier')}, dernier)).status, 200);
+  assert.equal(telephone.etat().appareils.length, 8);
+  assert.equal((await demander('/api/etat', null, premier)).status, 401);
+  livrer();
+  await attendreEtat(() => envois.length);
+  await attendre(100);
+  assert.deepEqual(envois, ['https://web.push.apple.com/dernier']);
+});
+
+// Le lien de suivi (lib/projection.mjs) est ouvert depuis une conversation : certaines apps lui ajoutent leur
+// paramètre (« ?utm_source=… ») avant le « # ». La page doit s'ouvrir quand même, sans rien ouvrir de plus.
+await test('Le lien de suivi s’ouvre même quand l’app de discussion lui ajoute un paramètre', async (t) => {
+  const {creerProjection} = await import('../lib/projection.mjs');
+  const hote = 'essai-projection.trycloudflare.com';
+  let origine = null;
+  const projection = creerProjection({source: {etat: async () => ({projet: null})}, actuelle: () => true, retoucher: async () => ({}),
+    tunnel: async (o) => { origine = o; return {url: `https://${hote}`, fermeture: new Promise(() => {}), arreter: () => {}}; }});
+  t.after(() => projection.fermer());
+  const invitation = await projection.ouvrir({id: 'c'.repeat(24), titre: 'Essai', P: {d: {montage: [], sortie: {fps: 30}}}}, {minutes: 5});
+  assert.ok(invitation.lien.startsWith(`https://${hote}/#`));
+  const lire = (chemin) => fetch(origine + chemin, {signal: AbortSignal.timeout(20000), headers: {Host: hote}});
+  for (const chemin of ['/', '/?utm_source=chatgpt.com', '/?fbclid=abc']) {
+    const r = await lire(chemin);
+    assert.equal(r.status, 200, chemin);
+    assert.match(await r.text(), /<title>Le montage en direct · Dérush<\/title>/);
+  }
+  // le paramètre n'ouvre rien de plus : l'état demande toujours le billet du lien
+  assert.equal((await lire('/etat?utm_source=chatgpt.com')).status, 403);
 });

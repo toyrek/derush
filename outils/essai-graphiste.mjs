@@ -184,6 +184,13 @@ delete process.env.FAUX_MODE;
 let sansCodex = null;
 try { await G.dessiner(G.lireArguments(['un chat'], {atelier: A}), {codex: null}); } catch (e) { sansCodex = e.message; }
 essai('sans Codex branché : dit où le brancher', /Connexions/.test(sansCodex ?? ''), sansCodex);
+// la sortie est acceptée (son dossier n'existe pas encore) ; pendant que ChatGPT dessine, un lien vers ailleurs prend sa place
+const dPiege = G.lireArguments(['un chat', '-o', 'remotion/public/ia/piege/chat.png'], {atelier: A});
+fs.symlinkSync(DEHORS, path.join(A, 'remotion', 'public', 'ia', 'piege'), 'junction');
+process.env.FAUX_IMAGES = path.join(IMG, 'opaque.png');
+let piege = null;
+try { await G.dessiner(dPiege, {codex: FAUX}); } catch (e) { piege = e; }
+essai('un lien posé à la place d’un dossier de la sortie pendant le dessin : l’image ne sort pas du dossier de travail', piege?.genre === 'arguments' && !fs.existsSync(path.join(DEHORS, 'chat.png')), piege?.message ?? `aucun refus ; écrit dehors : ${fs.existsSync(path.join(DEHORS, 'chat.png'))}`);
 
 console.log('La commande derush-image');
 const lancer = (argv, env = {}, cwd = A) => new Promise((ok) => {
