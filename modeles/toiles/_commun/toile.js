@@ -2,6 +2,7 @@
 // Une toile est une page qui dessine exactement l'instant t : window.renderAt(t). Rien ici ne lit l'horloge : le même
 // t donne toujours la même image. Importe ce qu'il te faut :
 //   import {preparer, pret, avancee, rampe, courbes, bezier, ressort, graine, alea, bruit, tenu, battements} from './toile.js';
+// Pour donner du poids et de la vie : ressortDe, poses, traine, secousse, volume, saut.
 
 /** Garde v entre min et max. */
 export const borne = (v, min = 0, max = 1) => Math.min(max, Math.max(min, v));
@@ -70,6 +71,110 @@ export function ressort(s, {amorti = 1, frequence = 2.2} = {}) {
   const r = Math.sqrt(z * z - 1);
   const a = -w * (z - r), b = -w * (z + r);
   return 1 - (b * Math.exp(a * s) - a * Math.exp(b * s)) / (b - a);
+}
+
+/**
+ * Un ressort réglé comme on y pense : la durée du geste à l'œil, et sa part de rebond (0 se pose, 0,3 rebondit un peu,
+ * 0,6 joue). S'emploie avec ressort() : ressort(t - 1, ressortDe({duree: 0.5, rebond: 0.3})).
+ * Ces deux réglages sont ceux de Motion (motiondivision/motion, licence MIT) : visualDuration et bounce.
+ */
+export const ressortDe = ({duree = 0.5, rebond = 0} = {}) => ({amorti: borne(1 - rebond, 0.05, 1), frequence: 1 / (1.2 * Math.max(0.01, duree))});
+
+/**
+ * Des poses qui s'enchaînent, reliées par un ressort : poses(t, [[0, 0], [1.2, 0.4], [1.5, -0.2]], {frequence: 3, amorti: 0.6}).
+ * Une pose = [instant, valeur], dans l'ordre du temps ; la valeur est un nombre, ou une liste ([x, y, z]). Une pose qui
+ * arrive avant la fin de la précédente garde son élan, comme un vrai corps. Un troisième élément change le ressort de
+ * cette pose seule : [2, 1, {frequence: 6}].
+ */
+export function poses(t, liste, reglage = {}) {
+  const depart = liste[0][1];
+  const plusieurs = Array.isArray(depart);
+  let v = plusieurs ? [...depart] : depart;
+  for (let i = 1; i < liste.length && t > liste[i][0]; i++) {
+    const [debut, valeur, propre] = liste[i];
+    const avant = liste[i - 1][1];
+    const p = ressort(t - debut, propre ? {...reglage, ...propre} : reglage);
+    if (plusieurs) v = v.map((x, k) => x + (valeur[k] - avant[k]) * p);
+    else v += (valeur - avant) * p;
+  }
+  return v;
+}
+
+/**
+ * Un bout souple qui suit avec du retard, puis dépasse et se calme (une oreille, une queue, un fil, une caméra portée) :
+ * traine((s) => tete(s), t, {frequence: 3, amorti: 0.35}). `f` rend un nombre ou une liste, pour n'importe quel instant,
+ * même avant 0. C'est la réponse d'un ressort accroché à f, relue depuis son passé récent : toujours une fonction de t.
+ */
+export function traine(f, t, {frequence = 3, amorti = 0.4, pas = 1 / 120} = {}) {
+  const w = 2 * Math.PI * frequence;
+  const z = borne(amorti, 0.1, 0.99);
+  const wd = w * Math.sqrt(1 - z * z);
+  const n = Math.ceil(Math.min(3, 4.6 / (z * w)) / pas);   // au-delà, il ne reste qu'un centième du mouvement
+  let somme = 0;
+  let total = null;
+  for (let i = 0; i < n; i++) {
+    const s = (i + 0.5) * pas;
+    const poids = Math.exp(-z * w * s) * Math.sin(wd * s);
+    const v = f(t - s);
+    somme += poids;
+    if (Array.isArray(v)) total = v.map((x, k) => (total?.[k] ?? 0) + x * poids);
+    else total = (total ?? 0) + v * poids;
+  }
+  return Array.isArray(total) ? total.map((x) => x / somme) : total / somme;
+}
+
+/** Un choc qui s'éteint, de part et d'autre de zéro, à partir de s = 0 : une caméra secouée, une antenne qui vibre. */
+export const secousse = (s, {vif = 5, eteint = 9} = {}) => (s <= 0 ? 0 : Math.exp(-eteint * s) * Math.sin(2 * Math.PI * vif * s));
+
+/** Un corps qui s'étire ou s'écrase en gardant son volume : volume(0.8) rend [largeur, hauteur, profondeur]. */
+export const volume = (hauteur) => { const c = 1 / Math.sqrt(Math.max(0.05, hauteur)); return [c, hauteur, c]; };
+
+/** Le poids se lit dans le temps : un corps léger prend peu d'élan, reste en l'air et s'écrase à peine ; un lourd, l'inverse. */
+export const POIDS = {
+  leger: {elan: 0.22, vol: 0.62, ecrase: 0.86, vif: 3.6, eteint: 8},
+  moyen: {elan: 0.32, vol: 0.52, ecrase: 0.78, vif: 3.2, eteint: 8},
+  lourd: {elan: 0.46, vol: 0.42, ecrase: 0.68, vif: 2.6, eteint: 7},
+};
+/**
+ * Un saut et son poids. saut(t, {debut: 1, haut: 0.4, poids: 'leger'}) rend :
+ *   p       l'avancée du trajet au sol, de 0 à 1 (pour sauter d'un endroit à un autre) ;
+ *   y       la hauteur ; vol : de 0 à 1 pendant le vol, sinon null ;
+ *   etire   la hauteur du corps (1 au repos), à donner à volume() ;
+ *   plie    les jambes : 0 tendues, 1 accroupies.
+ * tempsSaut(…) rend {decolle, touche} : les instants du départ et du contact, pour un son, une poussière, une secousse.
+ */
+export function tempsSaut({debut = 0, poids = 'leger', ...propre} = {}) {
+  const r = {...(POIDS[poids] ?? POIDS.leger), ...propre};
+  return {...r, debut, decolle: debut + r.elan, touche: debut + r.elan + r.vol};
+}
+export function saut(t, reglage = {}) {
+  const {debut, decolle, touche, elan, vol, ecrase, vif, eteint} = tempsSaut(reglage);
+  const haut = reglage.haut ?? 0.4;
+  const vitesse = 4 * haut / vol;         // celle du départ et du contact, en hauteurs par seconde
+  const tendu = 1 + (1 - ecrase) * 0.9 * Math.min(1, vitesse / 5);   // le corps au départ et juste avant le contact : un petit saut l'étire peu
+  const tasse = 1 - (1 - ecrase) * 0.6;   // dans l'élan, ce sont les jambes qui plient : le corps ne s'écrase vraiment qu'à la chute
+  if (t <= debut) return {p: 0, y: 0, vol: null, etire: 1, plie: 0};
+  if (t < decolle) {
+    // l'élan : descendre sans se presser, puis se détendre d'un coup, à une vitesse proche de celle du départ
+    const u = (t - debut) / elan;
+    const fin = 1 - borne(2 * (tendu - tasse) / (1.5 * vitesse * elan), 0.28, 0.6);
+    const bas = u < fin ? Math.sin(u / fin * Math.PI / 2) ** 1.4 : 1;
+    const part = u < fin ? 0 : ((u - fin) / (1 - fin)) ** 2;
+    return {p: 0, y: 0, vol: null, etire: melange(melange(1, tasse, bas), tendu, part), plie: bas * (1 - part)};
+  }
+  if (t < touche) {
+    const u = (t - decolle) / vol;
+    return {p: u, y: 4 * haut * u * (1 - u), vol: u, etire: 1 + (tendu - 1) * Math.abs(2 * u - 1) ** 1.6, plie: 0.55 * Math.sin(Math.PI * u) ** 0.8};
+  }
+  // le contact : le corps finit sa course à la vitesse de sa chute, s'écrase, puis se calme (une masse sur un ressort).
+  // Plus vite, la tête claquerait vers le bas ; un tout petit saut n'a pas de quoi l'écraser en entier
+  const s = t - touche;
+  const mou = eteint / (2 * Math.PI * vif);
+  const plein = (1 - ecrase) * Math.sqrt(1 + mou * mou) * Math.exp(mou * Math.atan(1 / mou));   // ce qu'il faut pour s'écraser à « ecrase »
+  const w = borne(1.3 * vitesse / plein, 7, 2 * Math.PI * vif);
+  const creux = Math.min(plein, 1.3 * vitesse / w);
+  const etire = 1 + Math.exp(-mou * w * s) * ((tendu - 1) * Math.cos(w * s) - creux * Math.sin(w * s));
+  return {p: 1, y: 0, vol: null, etire, plie: borne((1 - etire) / (1 - ecrase) * 0.9, 0, 1)};
 }
 
 /** Un tirage au hasard qui se répète : alea(42) rend une fonction () → nombre entre 0 et 1, toujours la même suite. */

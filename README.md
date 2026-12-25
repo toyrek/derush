@@ -32,7 +32,7 @@ Les paquets Debian eux-mêmes : [AMD64 · .deb](https://github.com/toyrek/derush
 > curl -fsSL https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.sh | sh
 > ```
 
-**Version 16.1.0** · [Choisir où enregistrer sa vidéo](docs/MANUEL.md#exporter-et-choisir-où-ranger-ta-vidéo) · [Vidéo longue pour YouTube](docs/VIDEO-LONGUE.md) · [Nouveautés](docs/NOUVEAUTES.md) · [Dernière version publiée](https://github.com/toyrek/derush/releases/latest) · [Mettre à jour](#mettre-à-jour) · [Signaler un problème](https://github.com/toyrek/derush/issues)
+**Version 16.2.0** · [Animer une mascotte en 3D](docs/MANUEL.md#demander-une-animation) · [Choisir où enregistrer sa vidéo](docs/MANUEL.md#exporter-et-choisir-où-ranger-ta-vidéo) · [Vidéo longue pour YouTube](docs/VIDEO-LONGUE.md) · [Nouveautés](docs/NOUVEAUTES.md) · [Dernière version publiée](https://github.com/toyrek/derush/releases/latest) · [Mettre à jour](#mettre-à-jour) · [Signaler un problème](https://github.com/toyrek/derush/issues)
 
 [![Aperçu animé du trailer de lancement de Dérush](.github/medias/trailer-derush-apercu.gif)](.github/medias/trailer-derush.mp4?raw=true)
 
@@ -57,6 +57,8 @@ Ouvre **Outils → Réalisation → Studio mouvement**. Anime une scène 3D, un 
 [Essayer le Studio mouvement](docs/STUDIO-MOUVEMENT.md) · [Retrouver les références étudiées](docs/SOURCES-MOUVEMENT.md)
 
 Dans **Outils → Réalisation → Dessin animé**, dessine image par image ou essaie deux poses de lanterne. Vérifie les intervalles, règle le bruitage et reprends le plan dans OpenToonz. [Essayer le banc de dessin](docs/DESSIN-ANIME.md) · [Voir les vingt projets étudiés](docs/SOURCES-ANIME.md)
+
+Dans **Styles → Animations illustrées**, demande une mascotte en 3D ou un objet filmé comme en studio, avec ses bruitages. [Voir ce que Dérush garde de vingt autres outils](docs/SOURCES-OUTILS.md)
 
 ## Monter avec ton IA
 

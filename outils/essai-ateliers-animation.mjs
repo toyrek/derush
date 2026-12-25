@@ -38,18 +38,19 @@ const ecrire = (fichier, texte) => {
 /** Les dossiers provisoires de Dérush laissés là (« .blender-… », « .preparation-… ») : il ne doit jamais en rester. */
 const provisoires = (dossier, debut) => fs.readdirSync(dossier).filter((nom) => nom.startsWith(debut));
 
-// ——— les dix styles et les garde-fous de la commande ———
+// ——— les douze styles et les garde-fous de la commande ———
 
 function essaiStyles(etat) {
-  assert.equal(etat.gabarits.length, 16);
+  assert.equal(etat.gabarits.length, 18);
   const styles = catalogueStyles('animation-illustree').styles;
-  assert.equal(styles.length, 10);
+  assert.equal(styles.length, 12);
+  assert.equal(new Set(styles.map((s) => s.nom_origine)).size, 12);   // « Glint » sert à deux pages : chacune garde un nom à elle
   for (const style of styles) {
     const choisis = stylesDemandes('Style : ' + style.nom);
     assert.equal(choisis[0].gabarit, style.gabarit);
     assert.ok(consigneStyles(choisis, 'codex').includes('derush-toile gabarit ' + style.gabarit + ' '));
   }
-  console.log('✓ Les dix choix de Styles envoient le bon gabarit au monteur');
+  console.log('✓ Les douze choix de Styles envoient le bon gabarit au monteur');
 }
 
 async function essaiGardeFous(etat) {
@@ -67,7 +68,7 @@ async function essaiGardeFous(etat) {
   await assert.rejects(agir(['blender', 'exporter', '../ailleurs.glb']), /sort du dossier/);
   assert.equal(fs.readFileSync(path.join(projet, 'rendu', 'existant.glb'), 'utf8'), 'déjà là');
   // la commande installe un atelier de dessin ; le moteur photo et l'extension de Blender restent le choix de la personne
-  await assert.rejects(agir(['installer', 'idol']), /Atelier de dessin inconnu : idol\. Ceux qui s’installent ainsi : motion-canvas, pixel, personnage, papier, manga, explication, dessin\./);
+  await assert.rejects(agir(['installer', 'idol']), /Atelier de dessin inconnu : idol\. Ceux qui s’installent ainsi : motion-canvas, pixel, personnage, papier, manga, explication, dessin, lumiere\./);
   for (const refuse of ['blender', 'constructor', '../pixel']) await assert.rejects(agir(['installer', refuse]), /Atelier de dessin inconnu : /);
   console.log('✓ Options facultatives, chemins de sortie et fichiers déjà présents');
 }

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Mascotte en trois dimensions</title>
+<script>
+// Pas encore prête. Et si le démarrage échoue (atelier absent, fichier introuvable), le rendu l'apprend tout de suite.
+window.__ready = false;
+addEventListener('error', (e) => { window.__bootFailed ??= e.error?.message || e.message || 'un fichier de la page n’a pas pu être chargé'; }, true);
+addEventListener('unhandledrejection', (e) => { window.__bootFailed ??= String(e.reason?.message ?? e.reason); });
+</script>
+<style>html, body { margin: 0; background: #0b0c0e; overflow: hidden; }</style>
+<script type="importmap">{"imports":{"three":"/animations/lumiere/engine/vendor/three.module.js","three/addons/":"/animations/lumiere/engine/vendor/addons/","lumiere/":"/animations/lumiere/engine/"}}</script>
+</head>
+<body>
+<script type="module">
+import * as ENV from 'lumiere/env.js';
+import {cameraPath, handheld} from 'lumiere/glint.js';
+import {ouvrirFilm, tourner, distancePour} from './film.js';
+import {creerMascotte} from './mascotte.js';
+import {acteur} from './acteur.js';
+import {traine} from './toile.js';
+
+// ——— LA PARTITION : ce qu'il veut, et quand (secondes ; distances en hauteurs de corps ; angles en degrés) ———
+const JEU = {
+  duree: 8,
+  regard: [[0, [0, 0]], [0.7, [0.75, 0.55]], [1.9, [0, 0.05]], [2.5, [0.5, 0.2]], [4.4, [0, 0]]],
+  bouche: [[0, 'neutre'], [0.8, 'o'], [1.9, 'sourire'], [2.6, 'effort'], [3.05, 'rire'], [5, 'content'], [6.9, 'sourire']],
+  sourcils: [[0, 'calme'], [0.75, 'leve'], [1.9, 'calme'], [2.45, 'fronce'], [3.05, 'leve'], [4.4, 'calme']],
+  feuilles: [[0, 0.25], [0.8, 1], [1.9, 0.4], [2.5, -0.2], [3.1, 0.8], [5, 0.5]],
+  gauche: [[0, 'repos'], [2.4, 'arriere'], [2.95, 'hourra'], [4.3, 'repos']],
+  droite: [[0, 'repos'], [2.4, 'arriere'], [2.95, 'hourra'], [4.3, 'repos'], [5, 'salut'], [6.9, 'repos']],
+  sauts: [{debut: 2.5, vers: [0.45, 0.1], haut: 0.75, poids: 'leger'}],
+  saluts: [{debut: 5.1, fin: 6.8, main: 'droite'}],
+};
+const DECOR = {nom: 'colour-studio', color: '#1f7f8c'};   // aussi : gallery-day, tabletop-window, studio-dark, night-warm
+
+const F = await ouvrirFilm({duree: JEU.duree, fps: 30, nom: 'mascotte'});
+const T = 0.2;                                            // il mesure 20 cm : le flou de l'objectif dit « jouet »
+const decor = ENV.stage(F, DECOR.nom, {scale: 0.5, target: [0, 0.14, 0], color: DECOR.color});
+// un visage se lit mieux avec les ombres débouchées : un peu de lumière chaude devant et venue du sol
+if (decor.fill) decor.fill.intensity = 0.85;
+if (decor.hemi) { decor.hemi.intensity = 0.5; decor.hemi.groundColor.set('#ffd8c4'); }
+const heros = creerMascotte(F, {taille: T});
+const {jeu, sons} = acteur(JEU, {taille: T, ecartPieds: heros.allure.ecartPieds});
+F.animate((t) => heros.poser(t, jeu));
+for (const cote of [-1, 1]) ENV.contactShadow(F, heros.membres[0].pied, {size: 0.034, opacity: 0.62, y: 0, lift: 0.12, point: heros.pied(jeu, cote), amount: (t) => Math.max(0, 1 - jeu(t).pieds[cote < 0 ? 0 : 1].y / 0.09)});
+
+// la caméra : un chemin écrit, et le héros suivi avec un peu de retard, comme par un cadreur
+const loin = distancePour(F, {large: 0.52, haut: 0.5, mm: 70});
+const chemin = cameraPath([
+  {t: 0, target: [0.01, 0.165, 0], az: -7, el: 7, dist: loin * 1.04, mm: 70, fstop: 4.5},
+  {t: 2.4, target: [0.02, 0.165, 0], az: -3, el: 7},
+  {t: 3.6, target: [0.06, 0.17, 0], az: 3, el: 7, dist: loin * 0.98},
+  {t: 8, hold: 1, target: [0.07, 0.165, 0], az: 6, el: 6.5, dist: loin * 0.94},
+]);
+F.camera((t) => {
+  const [y] = traine((s) => [jeu(s).y], t, {frequence: 1.7, amorti: 0.9}), c = chemin(t);
+  return handheld({...c, target: [c.target[0], c.target[1] + 0.6 * y, c.target[2]]}, t, 0.35);
+});
+
+await tourner(F, {sons});
+</script>
+</body>
+</html>

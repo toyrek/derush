@@ -9,20 +9,21 @@ const AIDE = `derush-controle — le contrôle d'une vidéo finie, avant de la l
 
 Usage :
   derush-controle <vidéo.mp4> [--pack dossier] [--textes fichier]… [--plateforme tiktok|reels|shorts|youtube|libre]
-                  [--ips 3] [--langue fr] [--sans-rythme] [--sans-voix] [--sans-mouvement] [--sortie dossier]
+                  [--ips 3] [--langue fr] [--sans-rythme] [--sans-voix] [--sans-mouvement] [--sans-raccords] [--sortie dossier]
 
-  derush-controle <vidéo.mp4> --film [--instants 30,125.5,340] [--sortie dossier]
+  derush-controle <vidéo.mp4> --film [--instants 30,125.5,340] [--raccords] [--sortie dossier]
 
 Film sur Mac, Windows et Linux
   Si rendu/timeline.json décrit ce fichier, vérifie aussi les effets brefs
-  répétés et les doublons entre titre et sous-titres.
+  répétés et les doublons entre titre et sous-titres. Tous les raccords sont relus (point 6, plus bas) ;
+  au-delà de 15 minutes de film, seulement avec --raccords.
   Le mode vidéo longue ou --film vérifie le début, des passages répartis dans le film et la conclusion.
   Donne les secondes des raccords séparées par des virgules pour les contrôler de part et d'autre.
   Sans --instants, les temps du script restent des estimations. Les planches et les éventuels noirs,
   plans fixes et silences servent à guider la relecture. Aucun appel à une IA.
 
-Autres vidéos (lecture des textes sur Mac) :
-  1. Les textes à l'écran (Apple Vision lit 3 images par seconde) — À CORRIGER :
+Autres vidéos :
+  1. Les textes à l'écran (3 images lues par seconde, par Apple Vision sur Mac, par le moteur Vision PC ailleurs) — À CORRIGER :
      - les mots collés (« cettecollection » : un contour épais mange l'espace entre les mots) ;
      - un texte coupé au bord de l'image (« DEKO » pour « HIDEKO ») ;
      et à regarder : un texte du montage sous l'interface du réseau, ou qui touche le bord.
@@ -39,12 +40,15 @@ Autres vidéos (lecture des textes sur Mac) :
      rien ne bouge (un détail seulement : sur un téléphone, une image fixe), les images
      vides (un aplat uni, plus de 3 de suite), une fin tenue plus de 1,4 s, et le mouvement seconde par seconde
      (mouvement.graphe : une barre par seconde, « · » quand rien ne bouge). Une planche d'images ne dit pas si ça bouge.
-  Les points 2 à 5 sont « à regarder » : décide en les voyant (une pause sur une image forte peut rester).
-  6. Le second regard : toute la vidéo sur une planche (second_regard.planche : une image par seconde, de gauche à
+  6. Les raccords, jugés sur le film rendu et non sur la table de montage : une image oubliée entre deux plans, une image
+     noire qui fait un trou, une image étrangère au milieu d'un plan, un plan qui saccade (24 images par seconde dans une
+     vidéo à 30), plus de trois éclairs par seconde, un claquement ou un trou de son à la coupe (raccords, et sa planche).
+  Les points 2 à 6 sont « à regarder » : décide en les voyant (une pause sur une image forte peut rester).
+  7. Le second regard : toute la vidéo sur une planche (second_regard.planche : une image par seconde, de gauche à
      droite et ligne par ligne). Regarde-la comme si un autre l'avait montée, note-la sur 10 (les deux premières
      secondes, la lisibilité sur un téléphone, le mouvement, la variété, le son et sa synchro), corrige les trois pires
      défauts, rends de nouveau et recommence jusqu'à 8 sur 10 : deux passes de correction au plus.
-  7. Les couleurs du fichier : il doit dire BT.709 (primaires, transfert, matrice). Un rendu par « node
+  8. Les couleurs du fichier : il doit dire BT.709 (primaires, transfert, matrice). Un rendu par « node
      remotion/rendre.mjs » le dit toujours ; une vidéo encodée à la main avec FFmpeg ne le dit pas sans
      « -color_primaries bt709 -color_trc bt709 -colorspace bt709 », et certaines applis l'affichent alors un peu
      autrement. Des étiquettes absentes sont À CORRIGER (la réponse donne la ligne de FFmpeg, sans réencoder).
@@ -56,12 +60,14 @@ Exemple, depuis le pack :
   derush-controle rendu/final.mp4
 
 Réponse en JSON : a_corriger (à corriger avant de livrer), a_regarder (à juger), et le détail par partie (textes,
-accroche, voix, rythme, mouvement, couleurs). Code 2 s'il reste quelque chose à corriger, 0 sinon, 1 en cas d'erreur.
+accroche, voix, rythme, mouvement, raccords, couleurs). Code 2 s'il reste quelque chose à corriger, 0 sinon, 1 en cas d'erreur.
 Compte 20 à 40 s pour une vidéo d'une minute (le rythme en prend la moitié ; --sans-rythme pour aller plus vite).`;
 
 const args = process.argv.slice(2);
 aide(args, AIDE, {siVide: true});
 const {opt, drapeau} = options(args);
+/** Les raccords sans leur détail interne : ce qu'une IA a besoin de lire. */
+const raccordsPourJson = (r) => (r.ok ? {plans: r.plans, coupes: r.coupes, images_oubliees: r.parasites.map(({t, images, genre}) => ({t, images, genre})), plans_minuscules: r.rapides, saccades: r.cadences, eclairs: r.eclairs, claquements: r.claquements, trous_de_son: r.trous, planche: r.planche} : {ok: false, pourquoi: r.pourquoi});
 const sortir = (o, code = 0) => { console.log(JSON.stringify(o, null, 2)); process.exit(code); };
 try {
   const textes = [];
@@ -89,6 +95,8 @@ try {
   const sansRythme = drapeau('--sans-rythme');
   const sansVoix = drapeau('--sans-voix');
   const sansMouvement = drapeau('--sans-mouvement');
+  const sansRaccords = drapeau('--sans-raccords');
+  const raccordsVoulus = drapeau('--raccords');
   const sortie = path.resolve(opt('--sortie') ?? (pack ? path.join(pack, 'rendu', 'controle') : 'controle'));
   const video = args.find((x) => !x.startsWith('--'));
   if (!video) throw new Error('Usage : derush-controle <vidéo.mp4> [--pack dossier] [--plateforme tiktok] (derush-controle --help)');
@@ -96,7 +104,17 @@ try {
   const {effetsDuFichier}=await import('../lib/table-montage.mjs');
   if(film||instants!=null) {
     const {controlerFilm}=await import('../lib/controle-film.mjs');
+    const {mesurerRaccords}=await import('../lib/raccords.mjs');
     const resultat=await controlerFilm(path.resolve(video),sortie,{instants,parties,sansVoix,sansMouvement});
+    // relire chaque image d'un film d'une heure prend plusieurs minutes : au-delà d'un quart d'heure, sur demande
+    const relire=!sansRaccords&&(resultat.duree<=900||raccordsVoulus);
+    if(!relire&&!sansRaccords)resultat.limites.push('Film de plus de 15 minutes. Ajoute --raccords pour relire toutes ses coupes, image par image.');
+    const rac=relire?await mesurerRaccords(path.resolve(video),{son:!sansVoix,dossier:sortie}).catch(e=>({ok:false,pourquoi:e.message,attention:[]})):null;
+    if(rac){
+      resultat.raccords=raccordsPourJson(rac);
+      resultat.a_regarder.push(...rac.attention);
+      if(rac.attention.length)resultat.bilan+=' '+rac.attention.length+' point(s) à regarder aux raccords.';
+    }
     const effets=effetsDuFichier(pack,video,resultat.duree,true);
     resultat.a_regarder.push(...effets);
     if(effets.length)resultat.bilan+=' '+effets.length+' point(s) de la table de montage à comparer.';
@@ -106,15 +124,17 @@ try {
   const {brillance, avisBrillance, brillanceSource, voixEntendues} = await import('../lib/son.mjs');
   const {controlerRythme} = await import('../lib/rythme.mjs');
   const {mesurerMouvement} = await import('../lib/mouvement.mjs');
+  const {mesurerRaccords} = await import('../lib/raccords.mjs');
   const v = path.resolve(video);
-  // les trois contrôles en même temps : Apple Vision, FFmpeg et Whisper ne se gênent pas
-  const [r, b, ry, pl, mv, co] = await Promise.all([
+  // les contrôles en même temps : Apple Vision, FFmpeg et Whisper ne se gênent pas
+  const [r, b, ry, pl, mv, co, rac] = await Promise.all([
     controlerTextes(v, {pack, textes, plateforme, ips: Math.min(10, Math.max(0.5, ips || 3)), sortie}),
     sansVoix ? null : brillance(v),
     sansRythme ? null : controlerRythme(v, {langue: langue || 'fr'}).catch((e) => ({ok: false, pourquoi: e.message, attention: []})),
     plancheEntiere(v, sortie).catch(() => null),
     sansMouvement ? null : mesurerMouvement(v).catch((e) => ({ok: false, pourquoi: e.message, attention: []})),
     couleursVideo(v).catch(() => null),
+    sansRaccords ? null : mesurerRaccords(v, {son: !sansVoix, dossier: sortie}).catch((e) => ({ok: false, pourquoi: e.message, attention: []})),
   ]);
   // le second regard (le contrôle « jusqu'à 8 sur 10 ») : la planche de toute la vidéo, à regarder et à noter
   const secondRegard = pl ? {planche: pl.fichier, pas_s: pl.pas_s, cases: pl.cases,
@@ -131,16 +151,17 @@ try {
     ...(voix?.avis ? [voix.avis] : []),
     ...(ry?.ok ? ry.attention : []),
     ...(mv?.ok ? mv.attention : []),
+    ...(rac?.ok ? rac.attention : []),
     ...(co?.avis && !co.manque ? [co.avis] : []),
   ];
   const mouvement = !mv ? null : mv.ok ? {graphe: mv.graphe, figes: mv.figes, presque_immobile: mv.calmes, vides: mv.vides, fin_tenue_s: mv.fin_tenue_s, part_figee: mv.part_figee} : {ok: false, pourquoi: mv.pourquoi};
-  const nonFait = [r.ok ? null : `Textes : ${r.pourquoi}`, ry && !ry.ok ? `Rythme : ${ry.pourquoi}` : null, mv && !mv.ok ? `Mouvement : ${mv.pourquoi}` : null].filter(Boolean);
+  const nonFait = [r.ok ? null : `Textes : ${r.pourquoi}`, ry && !ry.ok ? `Rythme : ${ry.pourquoi}` : null, mv && !mv.ok ? `Mouvement : ${mv.pourquoi}` : null, rac && !rac.ok ? `Raccords : ${rac.pourquoi}` : null, rac?.non_controle ?? null].filter(Boolean);
   const bilan = aCorriger.length ? `${aCorriger.length} problème(s) à corriger avant de livrer.`
     : aRegarder.length ? `Rien de sûr à corriger ; ${aRegarder.length} point(s) à regarder.`
       : nonFait.length?'Aucune anomalie signalée par les contrôles disponibles. Vérifie les points non contrôlés.':'Les contrôles réalisés ne signalent aucune anomalie.';
   const {phrases: _p, ...textesDetail} = r;
   sortir({ok: r.ok, bilan, a_corriger: aCorriger, a_regarder: aRegarder, ...(nonFait.length ? {non_controle: nonFait} : {}),
-    ...(secondRegard ? {second_regard: secondRegard} : {}), ...textesDetail, voix, rythme: ry, mouvement, ...(co?.couleurs ? {couleurs: {ok: co.ok, fichier: co.couleurs.join(' / ')}} : {}), phrases: r.phrases ?? []}, aCorriger.length ? 2 : 0);
+    ...(secondRegard ? {second_regard: secondRegard} : {}), ...textesDetail, voix, rythme: ry, mouvement, ...(rac ? {raccords: raccordsPourJson(rac)} : {}), ...(co?.couleurs ? {couleurs: {ok: co.ok, fichier: co.couleurs.join(' / ')}} : {}), phrases: r.phrases ?? []}, aCorriger.length ? 2 : 0);
 } catch (e) {
   sortir({erreur: e.message}, 1);
 }

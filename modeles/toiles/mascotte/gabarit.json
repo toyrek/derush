@@ -1,0 +1,7 @@
+{
+  "ordre": 18,
+  "titre": "Mascotte en 3D",
+  "pour": "Un personnage en trois dimensions qui regarde, saute, marche et salue. Une partition dit ses intentions, les ressorts et le poids font le reste.",
+  "bibliotheques": ["Glint"],
+  "atelier": "lumiere"
+}

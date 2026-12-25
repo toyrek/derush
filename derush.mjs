@@ -282,7 +282,7 @@ if (commande !== 'ouvrir') {
     console.log(`\nPack prêt : ${r.dossier} (${tailleLisible(r.taille)}, ${r.plans} plans, ${r.cases_a_creer} cases à créer, ${r.par_dessus} par-dessus, ${r.indications} indications${r.kit ? ', kit Remotion' : ''})`);
     for (const a of r.avertissements) console.log(`  ! ${a}`);
   } else if (commande === 'demander') {
-    const alias = {opus: 'claude-opus-5-5', fable: 'claude-fable-5-2', sonnet: 'claude-sonnet-5-5'};
+    const alias = {opus: 'claude-opus-5-6', fable: 'claude-fable-5-2', sonnet: 'claude-sonnet-5-6'};
     const m = option('--modele');
     const modele = alias[m] ?? (MODELES[m] ? m : m || null);
     const effort = option('--effort');

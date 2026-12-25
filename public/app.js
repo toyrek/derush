@@ -202,7 +202,8 @@ const F = () => P.sortie.fps;
 const ratioSortie = () => P.sortie.largeur / P.sortie.hauteur;
 
 // ——— Petites aides ———
-function note(texte, erreur = false, fete = false) {
+/** Un petit message. `geste` ({nom, faire}) y ajoute un bouton ; le message reste alors plus longtemps. */
+function note(texte, erreur = false, fete = false, geste = null) {
   // redit tout de suite avec les touches du clavier (« ⌘Z » → « Ctrl+Z » sur un PC) : la même phrase déjà affichée,
   // que clavier.js a redite, se reconnaît ainsi plus bas et ne s'empile pas une seconde fois
   texte = dire(texte);
@@ -210,6 +211,13 @@ function note(texte, erreur = false, fete = false) {
   n.className = `note${erreur ? ' erreur' : ''}${fete ? ' fete' : ''}`;
   n.setAttribute('role', erreur ? 'alert' : 'status');
   n.innerHTML = `${ic(erreur ? 'attention' : fete ? 'etincelle' : 'ok', fete ? 'plein' : '')}<span>${esc(texte)}</span>`;
+  if (geste) {
+    const b = document.createElement('button');
+    b.className = 'btn petit';
+    b.textContent = geste.nom;
+    b.onclick = geste.faire;
+    n.append(b);
+  }
   const pile = $('#notes');
   // dans le montage, la colonne de droite va jusqu'en bas (la zone d'écriture de l'IA est dans ce coin) : les notes se
   // posent à sa gauche, au-dessus de la timeline, jamais sur ce qu'on est en train d'écrire
@@ -219,7 +227,7 @@ function note(texte, erreur = false, fete = false) {
   for (const x of [...pile.children]) if (x.textContent === n.textContent) x.remove();
   while (pile.children.length >= 3) pile.firstElementChild.remove();
   pile.append(n);
-  setTimeout(() => { n.classList.add('part'); setTimeout(() => n.remove(), 220); }, erreur || fete ? 7000 : 3500);
+  setTimeout(() => { n.classList.add('part'); setTimeout(() => n.remove(), 220); }, geste ? 15000 : erreur || fete ? 7000 : 3500);
 }
 function bulle(ev, texte) {
   const b = $('#bulle');
@@ -2253,6 +2261,7 @@ function rendreActionsLecteur() {
       const choix = a != null || b != null;
       cle = `rush:${m.id}:${a}:${b}`;
       html = `${choix ? `<span class="duree">${dureeLisible((b ?? m.duree) - (a ?? 0))}</span><button class="btn petit" data-a="effacer-choix" title="Reprendre tout le média (X)">Tout le média</button>` : ''}
+        ${choix && m.type !== 'image' ? `<button class="btn petit" data-a="extraire" title="Copier ce passage dans un fichier à part, sans perte de qualité. Le rush et le montage ne changent pas.">${ic('copier')}Extraire</button>` : ''}
         <button class="btn petit" data-a="dessus" title="Poser par-dessus le montage, à la tête de lecture (⇧E)">${ic('calques')}Par-dessus</button>
         <button class="btn petit principal" data-a="ajouter" title="Ajouter au montage (E)">${ic('plus')}${choix ? 'Ajouter ce passage' : 'Ajouter au montage'}</button>`;
     }
@@ -2381,6 +2390,23 @@ function passageDe(m) {
   const b = Math.min(finMedia, choisi ? ui.src.sortie ?? finMedia : finMedia);
   if (b - a < 1 / f - 1e-6) { note('Le passage choisi est vide.', true); return null; }
   return {a, b, choisi};
+}
+/** Copie le passage choisi dans un fichier à part, sans le réencoder (lib/passages.mjs) : ni le rush ni le montage ne changent. */
+async function extraireLePassage() {
+  const m = media(ui.src.id);
+  if (!m || m.type === 'image') return;
+  if (illisible(m)) return note(`« ${m.nom} » ne se lit pas : ouvre son menu « … » pour réessayer.`, true);
+  const p = passageDe(m);
+  if (!p) return;
+  if (ui.extraction) return note('Un passage se copie déjà : un instant.');
+  ui.extraction = true;
+  const patience = setTimeout(() => note('Le passage se copie…'), 700);
+  try {
+    const r = await api('POST', '/api/gestes/extraire', {media: m.id, entree: p.a, sortie: ui.src.sortie == null ? null : p.b});
+    const plusTot = r.avant >= 0.1 ? ` Il commence ${String(Math.round(r.avant * 10) / 10).replace('.', ',')} s plus tôt que ton choix : sans réencoder, une vidéo ne part que d’une image complète.` : '';
+    note(`Passage extrait sans perte (${dureeLisible(r.duree)}, ${r.taille_lisible}), dans « passages » du projet.${plusTot}`, false, false,
+      {nom: 'Afficher', faire: () => api('POST', '/api/ouvrir', {chemin: r.chemin}).catch((e) => note(e.message, true))});
+  } catch (err) { note(err.message, true); } finally { clearTimeout(patience); ui.extraction = false; }
 }
 /** Pose un média dans le montage (à la tête de lecture, ou là où on l'a lâché), ou par-dessus. */
 function poserMedia(id, cible = null) {
@@ -5661,6 +5687,7 @@ const ACTIONS = {
   enregistrer: () => ENR.ouvrir(),
   'fermer-apercu': fermerApercu,
   'effacer-choix': effacerChoix,
+  extraire: extraireLePassage,
 };
 document.addEventListener('click', (e) => {
   const a = e.target.closest('[data-a]')?.dataset.a;
@@ -6902,7 +6929,7 @@ const nomMonteur = () => [moteurIA() === 'codex' ? 'ChatGPT' : nomIA(), nomModel
  * un modèle apparu dans la semaine.
  */
 const rangeeModele = (moteur, liste, choisi, cx = false) => {
-  const auto = moteur === 'codex' ? `le modèle par défaut de Codex${liste?.[0] ? ` (${liste[0].nom})` : ''}` : moteur === 'gemini' ? 'le plus fort de ton compte, selon le niveau' : 'Opus 5.5, ou Sonnet 5.5 au niveau Rapide';
+  const auto = moteur === 'codex' ? `le modèle par défaut de Codex${liste?.[0] ? ` (${liste[0].nom})` : ''}` : moteur === 'gemini' ? 'le plus fort de ton compte, selon le niveau' : 'Opus 5.6, ou Sonnet 5.6 au niveau Rapide';
   const nom = (liste ?? []).find((m) => m.id === choisi)?.nom;
   return `<div class="cx-qualite cx-modele"><span>Modèle</span><div class="segmente">${[{id: '', nom: 'Auto', aide: auto}, ...(liste ?? [])]
     .map((m) => `<button ${cx ? 'data-cx="ia/choisir" ' : ''}data-modele="${esc(m.id)}" data-moteur-modele="${esc(moteur)}"${(choisi ?? '') === m.id ? ' class="actif"' : ''} title="${esc(m.aide ?? '')}">${esc(m.nom)}${m.nouveau ? '<i class="nouveau">Nouveau</i>' : ''}</button>`).join('')}</div><small>${esc(nom ? `${nom} monte, au niveau de soin choisi.` : `Auto : ${auto}.`)}</small></div>`;
@@ -7422,7 +7449,7 @@ async function feuilleEquipe(relaisEdite = null) {
     : aBout ? `<small class="attention">${ic('attention')}Plus de quota${aBout.recharge && !aBout.estime ? `, il se recharge ${esc(quandRecharge(aBout.recharge))}` : ' pour le moment'}</small>`
       : `<small class="attention">${ic('attention')}${esc(sinon)}</small>`);
   const carte = (lg, titre, qui, desc, statut, quota, reglage, plus = '') => `<div class="eq-carte">${logo(lg, 40)}<div class="eq-corps"><b>${esc(titre)} <span>· ${esc(qui)}</span></b><small>${esc(desc)}</small>${statut}${quota}${reglage}${plus}</div></div>`;
-  const autoMonteur = mEff === 'codex' ? `le modèle par défaut de Codex${mi.codex?.[0] ? ` (${mi.codex[0].nom})` : ''}` : mEff === 'gemini' ? 'le plus fort de ton compte, selon le niveau' : 'Opus 5.5, ou Sonnet 5.5 au niveau Rapide';
+  const autoMonteur = mEff === 'codex' ? `le modèle par défaut de Codex${mi.codex?.[0] ? ` (${mi.codex[0].nom})` : ''}` : mEff === 'gemini' ? 'le plus fort de ton compte, selon le niveau' : 'Opus 5.6, ou Sonnet 5.6 au niveau Rapide';
   const g = e.graphiste ?? {};
   const autorisees = e.switch?.autorisees ?? [];
   // le réalisateur : Gemini, ou ChatGPT quand la personne l'a choisi pour regarder (un modèle qui entend : GPT-6.3 Astra)

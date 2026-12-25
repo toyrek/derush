@@ -1,0 +1,7 @@
+{
+  "ordre": 17,
+  "titre": "Objet filmé",
+  "pour": "Un objet en trois dimensions éclairé et filmé comme par un photographe : vraies matières, ombres douces, flou de l'objectif. Avec ton modèle de Blender aussi.",
+  "bibliotheques": ["Glint", "Three.js"],
+  "atelier": "lumiere"
+}

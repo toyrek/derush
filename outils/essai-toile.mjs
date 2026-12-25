@@ -5,7 +5,7 @@
 // départ, la mesure du mouvement, la commande et le relais. Avec un navigateur (ESSAI_TOILE_CHROME ou DERUSH_CHROME,
 // sinon Chrome, Edge ou Brave de l'ordinateur) : de vrais rendus, le contrat, l'horloge, la transparence, la boucle,
 // le fluide et le moteur de dessin. Les pages « croquis » et « particules » demandent leurs bibliothèques :
-// ESSAI_TOILE_LIBS=<un node_modules avec three, three.quarks, quarks.core et roughjs>. Les dix pages des ateliers
+// ESSAI_TOILE_LIBS=<un node_modules avec three, three.quarks, quarks.core et roughjs>. Les douze pages des ateliers
 // d'animation demandent en plus leurs moteurs : ESSAI_TOILE_ATELIERS=<le dossier moteurs/animations d'une installation>
 // (ils sont copiés dans le dossier d'essai, l'installation n'est pas touchée).
 //   node outils/essai-toile.mjs [dossier où créer le dossier d'essai]
@@ -33,7 +33,7 @@ fs.mkdirSync(process.env.DERUSH_SUPPORT, {recursive: true});
 const imp = (f) => import(pathToFileURL(path.join(D, 'lib', f)).href);
 const T = await imp('toile.mjs');
 const M = await imp('mouvement.mjs');
-const {FFMPEG, FFPROBE, effacer} = await imp('outils.mjs');
+const {FFMPEG, FFPROBE, effacer, PORTS_REFUSES, portLibreIci, ecouterIci} = await imp('outils.mjs');
 const CMD = path.join(D, 'outils', 'derush-toile.mjs');
 
 let ok = 0;
@@ -98,6 +98,20 @@ essai('un fond transparent : refusé en MP4, ProRes 4444 en .mov, VP9 en .webm',
   /transparence/.test(refus(() => T.argsEncodage('f.mp4', {fps: 30, transparent: true})) ?? '') && /prores_ks.*yuva444p10le/.test(T.argsEncodage('f.mov', {fps: 30, transparent: true}).join(' ')) && /libvpx-vp9.*yuva420p/.test(T.argsEncodage('f.webm', {fps: 30, transparent: true}).join(' ')));
 const flou = T.argsEncodage('f.mp4', {fps: 30, flou: 8, son: 'm.mp3'}).join(' ');
 essai('le flou de mouvement mélange 8 images par image ; un son est posé et coupé à la durée de la vidéo', /-framerate 240/.test(flou) && /tmix=frames=8/.test(flou) && /-i m\.mp3/.test(flou) && /-shortest/.test(flou) && /-r 30/.test(flou), flou);
+{
+  // le mélange se fait en lumière : la moitié d'un blanc et d'un noir donne 188 (une caméra), pas 128 (la moitié du nombre)
+  const D2 = path.join(tmp, 'flou');
+  fs.mkdirSync(D2, {recursive: true});
+  const image = (nom, couleur, format = 'rgb24') => spawnSync(FFMPEG, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=${couleur}:s=8x8:r=1:d=1,format=${format}`, '-frames:v', '1', path.join(D2, nom)]);
+  const melanger = (motif, n, transparent, format) => [...spawnSync(FFMPEG, ['-v', 'error', '-framerate', String(n), '-i', path.join(D2, motif), '-vf', [...T.filtresFlou(n, transparent), `format=${format}`].join(','), '-frames:v', '1', '-f', 'rawvideo', 'pipe:1']).stdout.subarray(0, format === 'rgba' ? 4 : 3)];
+  image('m1.png', 'white'); image('m2.png', 'black');
+  image('a1.png', 'red', 'rgba'); image('a2.png', 'black@0', 'rgba');
+  for (const k of [1, 2]) image(`g${k}.png`, '0x3a7bd0');
+  const moitie = melanger('m%d.png', 2, false, 'rgb24'), bord = melanger('a%d.png', 2, true, 'rgba'), tenu = melanger('g%d.png', 2, false, 'rgb24');
+  essai('le flou mélange de la lumière : moitié blanc, moitié noir donne 188 ; une image tenue ressort identique', moitie.every((v) => v === 188) && tenu.join() === '58,123,208', [moitie, tenu]);
+  essai('sur un fond transparent, un rouge qui passe reste rouge à ses bords (avant : une frange sombre)', bord.join() === '255,0,0,128', bord);
+  essai('sans flou, aucun filtre de plus', T.filtresFlou(1).length === 0 && !/tmix|lutrgb/.test(mp4));
+}
 essai('une sortie qui n’est ni .mp4, ni .mov, ni .webm est refusée', /\.mp4, un \.mov/.test(refus(() => T.argsEncodage('f.gif', {fps: 30})) ?? ''));
 {
   // Deux rendus du même instant : la carte graphique ne donne pas toujours le même dernier bit à un point (sur un PC,
@@ -148,6 +162,23 @@ const fausses = path.join(tmp, 'libs');
 ecrire(path.join(fausses, 'three', 'package.json'), '{"name": "three", "version": "0.0.1"}');
 ecrire(path.join(fausses, 'three', 'build', 'three.module.js'), 'export const REVISION = "essai";');
 {
+  // le système donne n'importe quel port libre ; Chrome en refuse dix-neuf (net::ERR_UNSAFE_PORT), et « fetch » les mêmes
+  const mauvais = (await Promise.all(PORTS_REFUSES.map((p) => fetch(`http://127.0.0.1:${p}/`, {signal: AbortSignal.timeout(2000)}).then(() => false, (e) => /bad port/i.test(e.cause?.message ?? ''))))).filter(Boolean).length;
+  const donnes = [6667, 6668, 51234], tenus = [], demandes = [];
+  const port = await portLibreIci(() => {
+    const p = donnes.shift();
+    return {once() {}, listen(d, hote, ok) { demandes.push([d, hote, tenus.length].join(' ')); tenus.push(p); ok(); }, address: () => ({port: p}), close(ok) { tenus.splice(tenus.indexOf(p), 1); ok(); }};
+  });
+  essai('un port que les navigateurs refusent n’est jamais pris : il reste tenu pendant que le système en donne un autre, puis tout est rendu',
+    port === 51234 && demandes.join() === '0 127.0.0.1 0,0 127.0.0.1 1,0 127.0.0.1 2' && !tenus.length && mauvais >= PORTS_REFUSES.length - 2, {port, demandes, tenus, mauvais});
+  let coups = 0;
+  const pris = {once(_, ko) { this.ko = ko; }, listen(p, hote, ok) { if (++coups === 1) this.ko(Object.assign(new Error('pris'), {code: 'EADDRINUSE'})); else ok(); }};
+  const second = await ecouterIci(pris);
+  const casse = {once(_, ko) { this.ko = ko; }, listen() { this.ko(Object.assign(new Error('refusé'), {code: 'EACCES'})); }};
+  essai('un port pris par un autre programme entre-temps : un autre est demandé ; toute autre erreur est rendue telle quelle',
+    Number.isInteger(second) && coups === 2 && await ecouterIci(casse).then(() => false, (e) => e.code === 'EACCES'), {second, coups});
+}
+{
   const s = await T.serveurToile({racine: site, libs: fausses});
   const page = await demander(`${s.origine}/index.html`);
   essai('il sert la page, sur cet ordinateur seulement (127.0.0.1), sans mise en cache', /^http:\/\/127\.0\.0\.1:\d+$/.test(s.origine) && page.code === 200 && /text\/html/.test(page.entetes['content-type']) && page.entetes['cache-control'] === 'no-store');
@@ -177,10 +208,16 @@ ecrire(path.join(fausses, 'three', 'build', 'three.module.js'), 'export const RE
 
 console.log('Les pages de départ');
 const gab = T.gabarits();
-essai('les seize pages de départ gardent leur ordre et décrivent leur usage', gab.map((g) => g.nom).join(',') === 'vide,croquis,particules,encre,tableau,personnage,pixel,papier,manga,explication,esquisse,icones,dessin,motion-canvas,objet-3d,plateau' && gab.every((g) => g.titre && g.pour), gab.map((g) => g.nom));
+essai('les dix-huit pages de départ gardent leur ordre et décrivent leur usage', gab.map((g) => g.nom).join(',') === 'vide,croquis,particules,encre,tableau,personnage,pixel,papier,manga,explication,esquisse,icones,dessin,motion-canvas,objet-3d,plateau,lumiere,mascotte' && gab.every((g) => g.titre && g.pour), gab.map((g) => g.nom));
 essai('les simulations le disent (particules, encre) ; chaque page nomme ses bibliothèques', gab.filter((g) => g.suite).map((g) => g.nom).join(',') === 'particules,encre' && gab.find((g) => g.nom === 'croquis').bibliotheques.includes('roughjs') && gab.find((g) => g.nom === 'particules').bibliotheques.includes('three.quarks'));
 const copie = T.copierGabarit('tableau', path.join(tmp, 'g-tableau'));
 essai('une page de départ se copie avec l’aide commune (toile.js), sans son fichier de description', copie.fichiers.join(',') === ['film.js', 'index.html', path.join('scenes', 'champ.js'), 'toile.js'].sort().join(',') && !fs.existsSync(path.join(tmp, 'g-tableau', 'gabarit.json')), copie.fichiers);
+{
+  // deux pages partagent un même atelier : chacune le nomme, et reçoit ce qui leur est commun
+  const lum = T.copierGabarit('lumiere', path.join(tmp, 'g-lumiere')), masc = T.copierGabarit('mascotte', path.join(tmp, 'g-mascotte'));
+  essai('« lumiere » et « mascotte » partagent un atelier : le même moteur à installer, les mêmes fichiers communs', gab.filter((g) => g.atelier === 'lumiere').map((g) => g.nom).join() === 'lumiere,mascotte' && gab.find((g) => g.nom === 'pixel').atelier === 'pixel' && gab.find((g) => g.nom === 'vide').atelier === null
+    && [lum, masc].every((c) => ['film.js', 'formes.js', 'toile.js', 'index.html'].every((f) => c.fichiers.includes(f)) && !c.fichiers.includes('gabarit.json')) && masc.fichiers.includes('acteur.js') && lum.fichiers.includes('daruma.js'), [lum.fichiers, masc.fichiers]);
+}
 essai('jamais par-dessus des fichiers ; un nom inconnu donne la liste', /déjà des fichiers/.test(refus(() => T.copierGabarit('vide', path.join(tmp, 'g-tableau'))) ?? '') && /vide, croquis, particules, encre, tableau/.test(refus(() => T.copierGabarit('aquarelle', path.join(tmp, 'x'))) ?? ''));
 {
   const aide = await import(pathToFileURL(path.join(D, 'modeles', 'toiles', '_commun', 'toile.js')).href);
@@ -202,6 +239,7 @@ const aideCmd = cmd(['--help']);
 essai('l’aide dit le contrat, les simulations, l’horloge et la méthode', aideCmd.code === 0 && /window\.renderAt = \(t\)/.test(aideCmd.out) && /window\.toile\.suite = true/.test(aideCmd.out) && /--horloge/.test(aideCmd.out) && /derush-toile verifier/.test(aideCmd.out) && /Rien ne vient d'Internet/.test(aideCmd.out));
 essai('une commande ou une option inconnue arrête tout, avec son nom', cmd(['peindre']).code === 1 && /commande inconnue : peindre/.test(cmd(['peindre']).err) && /option inconnue : --vite/.test(cmd(['rendre', 'site/index.html', '-o', 'x.mp4', '--vite']).err));
 const listeCmd = cmd(['gabarits']);
+essai('l’aide dit le son déclaré par la page, la musique et la relecture', /window\.toile\.sons/.test(aideCmd.out) && /--musique/.test(aideCmd.out) && /derush-toile relire/.test(aideCmd.out) && /18 pages de départ/.test(aideCmd.out));
 essai('« gabarits » liste les pages de départ, « gabarit » en copie une', listeCmd.code === 0 && /croquis/.test(listeCmd.out) && /simulation/.test(listeCmd.out) && cmd(['gabarit', 'vide', 'g-vide']).code === 0 && fs.existsSync(path.join(tmp, 'g-vide', 'index.html')) && fs.existsSync(path.join(tmp, 'g-vide', 'toile.js')));
 const bib = cmd(['bibliotheques'], tmp, {DERUSH_TOILE_LIBS: fausses});
 essai('« bibliotheques » dit ce qui est installé et donne la carte d’import', bib.code === 0 && /three\s+0\.0\.1/.test(bib.out) && /roughjs\s+pas encore installée/.test(bib.out) && /<script type="importmap">/.test(bib.out) && /"three":"\/lib\/three\/build\/three\.module\.js"/.test(bib.out), bib.out.slice(0, 300));
@@ -255,6 +293,9 @@ essai('un lien du dossier de la page vers un fichier que l’IA n’a pas le dro
 fs.rmSync(path.join(atelier, 'toile', 'lien.txt'));
 const r7 = await viaRelais({args: ['rendre', 'toile/index.html', '-o', 'rendu/x.mp4', '--son', path.join(tmp, 'secret.txt')], cwd: '.'});
 essai('un son hors de ce que l’IA a le droit de lire : refusé', r7.ok === false && /le son doit être/.test(r7.message), r7.message);
+const r7b = await viaRelais({args: ['rendre', 'toile/index.html', '-o', 'rendu/x.mp4', '--musique', path.join(tmp, 'secret.txt')], cwd: '.'});
+const r7c = await viaRelais({args: ['rendre', 'toile/index.html', '-o', 'rendu/x.mp4', '--relire', path.join(tmp, 'dehors', 'relu')], cwd: '.'});
+essai('une musique illisible pour l’IA, une relecture hors du dossier de travail : refusées', r7b.ok === false && /la musique doit être/.test(r7b.message) && r7c.ok === false && /--relire doit rester/.test(r7c.message) && !fs.existsSync(path.join(tmp, 'dehors', 'relu')), [r7b.message, r7c.message]);
 const r8 = await viaRelais({args: ['gabarit', 'vide', 'nouvelle'], cwd: '.'});
 essai('« gabarit » par le relais : la page de départ arrive dans le dossier de travail', r8.ok === true && r8.code === 0 && fs.existsSync(path.join(atelier, 'nouvelle', 'index.html')) && /Toile créée/.test(r8.sortie), r8);
 // le relais lit les arguments comme la commande les lira (essayé le 11 déc. 2026 : « --son -o <dehors> » faisait écrire
@@ -374,6 +415,27 @@ addEventListener('pagehide', () => navigator.sendBeacon('http://127.0.0.1:' + p 
   const sSonCourt = sonde(path.join(tmp, 'rendu', 'son-court.mp4'));
   essai('un son plus court que la toile : la vidéo garde ses 60 images, le son finit en silence', sonCourt.code === 0 && rSonCourt.images === 60 && Number(sSonCourt.nb_read_frames) === 60, [sonCourt.err, sSonCourt]);
 
+  // les gestes que la page déclare deviennent des sons, sous l'image qui les fait
+  ecrire(path.join(P, 'sonore', 'index.html'), PAGE('window.toile.soucis = [{t: 0.5, quoi: "le rond passe sous le sol"}]; window.renderAt = (t) => { fond(); const u = (t % 1), h = 4 * u * (1 - u); rond(120 + 200 * t, 300 - 200 * h); };', '{duree: 2, fps: 30, largeur: 640, hauteur: 360, sons: [{t: 1, son: "chute", force: 0.9}, {t: 0.02, son: "ressort"}, {t: 7, son: "pas"}]}'));
+  spawnSync(FFMPEG, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'aevalsrc=0.1*(sin(2*PI*220*t)+sin(2*PI*330*t)):s=48000:d=4', path.join(tmp, 'fond.wav')]);
+  const [sonore, muette, dessous, fausse] = await Promise.all([
+    cmdSuivie(['rendre', 'pages/sonore/index.html', '-o', 'rendu/sonore.mp4', '--relire', 'rendu/relu', '--json']),
+    cmdSuivie(['rendre', 'pages/sonore/index.html', '-o', 'rendu/muette.mp4', '--sans-bruitages', '--json']),
+    cmdSuivie(['rendre', 'pages/sonore/index.html', '-o', 'rendu/dessous.mp4', '--debut', '0.5', '--musique', 'fond.wav']),
+    cmdSuivie(['rendre', 'pages/juste/index.html', '-o', 'rendu/fausse.mp4', '--musique', 'absente.wav']),
+  ]);
+  const lireJson = (r) => { try { return JSON.parse(r.out); } catch { return {}; } }, json = lireJson(sonore), jmu = lireJson(muette);
+  const sonDe = (f) => spawnSync(FFPROBE, ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', path.join(tmp, 'rendu', f)], {encoding: 'utf8'}).stdout.trim();
+  essai('les sons que la page déclare sont posés au rendu, calés à 3 ms près dans la vidéo ; celui hors du film est dit', sonore.code === 0 && sonDe('sonore.mp4') === 'aac' && json.bruitages?.bruitages === 2 && Math.abs(json.bruitages.calage.ecart_ms) <= 3 && /pas à 7 s/.test(json.bruitages.attention?.join() ?? ''), json.bruitages ?? sonore.err);
+  essai('ce que la scène a surveillé d’elle-même remonte', json.soucis?.length === 1 && json.soucis[0].quoi === 'le rond passe sous le sol', json.soucis);
+  essai('--relire : les planches, avec le contact déclaré par la page', json.relecture?.contacts?.length === 1 && json.relecture.contacts[0].son === 'chute' && ['planche.jpg', 'fantomes.jpg', 'contacts.jpg', 'petit.jpg'].every((f) => fs.existsSync(path.join(tmp, 'rendu', 'relu', f))), json.relecture);
+  essai('--sans-bruitages : une vidéo muette', muette.code === 0 && sonDe('muette.mp4') === '' && !jmu.bruitages, muette.err);
+  essai('--musique : la musique dessous, à −14 LUFS, et les gestes recalés sur un passage', dessous.code === 0 && sonDe('dessous.mp4') === 'aac' && /1 bruitage \(chute\), sur fond\.wav/.test(dessous.out) && /; -1[34](\.\d)? LUFS/.test(dessous.out) && /La scène signale \(1\)/.test(dessous.out) && /pas à 7 s/.test(dessous.out) && !/ressort à/.test(dessous.out), dessous.out || dessous.err);
+  essai('une musique absente : refusée avant de dessiner', fausse.code === 1 && /musique introuvable/.test(fausse.err), fausse.err);
+  ecrire(path.join(P, 'malsonore', 'index.html'), PAGE('window.renderAt = (t) => { fond(); };', '{duree: 40, fps: 30, largeur: 640, hauteur: 360, sons: [{t: 1, son: "choque"}]}'));
+  const mal = await cmdSuivie(['rendre', 'pages/malsonore/index.html', '-o', 'rendu/mal.mp4']);
+  essai('un son mal écrit se dit avant la première image, avec le bon nom', mal.code === 1 && /Tu voulais « choc »/.test(mal.err) && !/image \d+ \/ 1200/.test(mal.err), mal.err);
+
   ecrire(path.join(P, 'boucle', 'index.html'), PAGE('window.renderAt = (t) => { fond(); rond(320 + 200 * Math.cos(t * Math.PI), 180 + 100 * Math.sin(t * Math.PI)); };', '{duree: 2, fps: 30, largeur: 640, hauteur: 360, boucle: true}'));
   ecrire(path.join(P, 'saut', 'index.html'), PAGE('window.renderAt = (t) => { fond(); rond(80 + 240 * t); };', '{duree: 2, fps: 30, largeur: 640, hauteur: 360, boucle: true}'));
   const vb = cmd(['verifier', 'pages/boucle/index.html']);
@@ -441,7 +503,7 @@ try {
     essai('« particules » : three.js et three.quarks dessinent, et deux fois de suite donnent la même image (hasard à graine)', gp.code === 0 && gp2.code === 0 && !/Introuvable|Erreurs/.test(gp.out) && await memesRendus(path.join(P, 'particules', 'a', 't-0003.20.png'), path.join(P, 'particules', 'b', 't-0003.20.png')), [gp.out, gp.err]);
   } else console.log('  (les pages « croquis » et « particules » ne sont pas essayées : ESSAI_TOILE_LIBS=<node_modules avec three, three.quarks, quarks.core, roughjs>)');
 
-  // les dix pages des ateliers d'animation : leurs moteurs se téléchargent, l'essai prend ceux d'une installation
+  // les douze pages des ateliers d'animation : leurs moteurs se téléchargent, l'essai prend ceux d'une installation
   const installes = process.env.ESSAI_TOILE_ATELIERS;
   if (installes && libs) {
     console.log('Les pages des ateliers d’animation, rendues');
@@ -453,7 +515,7 @@ try {
       if (fs.existsSync(source)) fs.cpSync(source, dossierAtelier(id), {recursive: true, filter: () => true});
     }
     // ces pages remplissent l'image demandée ; « pixel », « icones » et « dessin » gardent leur propre cadre
-    const pleines = ['personnage', 'papier', 'esquisse', 'manga', 'explication', 'motion-canvas', 'objet-3d'];
+    const pleines = ['personnage', 'papier', 'esquisse', 'manga', 'explication', 'motion-canvas', 'objet-3d', 'lumiere', 'mascotte'];
     for (const nom of [...pleines, 'pixel', 'icones', 'dessin']) {
       const dossier = path.join(P, `atelier-${nom}`);
       T.copierGabarit(nom, dossier);
@@ -466,7 +528,7 @@ try {
         contrat.code === 0 && paysage.code === 0 && vertical.code === 0 && taille('vertical') === '1080x1920' && (!pleines.includes(nom) || taille('paysage') === '1920x1080') && !/Introuvable|Refusé|Erreurs/.test(paysage.out + vertical.out),
         [contrat.out || contrat.err, taille('paysage'), taille('vertical'), paysage.out, paysage.err, vertical.err]);
     }
-  } else console.log('  (les dix pages des ateliers d’animation ne sont pas rendues : ESSAI_TOILE_ATELIERS=<le dossier moteurs/animations d’une installation>, avec ESSAI_TOILE_LIBS)');
+  } else console.log('  (les douze pages des ateliers d’animation ne sont pas rendues : ESSAI_TOILE_ATELIERS=<le dossier moteurs/animations d’une installation>, avec ESSAI_TOILE_LIBS)');
 
   console.log('Par le relais, un vrai rendu');
   const rr = await viaRelais({args: ['images', 'toile/index.html', '--instants', '1', '-o', 'rendu/controle/images', '--planche', 'rendu/controle/planche.jpg'], cwd: '.'});

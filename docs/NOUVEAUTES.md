@@ -1,5 +1,15 @@
 # Dérush — ce qui est nouveau, version après version
 
+**16.2.0 — Mascotte en 3D, bruitages et raccords vérifiés.** Dans **Styles → Animations illustrées**, choisis **Mascotte en 3D** ou **Objet filmé**, puis décris la scène à ton IA. [Mode d’emploi](MANUEL.md#demander-une-animation) · [Vingt outils étudiés](SOURCES-OUTILS.md)
+
+- Trente bruitages calculés sur ton ordinateur se posent sur les gestes de l’animation : un saut, un choc, une cloche. La musique s’efface un instant sous les chocs.
+- Ton IA relit son animation sur cinq planches d’images : le film entier, les gestes rapides, chaque contact, la fin d’une boucle et la lisibilité sur un petit écran.
+- Une vidéo finie de quinze minutes au plus est relue image par image. Dérush cherche une image oubliée entre deux plans, une image noire, un plan qui saccade, des éclairs trop rapprochés et un claquement à la coupe. Il donne la seconde à regarder.
+- Dans l’aperçu d’un rush, choisis un passage puis **Extraire**. Dérush le copie sans perte dans le dossier `passages` du projet. Le rush et le montage ne changent pas.
+- Avec Claude, tu peux choisir Opus 5.6 et Sonnet 5.6. Si ton Claude Code est trop ancien pour eux, Dérush prend les 5.5 et te le dit.
+- Avec le flou de mouvement, un reflet qui file garde son éclat au lieu de devenir gris.
+- Sur certains PC, une animation refusait parfois de s’ouvrir, sans raison visible. C’est corrigé.
+
 **16.1.0 — Choisis où enregistrer ta vidéo.** Dans **Exporter**, sous **Enregistrer dans**, choisis le dossier qui reçoit une copie de ta vidéo. [Mode d’emploi](MANUEL.md#exporter-et-choisir-où-ranger-ta-vidéo)
 
 - Ton Bureau, un disque externe ou un dossier partagé. Dérush le retient pour tes prochains exports. Il y pose aussi les copies pour les réseaux, les autres formats, le son seul et la miniature déjà choisie. L’original reste dans le projet et rien n’est remplacé dans ton dossier.

@@ -90,7 +90,7 @@ essai('une famille choisie : sa réflexion suit le niveau (Rapide, Soigné, Maxi
 console.log('Le catalogue en direct');
 let c = await MI.rafraichirCatalogue();
 const cat = MI.catalogueIA({rafraichir: false});
-essai('Codex et Gemini lus par leurs commandes, Claude par la liste de Dérush', cat.codex.map((m) => m.nom).join(',') === 'GPT-6-Astra,GPT-6-Luna' && cat.gemini[0]?.id === 'gemini-4-hydrogen' && cat.claude.some((m) => m.id === 'claude-opus-5-5'), JSON.stringify(cat).slice(0, 300));
+essai('Codex et Gemini lus par leurs commandes, Claude par la liste de Dérush', cat.codex.map((m) => m.nom).join(',') === 'GPT-6-Astra,GPT-6-Luna' && cat.gemini[0]?.id === 'gemini-4-hydrogen' && cat.claude.some((m) => m.id === 'claude-opus-5-6'), JSON.stringify(cat).slice(0, 300));
 essai('la toute première fois, rien n’est « Nouveau »', [...cat.codex, ...cat.gemini].every((m) => !m.nouveau));
 essai('Codex à jour : rien n’est installé', !fs.readFileSync(journalNpm, 'utf8').includes('install'));
 // OpenAI sort un modèle : il apparaît, marqué « Nouveau »
@@ -114,6 +114,11 @@ console.log('Le modèle choisi');
 changerReglages({ia_modeles: {codex: 'gpt-6-2-sol', gemini: 'gemini-4-hydrogen'}, ia_modele: 'claude-fable-5-2'});
 essai('le choix de chaque IA est gardé s’il est au catalogue', MI.modeleChoisi('codex', lireReglages()) === 'gpt-6-2-sol' && MI.modeleChoisi('gemini', lireReglages()) === 'gemini-4-hydrogen' && MI.modeleChoisi('claude', lireReglages()) === 'claude-fable-5-2');
 changerReglages({ia_modeles: {codex: 'gpt-disparu'}});
+essai('Claude : Opus 5.6 par défaut, Sonnet 5.6 au niveau Rapide ; un choix fait avant (Opus 5.5) est gardé', IA.reglageIA('claude', 'max').modele === 'claude-opus-5-6' && IA.reglageIA('claude', 'soigne').modele === 'claude-opus-5-6' && IA.reglageIA('claude', 'rapide').modele === 'claude-sonnet-5-6'
+  && IA.reglageIA('claude', 'max', 'claude-opus-5-5').modele === 'claude-opus-5-5' && MI.modeleChoisi('claude', {ia_modele: 'claude-opus-5-5'}) === 'claude-opus-5-5' && IA.reglageIA('claude', 'max', 'constructor').modele === 'claude-opus-5-6');
+essai('un Claude Code trop ancien pour les 5.6 lance les 5.5 ; à jour, ou de version inconnue, le modèle demandé', IA.modeleClaudeServi('claude-opus-5-6', '2.1.353') === 'claude-opus-5-5' && IA.modeleClaudeServi('claude-sonnet-5-6', '2.0.999') === 'claude-sonnet-5-5'
+  && IA.modeleClaudeServi('claude-opus-5-6', '2.1.354') === 'claude-opus-5-6' && IA.modeleClaudeServi('claude-sonnet-5-6', '2.2.0') === 'claude-sonnet-5-6' && IA.modeleClaudeServi('claude-opus-5-6', null) === 'claude-opus-5-6'
+  && IA.modeleClaudeServi('claude-fable-5-2', '1.0.0') === 'claude-fable-5-2' && IA.modeleClaudeServi(null, '1.0.0') === null);
 essai('un modèle retiré du catalogue : retour à Auto', MI.modeleChoisi('codex', lireReglages()) === null);
 essai('Codex reçoit le modèle choisi (son identifiant)', IA.reglageIA('codex', 'soigne', 'gpt-6-2-sol').modele === 'gpt-6-2-sol');
 

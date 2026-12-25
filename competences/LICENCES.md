@@ -193,4 +193,4 @@ Le compositeur de musique et le traceur de temps de huashu-motion (12 fichiers d
 
 Les textes complets des licences sont dans `licences/`. Chaque dossier garde aussi sa licence (quand le dépôt en a une) et un `SOURCE.md` qui dit d’où il vient et ce qui a été retiré.
 
-La compétence [animation-illustree](animation-illustree/SOURCE.md) adapte au montage le travail de Leonxlnx sur les mouvements et les diagrammes (Taste Skill, MIT), et celui de Paul Bakaus sur la hiérarchie visuelle et la typographie (Impeccable, Apache-2.0). Les moteurs de ses pages de départ se téléchargent dans le dossier de Dérush.
+La compétence [animation-illustree](animation-illustree/SOURCE.md) adapte au montage le travail de Leonxlnx sur les mouvements et les diagrammes (Taste Skill, MIT), celui de Paul Bakaus sur la hiérarchie visuelle et la typographie (Impeccable, Apache-2.0), et celui de flxrnc sur la lumière, le cadre, l’histoire, le son et la relecture (Glint, commit 5f23d1f, MIT : `licences/flxrnc-glint.txt`). Les moteurs de ses pages de départ se téléchargent dans le dossier de Dérush.

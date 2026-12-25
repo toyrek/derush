@@ -231,10 +231,10 @@ La colonne de droite est une vraie conversation. Clique « Demander à Claude »
    - Les fichiers restent à leur place sur ton Mac, même très lourds. Dérush prépare pour Claude un aperçu, une planche d'images pour une vidéo, le texte de ce qui est dit, et ouvre les zip.
 3. Choisis **qui monte** et le **niveau de soin** : clique le nom de ton IA, en haut de la colonne (« Qui monte ta vidéo ? »). Dérush retient ton choix.
    - **Rapide** (souvent 5 à 10 minutes), **Soigné** (15 à 30) ou **Maximum** (40 à 70 : l'IA pèse chaque choix) : plus l'IA réfléchit, plus c'est soigné, et plus c'est long. Prends *Rapide* pour une retouche ou une question, *Maximum* pour une première version.
-   - Avec Claude, tu peux aussi choisir le **modèle** : *Auto* (Opus 5.5, ou Sonnet 5.5 au niveau Rapide), **Opus 5.5** (le plus soigné), **Fable 5.2** (le plus récent) ou **Sonnet 5.5** (le plus rapide).
+   - Avec Claude, tu peux aussi choisir le **modèle** : *Auto* (Opus 5.6, ou Sonnet 5.6 au niveau Rapide), **Opus 5.6** (le plus soigné), **Fable 5.2** (le plus puissant, et celui qui use le plus ton forfait) ou **Sonnet 5.6** (le plus rapide). Opus 5.5 et Sonnet 5.5 restent dans la liste. Si ton Claude Code est plus ancien que la version 2.1.354, Dérush prend de lui-même les 5.5, que cette version sait lancer.
 4. Envoie (`⌘↵`). Tu suis Claude geste par geste dans la conversation : les étapes (préparation, montage, rendu, contrôle), le temps écoulé et la durée habituelle de ce niveau sur ton ordinateur. « Pourquoi c'est long ? » explique ce qu'il fait. Dès qu'il rend, **le lecteur passe « En direct »** : ses images arrivent au fur et à mesure, et se posent aussi sur la piste de Claude, sous ton montage.
 5. **Pendant qu'il travaille**, tu peux **lui écrire** : Claude lit ton message au geste suivant et en tient compte sans recommencer (« ajoute aussi le plan du hangar », « pas de musique trop forte ») ; avec Codex et Gemini, ton message part tout seul dès qu'ils ont fini. Tu peux aussi **continuer ton montage**, enregistrer ta voix, analyser tes médias, ou l'**arrêter** (le bouton rouge).
-6. **Ses vidéos arrivent dans le lecteur**, avec son message et leurs contrôles (format, durée, niveau du son, couleurs). Elles sont rangées dans le dossier `vidéos` du projet. Une vidéo de Claude peut aussi aller **dans tes médias** (l'icône de flèche sur sa carte), pour la retoucher dans Dérush, ou **sur ton Google Drive** (l'icône de nuage) : elle est copiée dans Mon Drive › Dérush › le titre du projet.
+6. **Ses vidéos arrivent dans le lecteur**, avec son message et leurs contrôles (format, durée, niveau du son, couleurs, raccords). Elles sont rangées dans le dossier `vidéos` du projet. Une vidéo de Claude peut aussi aller **dans tes médias** (l'icône de flèche sur sa carte), pour la retoucher dans Dérush, ou **sur ton Google Drive** (l'icône de nuage) : elle est copiée dans Mon Drive › Dérush › le titre du projet.
 7. **Continue la conversation** : « plus court », « un autre titre », « fais-en aussi une version carrée », ou une simple question. Claude se souvient de tout, et chaque version reste disponible.
 
 **Une question, pas une vidéo.** Demande un avis, une idée, une explication : Claude répond, sans fabriquer de vidéo.
@@ -260,7 +260,7 @@ Ce que Claude reçoit, en plus de ta demande :
 **Si tu changes ton montage après une vidéo**, Dérush le voit. Tu choisis alors entre « Continuer avec Claude » (il continue sur son travail) et « Repartir de mon montage » (il reprend tes nouvelles coupes, en gardant ce que tu avais demandé et tout ce que tu lui as joint).
 
 Bon à savoir :
-- Claude travaille avec **ton abonnement Claude**. Un montage complet avec Opus 5.5 en réflexion max compte beaucoup plus qu'une retouche avec Sonnet.
+- Claude travaille avec **ton abonnement Claude**. Un montage complet avec Opus 5.6 en réflexion max compte beaucoup plus qu'une retouche avec Sonnet.
 - Compte quelques minutes pour une retouche, bien plus pour un film entier avec de la 3D.
 - Claude ne reçoit que le dossier du montage, tes pièces jointes, ses outils vidéo et **ton Google Drive**. Tes autres connecteurs (mails, agenda, Notion, Canva…) ne lui sont jamais donnés : s'il en voit un au démarrage, Dérush l'arrête aussitôt et le relance sans lui. Pour lui retirer aussi le Drive : Réglages → « Ton Google Drive, pour Claude ».
 - **Pour la 3D, il n'a pas besoin de connecteur** : il lance lui-même les programmes du Mac. Si **Blender** est installé, Dérush le trouve, lui dit où il est et comment s'en servir sans fenêtre (personnages, décors, objets, titres en relief). Sans Blender, il fait la 3D avec Three.js, déjà dans le moteur de rendu. Demande-lui simplement « une intro en 3D avec Blender ».
@@ -339,6 +339,7 @@ Bon à savoir : ce qui est copié dans le dossier Drive du Mac ne part en ligne 
 
 1. **Poser dans la timeline.** Glisse la vignette dans la timeline (en bas pour le montage, sur la piste « Par-dessus » pour un plan de coupe), ou clique son **+**.
    Un clic sur la vignette l'ouvre en **aperçu**. Glisse alors sous l'image pour ne garder qu'un passage, puis « Ajouter ce passage ».
+   **Extraire** copie ce passage dans un fichier à part, sans réencoder : aucune perte, et quelques secondes suffisent, même en 4K. Le fichier va dans le dossier `passages` du projet, le rush ne change pas. Une vidéo ne part que d’une image complète : le fichier peut commencer un peu avant ton choix, et Dérush dit de combien.
 2. **Couper.** Place la tête de lecture, puis clique **Couper** ou appuie sur `S` (ou `⌘B`). Clique le morceau en trop et appuie sur `⌫` : la suite se recolle toute seule.
    - `Q` enlève le début du plan jusqu'à la tête de lecture, `W` la fin.
    - **Ciseaux** (`C`) : chaque clic sur un plan le coupe à cet endroit ; `V` ou `Échap` pour revenir.
@@ -420,7 +421,8 @@ Une fois la demande terminée, `voir_miniature` renvoie un JPEG dans la conversa
 
 « Autres façons de finir » → « Créer la vidéo sans IA » fabrique le MP4 final sur ton Mac : le montage, les effets, les titres, les sous-titres et les bruitages.
 - Le son est réglé au niveau des réseaux (−14 LUFS).
-- À la fin, Dérush affiche la vidéo et ses **contrôles** : format, durée, niveau du son, couleurs, textes hors des zones cachées.
+- À la fin, Dérush affiche la vidéo et ses **contrôles** : format, durée, niveau du son, couleurs, textes hors des zones cachées, raccords.
+- Les **raccords** se jugent sur la vidéo finie, jusqu’à quinze minutes. Dérush cherche une image oubliée entre deux plans, une image noire, un plan qui saccade, des éclairs trop rapprochés et un claquement à la coupe. Il donne la seconde à regarder. À toi de voir si c’est voulu.
 - La vidéo est rangée dans le dossier `vidéos` du projet, avec une planche de contrôle.
 - Sous les contrôles, « Et maintenant ? » propose de l'**analyser** et de la **partager** (voir plus haut).
 
@@ -455,9 +457,11 @@ Une voix off ou une musique posée *par-dessus* a les mêmes réglages (garder, 
 
 ## Demander une animation
 
-Dans la zone d’écriture, ouvre **Styles → Animations illustrées**, choisis l’un des dix modèles puis décris ce que tu veux y voir. Par exemple, choisis **Décor en papier plié** et écris « Fais sortir le village d’une carte qui s’ouvre ».
+Dans la zone d’écriture, ouvre **Styles → Animations illustrées**, choisis l’un des douze modèles puis décris ce que tu veux y voir. Par exemple, choisis **Décor en papier plié** et écris « Fais sortir le village d’une carte qui s’ouvre ».
 
 Dans le montage, écris par exemple « Fais marcher un personnage à l’encre pendant trois secondes » ou « Ajoute des confettis en pixels au moment où le score apparaît ». Ton IA peut aussi déplier un décor en papier, animer une icône, dessiner un schéma au rythme de ta voix ou faire tourner la caméra autour d’un objet 3D. **Connexions → Dessins et animations** installe les ateliers en une fois. Le premier usage peut aussi installer l’atelier choisi. Les rendus se font ensuite sur l’ordinateur.
+
+Pour un personnage en 3D, choisis **Mascotte en 3D** et écris « Une petite mascotte rate son saut, puis attrape une étoile ». Pour un produit, choisis **Objet filmé** et écris « Filme cette tasse comme en studio, une lumière qui glisse dessus ». Les bruitages se posent tout seuls sur les gestes, et la musique s’efface un instant sous les chocs. Avant de livrer, ton IA relit l’animation sur des planches : chaque contact, les gestes rapides, la lisibilité sur un petit écran. [Voir les outils étudiés](SOURCES-OUTILS.md)
 
 Pour travailler sur une scène Blender ouverte, utilise **Connexions → Scène Blender ouverte → Ajouter à Blender**. Dans les préférences de Blender, active **MCP for Blender** et sa connexion locale, puis clique sur **Autoriser** dans Dérush. **Couper** retire l’accès de Dérush et de ton IA. La connexion de l’extension, elle, reste ouverte dans Blender tant que tu ne l’éteins pas : n’importe quel programme de cet ordinateur peut alors y faire exécuter du code. Éteins-la dans Blender quand tu as fini. Si ton Blender a déjà une version trop ancienne de l’extension, la carte le dit : retire-la dans les préférences de Blender, puis clique de nouveau sur **Ajouter à Blender**.
 

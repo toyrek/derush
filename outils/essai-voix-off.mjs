@@ -83,7 +83,7 @@ register(pathToFileURL(path.join(B, 'crochets.mjs')).href);
 
 const V = await import('../lib/voix-off.mjs');
 const {Projet} = await import('../lib/projet.mjs');
-const {reglageIA} = await import('../lib/ia.mjs');
+const {reglageIA, modeleClaudeServi} = await import('../lib/ia.mjs');
 
 let bons = 0;
 let total = 0;
@@ -216,7 +216,7 @@ const lance = journal()[0];
 await essai('les questions partent sur un clic, par une IA légère (niveau « Rapide ») sans web, sans terminal et sans clé', () => {
   const args = lance?.args ?? [];
   const outils = args.slice(args.indexOf('--tools') + 1);
-  return (suivi?.etat === 'en_cours' && V.etatQuestions(J)?.etat === 'fini' && journal().length === 1 && args[args.indexOf('--model') + 1] === reglageIA('claude', 'rapide').modele
+  return (suivi?.etat === 'en_cours' && V.etatQuestions(J)?.etat === 'fini' && journal().length === 1 && args[args.indexOf('--model') + 1] === modeleClaudeServi(reglageIA('claude', 'rapide').modele, '0.0.0')
     && outils.includes('Read') && outils.includes('Write') && !outils.some((o) => /WebSearch|WebFetch|Bash/.test(o)) && args.includes('--strict-mcp-config') && lance.cle === false) || {suivi, etat: V.etatQuestions(J), args};
 });
 await essai('l’IA lit les rushes dans l’ordre du tournage, jour par jour, avec l’heure, le lieu, l’analyse et la planche', () => {

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Objet filmé</title>
+<script>
+// Pas encore prête. Et si le démarrage échoue (atelier absent, fichier introuvable), le rendu l'apprend tout de suite.
+window.__ready = false;
+addEventListener('error', (e) => { window.__bootFailed ??= e.error?.message || e.message || 'un fichier de la page n’a pas pu être chargé'; }, true);
+addEventListener('unhandledrejection', (e) => { window.__bootFailed ??= String(e.reason?.message ?? e.reason); });
+</script>
+<style>html, body { margin: 0; background: #0b0c0e; overflow: hidden; }</style>
+<script type="importmap">{"imports":{"three":"/animations/lumiere/engine/vendor/three.module.js","three/addons/":"/animations/lumiere/engine/vendor/addons/","lumiere/":"/animations/lumiere/engine/"}}</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import * as ENV from 'lumiere/env.js';
+import {cameraPath, handheld} from 'lumiere/glint.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {ouvrirFilm, tourner, distancePour} from './film.js';
+import {avancee, borne, poses, saut, secousse, tempsSaut} from './toile.js';
+import {creerDaruma, creerPinceau} from './daruma.js';
+
+// ——— LES TEMPS : l'image, la caméra et les sons lisent tous les mêmes ———
+const DUREE = 7, LACHE = 0.3, TOUCHE = 3.05, LEVE = 3.95, CLOCHE = 4.4;
+// ——— LE DÉCOR : tabletop-window, gallery-day, colour-studio, studio-dark ou night-warm ———
+const DECOR = {nom: 'tabletop-window', scale: 0.42, target: [0, 0.07, 0], surface: 'walnut', wall: '#8f7f6d'};
+
+const F = await ouvrirFilm({duree: DUREE, fps: 30, nom: 'objet'});
+ENV.stage(F, DECOR.nom, DECOR);
+const doux = (t, a, b) => { const x = avancee(t, a, b - a); return x * x * x * (x * (x * 6 - 15) + 10); };
+const sons = [];
+const modele = new URLSearchParams(location.search).get('objet');
+
+if (modele) {
+  // ——— TON OBJET : --parametres "objet=mon-objet.glb", un modèle exporté de Blender et posé à côté de cette page ———
+  const objet = (await new GLTFLoader().loadAsync(modele)).scene, plateau = new THREE.Group();
+  const boite = new THREE.Box3().setFromObject(objet), taille = boite.getSize(new THREE.Vector3()), milieu = boite.getCenter(new THREE.Vector3());
+  const k = 0.15 / Math.max(taille.x, taille.y, taille.z);
+  objet.position.set(-milieu.x * k, -boite.min.y * k, -milieu.z * k); objet.scale.multiplyScalar(k);
+  plateau.add(objet); F.scene.add(F.shadow(plateau));
+  const haut = taille.y * k, large = Math.hypot(taille.x, taille.z) * k, pose = {debut: 0.25, haut: 0.4, poids: 'moyen'}, {touche} = tempsSaut(pose);
+  F.animate((t) => {
+    const s = saut(t, pose), c = 1 / Math.sqrt(s.etire);
+    plateau.position.y = s.y * haut; plateau.scale.set(c, s.etire, c);
+    plateau.rotation.y = -0.6 + 1.2 * doux(t, touche, DUREE - 0.8);
+  });
+  ENV.contactShadow(F, plateau, {size: large * 1.25, opacity: 0.55, lift: 0.09});
+  sons.push({t: touche, son: 'bois', force: 0.7});
+  const loin = distancePour(F, {large: large * 1.7, haut: Math.max(haut, 0.05) * 2, mm: 70});
+  const chemin = cameraPath([{t: 0, target: [0, haut * 0.48, 0], az: -14, el: 13, dist: loin * 1.12, mm: 70, fstop: 4}, {t: DUREE - 1.2, hold: 1, az: 8, el: 9, dist: loin}]);
+  F.camera((t) => handheld(chemin(t), t, 0.4));
+} else {
+  // ——— L'EXEMPLE : un daruma basculé qui se redresse, puis le pinceau lui peint son second œil ———
+  const daruma = creerDaruma(F), pinceau = creerPinceau(F);
+  const K = 1.55, W = 2 * Math.PI * 0.98;                                   // il se balance à 0,98 Hz et s'apaise
+  const balance = (t) => { const s = Math.max(0, t - LACHE); return -1.12 * Math.exp(-K * s) * (Math.cos(W * s) + K / W * Math.sin(W * s)); };
+  const vers = new THREE.Vector3(0.62, 0.6, 0.72).normalize(), haut = new THREE.Vector3(0, 1, 0);
+  F.animate((t) => {
+    daruma.pencher(balance(t), -0.075 * secousse(t - LEVE, {vif: 0.95, eteint: 1.5}) - 0.02 * doux(t, TOUCHE, TOUCHE + 0.15) * (1 - doux(t, LEVE, LEVE + 0.1)));
+    const p = avancee(t, TOUCHE, LEVE - TOUCHE);
+    daruma.peindre(p);
+    // le pinceau arrive, tourne dans l'œil, repart : il ralentit avant de toucher
+    const recul = 0.24 * (1 - doux(t, TOUCHE - 0.75, TOUCHE)) + 0.3 * doux(t, LEVE, LEVE + 0.8);
+    pinceau.visible = recul < 0.239 && t < LEVE + 0.8;
+    pinceau.position.copy(daruma.oeil(p, 0.0006)).addScaledVector(vers, recul);
+    pinceau.quaternion.setFromUnitVectors(haut, vers);
+  });
+  ENV.contactShadow(F, daruma.objet, {size: 0.13, opacity: 0.6, lift: 0.1});
+  // un petit choc de bois à chaque passage à la verticale, de plus en plus faible
+  for (let i = 0; i < 5; i++) { const s = (Math.PI * (i + 0.5) + Math.atan(K / W)) / W; sons.push({t: LACHE + s, son: 'bois', force: 0.75 * Math.exp(-K * s), cote: i % 2 ? -0.15 : 0.15}); }
+  sons.push({t: TOUCHE, son: 'trait', force: 0.5, duree: LEVE - TOUCHE}, {t: CLOCHE, son: 'cloche', force: 0.8});
+
+  const large = distancePour(F, {large: 0.36, haut: 0.26, mm: 70}), pres = distancePour(F, {large: 0.17, haut: 0.135, mm: 85});
+  const chemin = cameraPath([
+    {t: 0, target: [-0.01, 0.075, 0], az: -20, el: 10, dist: large, mm: 70, fstop: 4},
+    {t: 2.1, target: [0, 0.076, 0], az: -12, el: 8, dist: large * 0.94},
+    {t: 3.05, target: [-0.006, 0.098, 0.05], az: -13, el: 9, dist: pres, mm: 85, fstop: 5},
+    {t: 3.95, target: [-0.004, 0.097, 0.05], az: -11, el: 8, dist: pres * 0.97},
+    {t: 5.1, target: [0, 0.079, 0], az: 0, el: 7, dist: large * 0.84, mm: 78, fstop: 4},
+    {t: DUREE, hold: 1, az: 3, dist: large * 0.8},
+  ]);
+  F.camera((t) => handheld(chemin(t), t, 0.4));
+}
+
+await tourner(F, {sons});
+</script>
+</body>
+</html>

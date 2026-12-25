@@ -72,6 +72,16 @@ Usage :
       règle. Tu n'entends pas les raccords : fais-les écouter par Earshot, ou dis que personne ne les a écoutés.
       Exemple : derush-musique ajuster sons/musique.mp3 -o rendu/son/musique.wav --duree 42 --sommet 25 --arrivee 38
 
+  derush-musique bruitages
+      Les 30 bruitages calculés (un choc, un pas, une cloche, un passage d'air…) et la façon de les écrire.
+
+  derush-musique bruiter <gestes.json> -o <son.wav> --duree s [--musique fond.wav | --son mixage.wav] [--fps 30] [--boucle]
+      Le son d'un film muet : chaque geste ({"t": 1.2, "son": "choc", "force": 0.8}) devient un son, une image après le
+      contact, là où l'œil l'attend. --musique : posée au bon niveau, creusée sous les chocs, le tout à −14 LUFS.
+      --son : un mixage fini (une voix, sa musique), dont le niveau ne change pas. --boucle : ce qui résonne à la fin
+      s'entend au début. Pour une page de derush-toile, écris plutôt la liste dans window.toile.sons : elle est posée au rendu.
+      Exemple : derush-musique bruiter rendu/son/gestes.json -o rendu/son/bruitages.wav --duree 12 --musique rendu/son/fond.wav
+
 La partition (notation ABC, un fichier texte) :
   En-têtes : X:1 · T:titre · M:4/4 (la mesure) · L:1/8 (la durée d'une note sans chiffre) · Q:1/4=92 (le tempo)
       · K:Am (la tonalité : C, F, Am, Ddor…).
@@ -160,8 +170,17 @@ try {
       sortir({...reste, listes: `${temps.length} temps et ${mesures.length} mesures dans ${fichier}`});
     }
     sortir(r);
+  } else if (cmd === 'bruitages') {
+    const {direBruitages} = await import('../lib/bruitages.mjs');
+    process.stdout.write(`${direBruitages()}\n`);
+  } else if (cmd === 'bruiter') {
+    const {bruiter} = await import('../lib/bruitages.mjs');
+    const o = {sortie: opt('-o') ?? opt('--sortie'), duree: opt('--duree'), musique: opt('--musique'), son: opt('--son'), fps: opt('--fps') ?? 30, graine: opt('--graine') ?? 1, boucle: drapeau('--boucle')};
+    if (!o.sortie) throw new Error('Il manque le fichier de sortie (-o bruitages.wav).');
+    for (const f of [o.musique, o.son]) if (f && !fs.existsSync(f)) throw new Error(`Fichier introuvable : ${f}`);
+    sortir(await bruiter(lire(args[0], 'derush-musique bruiter <gestes.json> -o <son.wav> --duree s [--musique fond.wav]'), o));
   } else {
-    throw new Error(`Commande inconnue : ${cmd}. Commandes : jouer, lire, style, styles, temps, ajuster (derush-musique --help).`);
+    throw new Error(`Commande inconnue : ${cmd}. Commandes : jouer, lire, style, styles, temps, ajuster, bruitages, bruiter (derush-musique --help).`);
   }
 } catch (e) {
   sortir({erreur: e.message}, 1);
