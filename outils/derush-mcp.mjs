@@ -6,6 +6,8 @@
 // chaque outil dit d'ouvrir Dérush. Rien d'autre que du JSON ne sort sur la sortie standard ; les messages vont sur
 // la sortie d'erreur.
 //   node outils/derush-mcp.mjs            (lancé par l'app d'IA)
+//   node outils/derush-mcp.mjs --profil essentiel   (une liste d'outils courte, pour un agent autonome : une trentaine
+//                                          d'outils au lieu de cent soixante ; DERUSH_PORTE_PROFIL=essentiel fait de même)
 //   node outils/derush-mcp.mjs --verifier (dit si Dérush répond, pour la personne)
 import fs from 'node:fs';
 import http from 'node:http';
@@ -18,9 +20,9 @@ import {fileURLToPath} from 'node:url';
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const lib = (m) => import(pathToFileURL(path.join(ICI, '..', 'lib', m)).href);
 const {dossierSupport} = await lib('plateforme.mjs');
-const {CONSIGNES_PORTE, nomClient, PROTOCOLES, infoServeur, definitionsPour} = await lib('porte-ia-outils.mjs');
-const {VERSION} = await lib('commun.mjs');
-const {ressourcePorte, chercherOutils, lireGuide} = await lib('guide-porte.mjs');
+const {nomClient, profilSur} = await lib('porte-ia-outils.mjs');
+const {chercherOutils, lireGuide} = await lib('guide-porte.mjs');
+const {metaSansEtat, verifierVersion, sessionSansEtat, entetesSansEtat, reponseInitialisation, reponseStatique, habillerSansEtat, erreurRpc} = await lib('porte-ia-protocole.mjs');
 const FICHIER = path.join(dossierSupport(), 'porte-ia.json');
 
 const dire = (...a) => process.stderr.write(`[derush-mcp] ${a.join(' ')}\n`);
@@ -34,6 +36,12 @@ let nomIA = process.env.DERUSH_PORTE_IA || null; // le nom montré sur le curseu
 // une IA lancée par Dérush lui-même pour une demande (il donne son nom au pont) : elle monte dans le projet ouvert, et
 // n'a pas le droit aux outils du montage à distance (changer de projet, se relancer, s'arrêter)
 const INTERNE = !!process.env.DERUSH_PORTE_IA;
+// le profil d'outils : « essentiel » donne à un agent autonome une liste courte (les autres outils restent appelables
+// par utiliser_outil). Dit par l'option --profil ou par DERUSH_PORTE_PROFIL ; sans rien, tout le catalogue, comme avant.
+const optionProfil = process.argv.indexOf('--profil');
+const PROFIL = profilSur(optionProfil >= 0 ? process.argv[optionProfil + 1] : process.env.DERUSH_PORTE_PROFIL);
+// ce que l'app a annoncé savoir faire (une vue à côté d'une réponse…), gardé pour répondre seul quand Dérush est fermé
+const locale = {interne: INTERNE, profil: PROFIL, nomImpose: process.env.DERUSH_PORTE_IA || null};
 
 // Combien de temps le pont attend la réponse de Dérush à une demande (DERUSH_PONT_REPONSE_MS : pour les essais).
 const REPONSE_MS = Number(process.env.DERUSH_PONT_REPONSE_MS) || 300000;
@@ -47,8 +55,10 @@ function poster(msg, porte) {
       host: '127.0.0.1', port: porte.port, path: '/mcp', method: 'POST', agent: false,
       headers: {
         'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'Content-Length': Buffer.byteLength(corps),
-        Authorization: `Bearer ${porte.cle}`, ...(session ? {'Mcp-Session-Id': session} : {}), ...(protocole ? {'MCP-Protocol-Version': protocole} : {}),
-        ...(nomIA ? {'x-derush-ia': nomIA} : {}), ...(INTERNE ? {'x-derush-interne': '1'} : {}),
+        Authorization: `Bearer ${porte.cle}`,
+        // une demande sans état (2026-07-28) redit dans ses en-têtes sa version, sa méthode et ce qu'elle nomme, et n'a pas de session
+        ...(metaSansEtat(msg) ? entetesSansEtat(msg, metaSansEtat(msg)) : {...(session ? {'Mcp-Session-Id': session} : {}), ...(protocole ? {'MCP-Protocol-Version': protocole} : {})}),
+        ...(nomIA ? {'x-derush-ia': nomIA} : {}), ...(INTERNE ? {'x-derush-interne': '1'} : {}), ...(PROFIL !== 'complet' ? {'x-derush-profil': PROFIL} : {}),
       },
     }, (res) => {
       let b = '';
@@ -70,7 +80,7 @@ async function versDerush(msg, {rejouer = true} = {}) {
   if (!porte?.port || !porte?.cle) return null;
   let r;
   try { r = await poster(msg, porte); } catch (e) { if (e.ferme) return null; throw e; }
-  if (r.entetes['mcp-session-id']) session = String(r.entetes['mcp-session-id']);
+  if (r.entetes['mcp-session-id'] && !metaSansEtat(msg)) session = String(r.entetes['mcp-session-id']);
   if (r.code === 202) return {vide: true};
   // Dérush relancé avec une autre clé (dossier de Dérush refait) : on relit le fichier une fois
   if (r.code === 401 && rejouer) return versDerush(msg, {rejouer: false});
@@ -141,21 +151,29 @@ async function ouvrirDerush() {
   return ouverture;
 }
 let derushVu = false; // l'initialisation a-t-elle été faite par Dérush lui-même ?
+let sessionLocale = null; // ce que l'app a annoncé (version, vues), quand le pont répond seul
 
 async function traiter(msg) {
   const id = msg?.id;
   const requete = typeof msg?.method === 'string' && id !== undefined && id !== null;
-  if (msg?.method === 'initialize') {
+  // une demande sans état (2026-07-28) : rien à rejouer, rien à garder ; son « _meta » dit tout à chaque fois
+  const meta = metaSansEtat(msg);
+  if (meta) nomIA = process.env.DERUSH_PORTE_IA || nomClient(meta.client);
+  if (msg?.method === 'initialize' && !meta) {
     initialisation = msg;
-    protocole = PROTOCOLES.includes(msg.params?.protocolVersion) ? msg.params.protocolVersion : PROTOCOLES[0];
+    // ce que l'app annonce (sa version, son nom, si elle sait afficher une vue) est retenu ici aussi : Dérush peut se
+    // fermer plus tard, et le pont répondra seul avec les mêmes réglages
+    sessionLocale = {...locale};
+    reponseInitialisation(msg.params, sessionLocale);
+    protocole = sessionLocale.protocole;
     nomIA = process.env.DERUSH_PORTE_IA || nomClient(msg.params?.clientInfo);
   }
   let r = null;
   try {
     // une session faite pendant que Dérush était fermé : il s'est ouvert depuis, on l'initialise d'abord
-    if (initialisation && !derushVu && msg?.method !== 'initialize') derushVu = await initialiserDerush();
+    if (initialisation && !derushVu && msg?.method !== 'initialize' && !meta) derushVu = await initialiserDerush();
     r = await versDerush(msg);
-    if (r && msg?.method === 'initialize') derushVu = true;
+    if (r && msg?.method === 'initialize' && !meta) derushVu = true;
     if (!r) derushVu = false;
   } catch (e) {
     dire('erreur :', e.message);
@@ -166,11 +184,19 @@ async function traiter(msg) {
   // la demande, sinon l'app d'IA attend la réponse à son appel jusqu'au bout de sa patience
   if (r?.json) return ecrire(requete && r.json.id === null && r.json.error ? {...r.json, id} : r.json);
   if (r?.vide || !requete) return;
-  // un outil appelé pendant que Dérush est fermé : le pont l'ouvre, lui rejoue l'initialisation, puis lui passe l'appel
+  // Dérush est fermé. La session de cette demande : celle de l'annonce (une app d'avant), ou son « _meta » (sans état).
+  let ici;
+  try {
+    if (meta) verifierVersion(meta.version);
+    ici = meta ? sessionSansEtat(meta, locale) : (sessionLocale ??= {...locale, protocole});
+  } catch (e) { return ecrire({jsonrpc: '2.0', id, error: erreurRpc(e)}); }
+  const rendre = (resultat) => ecrire({jsonrpc: '2.0', id, result: meta ? habillerSansEtat(msg.method, resultat, ici) : resultat});
+  // le guide et la recherche d'outils se lisent sans Dérush
   if (msg.method === 'tools/call' && ['chercher_outils', 'lire_guide_derush'].includes(msg.params?.name)) {
     const contenu = msg.params.name === 'lire_guide_derush' ? lireGuide() : JSON.stringify({outils: chercherOutils(msg.params.arguments, INTERNE)});
-    return ecrire({jsonrpc: '2.0', id, result: {content: [{type: 'text', text: contenu}]}});
+    return rendre({content: [{type: 'text', text: contenu}]});
   }
+  // un outil appelé pendant que Dérush est fermé : le pont l'ouvre, lui rejoue l'initialisation, puis lui passe l'appel
   if (msg.method === 'tools/call' && await ouvrirDerush()) {
     try {
       session = null;
@@ -179,19 +205,14 @@ async function traiter(msg) {
       if (r2?.json) return ecrire(r2.json);
     } catch (e) { dire('erreur :', e.message); }
   }
-  // Dérush est fermé : le pont répond lui-même
-  switch (msg.method) {
-    case 'initialize':
-      return ecrire({jsonrpc: '2.0', id, result: {protocolVersion: protocole, capabilities: {tools: {listChanged: false}, resources: {listChanged: false}}, serverInfo: infoServeur(protocole, VERSION), instructions: CONSIGNES_PORTE}});
-    case 'ping': return ecrire({jsonrpc: '2.0', id, result: {}});
-    case 'tools/list': return ecrire({jsonrpc: '2.0', id, result: {tools: definitionsPour(protocole, INTERNE)}});
-    case 'resources/list':
-    case 'resources/read':
-      try { return ecrire({jsonrpc: '2.0', id, result: ressourcePorte(msg.method, msg.params, INTERNE)}); }
-      catch (e) { return ecrire({jsonrpc: '2.0', id, error: {code: e.code ?? -32602, message: e.message}}); }
-    case 'tools/call': return ecrire({jsonrpc: '2.0', id, result: {content: [{type: 'text', text: FERME}], isError: true}});
-    default: return ecrire({jsonrpc: '2.0', id, error: {code: -32601, message: `Méthode inconnue : ${msg.method}`}});
-  }
+  // Dérush est fermé : le pont répond lui-même, avec les mêmes mots que Dérush (lib/porte-ia-protocole.mjs)
+  try {
+    if (msg.method === 'initialize' && !meta) return rendre(reponseInitialisation(msg.params, sessionLocale));
+    const statique = reponseStatique(msg.method, msg.params, ici);
+    if (statique !== undefined) return rendre(statique);
+  } catch (e) { return ecrire({jsonrpc: '2.0', id, error: erreurRpc(e)}); }
+  if (msg.method === 'tools/call') return rendre({content: [{type: 'text', text: FERME}], isError: true});
+  return ecrire({jsonrpc: '2.0', id, error: {code: -32601, message: `Méthode inconnue : ${String(msg.method).slice(0, 80)}`}});
 }
 
 if(process.argv.includes('--profils')) {

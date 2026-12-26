@@ -62,13 +62,15 @@ Sur le téléphone, ouvre la télécommande reliée **à distance** avec le droi
 
 ## Monter avec un agent externe
 
-Ouvre **Connexions → Ouvre Dérush à tes IA → Autre app**, choisis ton client et copie les réglages sur l’ordinateur où tourne Dérush. Un *harness* est le programme qui fait tourner l’agent et lui donne accès aux outils. Le pont Dérush lui parle en MCP. La commande `node outils/derush-mcp.mjs --verifier` vérifie la connexion. Les options `--profils`, `--guide` et `--catalogue` donnent les réglages, le guide et les schémas de cette installation.
+Ouvre **Connexions → Ouvre Dérush à tes IA → OpenBot, Hermes et autres apps…**, choisis ton client et copie les réglages sur l’ordinateur où tourne Dérush. Pour un agent qui travaille seul, coche **Liste d’outils courte** : il reçoit une trentaine d’outils au lieu de plus de cent soixante, et peut quand même appeler les autres. Le guide [Brancher une IA à Dérush](CONNECTEUR.md) détaille chaque app, l’extension de l’app Claude et les routines. Un *harness* est le programme qui fait tourner l’agent et lui donne accès aux outils. Le pont Dérush lui parle en MCP. La commande `node outils/derush-mcp.mjs --verifier` vérifie la connexion. Les options `--profils`, `--guide` et `--catalogue` donnent les réglages, le guide et les schémas de cette installation.
 
-Dans **OpenBot → Serveurs MCP → Connecter un MCP personnalisé**, choisis **STDIO**. Dérush fournit un bouton de copie pour la commande, chaque argument et la variable d’environnement. Clique sur **Tester**, puis enregistre le serveur. Dans Hermes Agent, copie la section `mcp_servers` dans `config.yaml`. [Intégrations d’OpenBot](https://github.com/nightly-labs/openbot/blob/v0.82.0/docs/architecture/integrations.md)
+Dans **OpenBot → Serveurs MCP → Connecter un MCP personnalisé**, choisis **STDIO**. Dérush fournit un bouton de copie pour la commande, chaque argument et la variable d’environnement. Clique sur **Tester**, puis enregistre le serveur. Dans Hermes Agent, copie la section `mcp_servers` dans `config.yaml`. Pour une tâche planifiée de Hermes, nomme aussi le jeu d’outils `mcp-derush`. [Intégrations d’OpenBot](https://github.com/nightly-labs/openbot/blob/v0.82.0/docs/architecture/integrations.md)
 
 Exemple de demande à OpenBot ou Hermes : « Monte les rushes de ce projet, rends une première version, puis demande à Dérush sa note pour les réseaux. Montre-moi les deux corrections les plus importantes et les secondes concernées. » Les gestes, le rendu et l’analyse ont leurs propres états. Le monteur peut reprendre une version, la corriger et rendre une seconde vidéo. [Guide des commandes](../competences/derush-piloter/SKILL.md)
 
 Un agent relié commence par l’outil `faire_le_point` : en une réponse, Dérush lui dit quel projet est ouvert, où en sont les médias, ce qui travaille, quelles vidéos sont livrées avec leur note, et quoi faire ensuite. `chercher_outils` lui retrouve une commande à partir de quelques mots (« sous-titres », « couper un silence »), classée par pertinence.
+
+Pour une vidéo régulière, demande une **routine** : « Crée une routine dans Dérush avec ce dossier Drive, une vidéo verticale de 45 secondes par jour, et programme-la à 18 h. » Dérush retient les rushes déjà pris et les sujets déjà traités : ton agent n’a rien à garder d’un jour à l’autre. C’est toujours ton agent qui lance la routine, à l’heure de sa tâche planifiée. Rien n’est publié. Tes routines s’affichent dans **Connexions → Routines**, où tu peux copier la tâche à donner à ton agent, ou retirer une routine.
 
 Tu peux aussi dire « Confie ce montage à Claude dans Dérush. Si son forfait est épuisé, passe à GPT‑6.3 Astra au maximum et termine dans le même projet. » L’agent consulte les modèles de ton compte et confie le relais à Dérush dès le départ. Tu peux alors fermer le chat en laissant Dérush ouvert. Si le quota s’est épuisé avant le choix du relais, demande « Reprends ce montage dans Dérush avec Astra au maximum ». Les rushes, la timeline, les fichiers de travail et les consignes restent dans le projet.
 
@@ -208,11 +210,12 @@ Les fichiers sont rangés dans le dossier `enregistrements` de ton projet (`voix
 
 ## Choisir sa façon de créer (les modes)
 
-À la création d'un projet, cinq cartes :
+À la création d'un projet, six cartes :
 
 | Mode | Ce que tu donnes | Ce que fait ton IA |
 |---|---|---|
 | **Montage** | Tes vidéos, tes sons, tes photos | Elle choisit les passages, monte, habille |
+| **Vidéo longue** | Un sujet ou un script, et tes rushes si tu en as | Elle écrit et monte un film YouTube par chapitres, du premier plan à la description ([guide](VIDEO-LONGUE.md)) |
 | **Motion design** | Rien : une description (et ton logo, ta charte si tu en as) | Elle cherche sur le web, écrit un plan, anime tout dans Remotion, pose le son |
 | **Extraits courts** | Une longue vidéo, un podcast | Elle trouve les meilleurs moments et fait un clip de chacun |
 | **Voix off** | Tes images, et ta voix (enregistrée dans Dérush ou importée) | Elle garde ta voix comme fil du film, la nettoie et la sous-titre si tu le demandes, et remonte les images dessus |

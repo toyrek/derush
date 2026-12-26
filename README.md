@@ -38,7 +38,7 @@ Les paquets Debian eux-mêmes : [AMD64 · .deb](https://github.com/toyrek/derush
 > curl -fsSL https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.sh | sh
 > ```
 
-**Version 16.2.0** · [Animer une mascotte en 3D](docs/MANUEL.md#demander-une-animation) · [Choisir où enregistrer sa vidéo](docs/MANUEL.md#exporter-et-choisir-où-ranger-ta-vidéo) · [Vidéo longue pour YouTube](docs/VIDEO-LONGUE.md) · [Nouveautés](docs/NOUVEAUTES.md) · [Dernière version publiée](https://github.com/toyrek/derush/releases/latest) · [Mettre à jour](#mettre-à-jour) · [Signaler un problème](https://github.com/toyrek/derush/issues)
+**Version 16.3.0** · [Donner une routine à ton agent IA](docs/CONNECTEUR.md#les-routines) · [Animer une mascotte en 3D](docs/MANUEL.md#demander-une-animation) · [Choisir où enregistrer sa vidéo](docs/MANUEL.md#exporter-et-choisir-où-ranger-ta-vidéo) · [Vidéo longue pour YouTube](docs/VIDEO-LONGUE.md) · [Nouveautés](docs/NOUVEAUTES.md) · [Dernière version publiée](https://github.com/toyrek/derush/releases/latest) · [Mettre à jour](#mettre-à-jour) · [Signaler un problème](https://github.com/toyrek/derush/issues)
 
 [![Aperçu animé du trailer de lancement de Dérush](.github/medias/trailer-derush-apercu.gif)](.github/medias/trailer-derush.mp4?raw=true)
 
@@ -77,9 +77,10 @@ Dans **Connexions**, choisis **Codex avec ChatGPT**, **Claude Code** ou **Gemini
 | Repérer les paroles, les réactions et les plans de coupe | **Médias → Dérusher → Planche** pour comparer les passages. |
 | Enregistrer une voix à distance | **Studio voix** pour préparer les phrases et envoyer un lien à la personne qui les lit. |
 | Travailler depuis ton téléphone ou un agent IA | **Téléphone** pour le suivi ou **Connexions** pour le pilotage par MCP et les dossiers autorisés. |
+| Confier une vidéo régulière à ton agent IA | **Connexions → Routines** : ton agent prépare et lance la vidéo du jour, et Dérush retient les rushes déjà utilisés. |
 | Vérifier le rythme avant de publier | **Impact** pour écouter, comparer les versions et préparer tes corrections. |
 
-[Montage automatisé et MCP](docs/MONTAGE-AUTOMATISE.md) · [Compétences du monteur](docs/COMPETENCES-2026-12-12.md) · [Confidentialité et emplacements](docs/TELECHARGER.md#tes-fichiers)
+[Montage automatisé et MCP](docs/MONTAGE-AUTOMATISE.md) · [Brancher une IA ou un agent](docs/CONNECTEUR.md) · [Compétences du monteur](docs/COMPETENCES-2026-12-12.md) · [Confidentialité et emplacements](docs/TELECHARGER.md#tes-fichiers)
 
 ## Soutenir les jeunes de YABAÏ
 

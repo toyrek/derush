@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {NOM_INSTALLATEUR, ANCIENS_NOMS, SCRIPT_LINUX, SCRIPT_MAC} from '../../lib/plateforme.mjs';
 import {VERSION} from '../../lib/commun.mjs';
 import {DEPOT, versionTelechargeable, lireNouveautes} from '../../lib/maj.mjs';
+import {fabriquerExtensionPublique, NOM_EXTENSION} from './extension-claude.mjs';
 
 const depot = fileURLToPath(new URL('../../', import.meta.url));
 if (!process.argv[2]) throw new Error('Choisis le dossier de livraison.');
@@ -26,7 +27,7 @@ const fichier = nom => {
   const etat = fs.lstatSync(origine);
   if (!etat.isFile() || !etat.size) throw new Error(nom + ' incomplet.');
   const octets = fs.readFileSync(origine);
-  const signature = {'.exe': [0, 'MZ'], '.deb': [0, '!<arch>\n'], '.dmg': [octets.length - 512, 'koly'], '.mp4': [4, 'ftyp'], '.zip': [0, 'PK'], '.sh': [0, '#!/bin/sh\n']};
+  const signature = {'.exe': [0, 'MZ'], '.deb': [0, '!<arch>\n'], '.dmg': [octets.length - 512, 'koly'], '.mp4': [4, 'ftyp'], '.zip': [0, 'PK'], '.mcpb': [0, 'PK'], '.sh': [0, '#!/bin/sh\n']};
   const attendu = signature[path.extname(nom)];
   if (attendu) {
     const [debut, texte] = attendu;
@@ -52,7 +53,11 @@ for (const [ancien, cible] of Object.entries(ANCIENS_NOMS)) {
 poser(path.join(depot, 'outils/distribution/installer-linux.sh'), SCRIPT_LINUX);
 // Celui du Mac aussi : il reçoit l’image disque sans passer par le navigateur, vérifie son empreinte et pose l’app.
 poser(path.join(depot, 'outils/distribution/installer-mac.sh'), SCRIPT_MAC);
-const autres = [SCRIPT_LINUX, SCRIPT_MAC, 'Derush-Japon-en-train.mp4', 'Derush-visuels.zip'].filter(n => fs.existsSync(path.join(dossier, n))).map(fichier);
+// L’extension de l’app Claude part du dépôt elle aussi (extension-claude.mjs) : la même pour macOS, Windows et Linux.
+// Son empreinte sert ensuite au fichier du registre MCP (« --registre », docs/DISTRIBUTION.md › Le connecteur des IA).
+if (fs.lstatSync(path.join(dossier, NOM_EXTENSION), {throwIfNoEntry: false})?.isSymbolicLink()) throw new Error('Choisis un dossier sans liens symboliques.');
+fs.writeFileSync(path.join(dossier, NOM_EXTENSION), fabriquerExtensionPublique().octets);
+const autres = [SCRIPT_LINUX, SCRIPT_MAC, NOM_EXTENSION, 'Derush-Japon-en-train.mp4', 'Derush-visuels.zip'].filter(n => fs.existsSync(path.join(dossier, n))).map(fichier);
 const index = {version: VERSION, source: `${DEPOT}/tree/v${VERSION}`, nouveautes, fichiers, autres};
 for (const f of fichiers) if (versionTelechargeable(index, f.nom) !== VERSION) throw new Error('Index inutilisable pour ' + f.nom);
 const ecrire = (nom, texte) => {

@@ -734,6 +734,41 @@ try {
   }
 
   // ————————————————————————————————————————————————————————————————————————————————
+  titre('Les routines des agents : la fenêtre les lit et en retire une, rien d’autre');
+  {
+    const fichier = path.join(SUPPORT, 'routines.json');
+    const vide = await api('GET', '/api/porte/routines');
+    essai('GET /api/porte/routines : sans routine, une liste vide', vide.code === 200 && Array.isArray(vide.j.routines) && vide.j.routines.length === 0, vide);
+    // ce qu'un agent aurait enregistré : la fenêtre ne le croit pas, et n'en rend aucun chemin
+    const ecrit = {version: 1, suivant: 3, retirees: [], routines: [
+      {id: 'R1', nom: 'Vlog du jour', consigne: 'Une vidéo par jour.', lien: 'https://drive.google.com/drive/folders/essai_dossier_123', dossier_drive: 'Mon Drive/Tournages',
+        passages: [{cle: '2026-12-24', etat: 'fini', essais: 1, fichiers: [['a.mp4', 10]], dossier: path.join(T, 'un projet'), video: 'vlog.mp4', note: 70, sujet: 'Le marché'}, {cle: '2026-12-25', etat: 'lance', essais: 1, fichiers: [['b.mp4', 10]], dossier: path.join(T, 'un autre projet'), lance_le: '2026-12-25T09:00:00.000Z'}]},
+      {id: 'constructor', nom: 'Fausse', consigne: 'x', lien: 'https://drive.google.com/drive/folders/essai_dossier_123'},
+      {id: 'R2', nom: 'Sans source', consigne: 'x', source: '../../ailleurs'},
+    ]};
+    fs.writeFileSync(fichier, JSON.stringify(ecrit));
+    const lues = await api('GET', '/api/porte/routines');
+    const r1 = lues.j?.routines?.[0];
+    essai('… avec un fichier retouché : seule la fiche en forme est montrée, avec sa dernière vidéo, son montage en route et la tâche à recopier, sans aucun chemin',
+      lues.code === 200 && lues.j.routines.length === 1 && r1.routine === 'R1' && r1.source.type === 'drive' && r1.source.nom === 'Tournages' && r1.videos_faites === 1 && r1.derniere.sujet === 'Le marché'
+      && r1.en_route?.depuis === '2026-12-25T09:00:00.000Z' && /preparer_routine/.test(r1.tache) && !JSON.stringify(lues.j).includes(path.basename(T)) && !('lien' in r1), lues.j);
+    const cx = await api('GET', '/api/connexions');
+    essai('GET /api/connexions donne les mêmes routines à la feuille', cx.code === 200 && JSON.stringify(cx.j.porte?.routines) === JSON.stringify(lues.j.routines), cx.j?.porte?.routines);
+    const sansJeton = await fetch(`${base}/api/porte/routines/retirer`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({routine: 'R1'})}).then((x) => x.status);
+    const avant = fs.readFileSync(fichier, 'utf8');
+    const refus = [];
+    for (const routine of ['R9', 'constructor', '../R1', '', null, 7, {id: 'R1'}]) refus.push(await api('POST', '/api/porte/routines/retirer', {routine}));
+    essai('POST /api/porte/routines/retirer : refusé sans la clé de la fenêtre, et pour un identifiant sans forme ou inconnu ; rien n’est écrit',
+      sansJeton >= 400 && sansJeton < 500 && refus.every((x) => x.code === 400 && /déjà été retirée/.test(x.j?.erreur ?? x.j?.message ?? JSON.stringify(x.j))) && fs.readFileSync(fichier, 'utf8') === avant, {sansJeton, refus: refus.map((x) => [x.code, x.j])});
+    const retire = await api('POST', '/api/porte/routines/retirer', {routine: 'R1'});
+    const disque = JSON.parse(fs.readFileSync(fichier, 'utf8'));
+    essai('… la routine nommée est retirée même avec un montage en route : la liste est vide, la fiche et son journal restent dans le fichier',
+      retire.code === 200 && retire.j.retiree === 'R1' && retire.j.passage_ferme === true && retire.j.routines.length === 0 && disque.routines.length === 0
+      && disque.retirees[0]?.id === 'R1' && disque.retirees[0].passages.length === 2 && disque.retirees[0].passages[1].etat === 'echec', {retire: retire.j, disque});
+    fs.rmSync(fichier, {force: true});
+  }
+
+  // ————————————————————————————————————————————————————————————————————————————————
   titre('Au bout du compte');
   await ctx.file.vide();
   essai('toujours vivant après tout ça, et aucune erreur n’est restée sans personne pour l’attraper', await vivant() && tombes.length === 0, tombes.map((e) => String(e?.stack ?? e).slice(0, 300)));

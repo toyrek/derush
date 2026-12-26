@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dérush</title>
+<!--
+  La vue de Dérush dans une conversation (MCP Apps, ressource « ui://derush/vue »).
+
+  Une app d'IA qui sait afficher les vues (Claude, ChatGPT, VS Code…) pose cette page sous la réponse d'un outil de la
+  porte : le point, le suivi d'un montage, une routine, les vidéos livrées, la note d'une vidéo.
+
+  Ses règles :
+  - elle ne charge rien d'ailleurs (ni script, ni police, ni image d'un site) ;
+  - ce qui vient d'un outil est une donnée : un titre, un nom de fichier ou un sujet ne s'écrit que comme du texte
+    (textContent), jamais comme du code de page ;
+  - elle n'écoute que l'app qui l'affiche (window.parent) ;
+  - elle ne change rien dans Dérush : pour se remettre à jour, elle ne rappelle que des outils qui lisent.
+-->
+<style>
+*{box-sizing:border-box}
+:root{
+  --d-texte:var(--color-text-primary,#1b1c20);
+  --d-texte-2:var(--color-text-secondary,#575a63);
+  --d-texte-3:var(--color-text-tertiary,#7c7f8a);
+  --d-fond-2:var(--color-background-secondary,rgba(120,124,135,.11));
+  --d-fond-3:var(--color-background-tertiary,rgba(120,124,135,.20));
+  --d-trait:var(--color-border-primary,rgba(120,124,135,.34));
+  --d-trait-2:var(--color-border-secondary,rgba(120,124,135,.20));
+  --d-vert:var(--color-text-success,#1a7f37);
+  --d-orange:var(--color-text-warning,#8f5f00);
+  --d-rouge:var(--color-text-danger,#c4262e);
+  --d-bleu:var(--color-text-info,#0a62c9);
+  --d-accent:#e03a30;
+  --d-halo:rgba(224,58,48,.20);
+  --d-police:var(--font-sans,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif);
+  --d-mono:var(--font-mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);
+  --d-rayon:var(--border-radius-md,10px);
+}
+:root[data-theme="dark"]{
+  --d-texte:var(--color-text-primary,#f3f4f7);
+  --d-texte-2:var(--color-text-secondary,#b3b6c0);
+  --d-texte-3:var(--color-text-tertiary,#8b8e99);
+  --d-fond-2:var(--color-background-secondary,rgba(160,165,180,.13));
+  --d-fond-3:var(--color-background-tertiary,rgba(160,165,180,.22));
+  --d-trait:var(--color-border-primary,rgba(160,165,180,.32));
+  --d-trait-2:var(--color-border-secondary,rgba(160,165,180,.18));
+  --d-vert:var(--color-text-success,#46c35a);
+  --d-orange:var(--color-text-warning,#e0a52b);
+  --d-rouge:var(--color-text-danger,#ff6f66);
+  --d-bleu:var(--color-text-info,#5aa9ff);
+  --d-accent:#ff453a;
+  --d-halo:rgba(255,69,58,.26);
+}
+html,body{margin:0;background:transparent}
+body{font:var(--font-text-sm-size,14px)/1.45 var(--d-police);color:var(--d-texte);-webkit-font-smoothing:antialiased;overflow-wrap:anywhere}
+.vue{display:flex;flex-direction:column;gap:12px;padding:14px 16px 14px;max-width:760px}
+[hidden]{display:none!important}
+
+.tete{display:flex;align-items:center;gap:10px;min-height:30px}
+.logo{width:28px;height:28px;flex:none;border-radius:7px;display:block}
+.titres{flex:1;min-width:0}
+.titre{font-weight:600;font-size:1.06em;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sous{color:var(--d-texte-2);font-size:.88em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.droite{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.bouton{font:inherit;font-size:.84em;line-height:1;color:var(--d-texte-2);background:transparent;border:1px solid var(--d-trait);border-radius:999px;padding:6px 11px;cursor:pointer;white-space:nowrap}
+.bouton:hover{background:var(--d-fond-2);color:var(--d-texte)}
+.bouton:focus-visible{outline:2px solid var(--d-bleu);outline-offset:2px}
+.bouton[disabled]{opacity:.55;cursor:default}
+
+.corps{display:flex;flex-direction:column;gap:12px}
+.phrase{margin:0;color:var(--d-texte-2)}
+.phrase.fort{color:var(--d-texte)}
+.phrase.alerte{color:var(--d-rouge)}
+.section{display:flex;flex-direction:column;gap:6px}
+.etiquette{font-size:.74em;letter-spacing:.05em;text-transform:uppercase;color:var(--d-texte-3);font-weight:600}
+
+.pastille{display:inline-flex;align-items:center;gap:5px;font-size:.8em;line-height:1;padding:4px 8px;border-radius:999px;background:var(--d-fond-2);color:var(--d-texte-2);white-space:nowrap}
+.pastille::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.pastille.sans::before{display:none}
+.vert{color:var(--d-vert)}.orange{color:var(--d-orange)}.rouge{color:var(--d-rouge)}.bleu{color:var(--d-bleu)}
+
+.barre{height:6px;border-radius:999px;background:var(--d-fond-3);overflow:hidden}
+.barre>i{display:block;height:100%;width:0;border-radius:inherit;background:var(--d-accent);transition:width .4s ease}
+.barre.floue>i{width:35%;animation:va 1.6s ease-in-out infinite}
+@keyframes va{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+@media (prefers-reduced-motion:reduce){.barre>i{transition:none}.barre.floue>i{animation:none;width:100%;opacity:.4}.arc{transition:none!important}}
+
+.tuiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px}
+.tuile{background:var(--d-fond-2);border-radius:var(--d-rayon);padding:9px 11px;min-width:0}
+.tuile b{display:block;font-size:1.34em;font-weight:650;line-height:1.15;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tuile span{color:var(--d-texte-2);font-size:.82em}
+
+.rang{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--d-trait-2);border-radius:var(--d-rayon);min-width:0}
+.rang.choisi{border-color:var(--d-accent);box-shadow:0 0 0 2px var(--d-halo)}
+.rang .milieu{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.nom{font-weight:560;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.detail{color:var(--d-texte-2);font-size:.86em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pastilles{display:flex;flex-wrap:wrap;gap:6px}
+.rang .cote{display:flex;align-items:center;gap:6px;flex:none}
+
+.bloc{margin:0;background:var(--d-fond-2);border-radius:var(--d-rayon);padding:9px 11px;white-space:pre-wrap;font-size:.92em}
+.bloc.mono{font-family:var(--d-mono);font-size:.82em}
+.gestes{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px;color:var(--d-texte-2);font-size:.88em}
+.gestes li{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gestes li:last-child{color:var(--d-texte)}
+
+.anneau{position:relative;flex:none;width:78px;height:78px}
+.anneau svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}
+.anneau .piste{fill:none;stroke:var(--d-fond-3);stroke-width:7}
+.anneau .arc{fill:none;stroke:currentColor;stroke-width:7;stroke-linecap:round;transition:stroke-dashoffset .6s ease}
+.anneau .valeur{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.anneau .valeur b{font-size:1.5em;font-weight:700;color:var(--d-texte);font-variant-numeric:tabular-nums}
+.anneau .valeur span{font-size:.68em;color:var(--d-texte-3);margin-top:3px}
+.anneau.petit{width:40px;height:40px}
+.anneau.petit .valeur b{font-size:.92em}
+.anneau.petit .valeur span{display:none}
+.verdict{display:flex;align-items:center;gap:14px}
+.verdict .milieu{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+
+.axes{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:9px 20px}
+.axe{display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:baseline}
+.axe .nom{font-size:.9em;color:var(--d-texte)}
+.axe .val{font-size:.84em;color:var(--d-texte-2);font-variant-numeric:tabular-nums}
+.axe .barre{grid-column:1/-1}
+.axe .barre>i{background:currentColor}
+
+.etapes{display:flex;list-style:none;margin:2px 0 0;padding:0}
+.etapes li{flex:1;min-width:0;position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:.78em;color:var(--d-texte-3);text-align:center}
+.etapes li::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid var(--d-trait);position:relative;z-index:1}
+.etapes li::after{content:"";position:absolute;top:5px;left:calc(-50% + 9px);right:calc(50% + 9px);height:2px;background:var(--d-trait)}
+.etapes li:first-child::after{display:none}
+.etapes li.faite{color:var(--d-texte-2)}
+.etapes li.faite::before{background:var(--d-vert);border-color:var(--d-vert)}
+.etapes li.faite::after,.etapes li.ici::after,.etapes li.alerte::after{background:var(--d-vert)}
+.etapes li.ici{color:var(--d-texte);font-weight:600}
+.etapes li.ici::before{background:var(--d-accent);border-color:var(--d-accent);box-shadow:0 0 0 3px var(--d-halo)}
+.etapes li.alerte{color:var(--d-rouge);font-weight:600}
+.etapes li.alerte::before{background:var(--d-rouge);border-color:var(--d-rouge)}
+
+.suite{display:flex;flex-direction:column;gap:4px}
+.suite .ligne{display:flex;gap:8px;align-items:baseline;font-size:.88em;min-width:0}
+.suite code{flex:none;font-family:var(--d-mono);font-size:.9em;background:var(--d-fond-2);padding:1px 6px;border-radius:5px;white-space:nowrap}
+.suite span{color:var(--d-texte-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.image{display:block;max-width:100%;max-height:280px;margin:0 auto;border-radius:var(--d-rayon);background:var(--d-fond-3)}
+.pied{display:flex;justify-content:space-between;gap:8px;color:var(--d-texte-3);font-size:.76em}
+</style>
+</head>
+<body>
+<main class="vue" id="vue">
+  <header class="tete">
+    <svg class="logo" viewBox="0 0 824 824" aria-hidden="true" focusable="false">
+      <defs><linearGradient id="d-fond" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6b5e"/><stop offset="1" stop-color="#c0182a"/></linearGradient></defs>
+      <rect width="824" height="824" rx="185" fill="url(#d-fond)"/>
+      <rect x="136" y="348" width="330" height="78" rx="24" fill="#fff"/>
+      <rect x="492" y="348" width="196" height="78" rx="24" fill="#fff" opacity=".6"/>
+      <rect x="136" y="456" width="214" height="78" rx="24" fill="#fff" opacity=".6"/>
+      <rect x="382" y="462" width="300" height="66" rx="22" fill="none" stroke="#fff" stroke-width="12" stroke-dasharray="28 18"/>
+      <rect x="136" y="564" width="440" height="58" rx="20" fill="#fff" opacity=".32"/>
+      <path d="M414 252h56l-28 40z" fill="#2a0709"/>
+      <rect x="434" y="284" width="16" height="372" rx="8" fill="#2a0709" opacity=".9"/>
+      <path d="M618 96l27 72 72 27-72 27-27 72-27-72-72-27 72-27z" fill="#fff"/>
+    </svg>
+    <div class="titres">
+      <div class="titre" id="titre">Dérush</div>
+      <div class="sous" id="sous">Montage vidéo</div>
+    </div>
+    <div class="droite" id="etat"></div>
+    <button class="bouton" id="actualiser" type="button" hidden>Actualiser</button>
+  </header>
+  <div class="corps" id="corps" aria-live="polite">
+    <p class="phrase">Dérush prépare sa réponse…</p>
+  </div>
+  <footer class="pied" id="pied" hidden><span id="heure"></span><span>Dérush · logiciel libre de montage vidéo</span></footer>
+</main>
+<script>
+(() => {
+  'use strict';
+
+  // ——— Parler avec l'app qui affiche la vue (JSON-RPC par postMessage, norme « MCP Apps » du 26 janvier 2026) ———
+
+  const HOTE = window.parent;
+  const VERSION_VUES = '2026-01-26';
+  const attentes = new Map();
+  let numero = 0;
+  // l'origine de l'app n'est pas connue d'une page en bac à sable : « * », et rien de secret ne part d'ici
+  const envoyer = (message) => { try { HOTE.postMessage({jsonrpc: '2.0', ...message}, '*'); } catch { /* l'app est partie */ } };
+  const prevenir = (method, params) => envoyer({method, ...(params ? {params} : {})});
+  const demander = (method, params, delai = 30000) => new Promise((oui, non) => {
+    const id = ++numero;
+    const minuteur = setTimeout(() => { attentes.delete(id); non(new Error('Pas de réponse.')); }, delai);
+    attentes.set(id, {oui, non, minuteur});
+    envoyer({id, method, params});
+  });
+
+  // ——— Ce qui est reçu n'est jamais cru : chaque valeur est relue avant d'être montrée ———
+
+  const objet = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const liste = (v) => (Array.isArray(v) ? v : []);
+  const texte = (v, max = 200) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+  const longTexte = (v, max = 1200) => { const t = typeof v === 'string' ? v.trim() : ''; return t.length > max ? `${t.slice(0, max).trimEnd()}…` : t; };
+  const nombre = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const entier = (v) => { const n = nombre(v); return n == null ? null : Math.round(n); };
+  const ID_ROUTINE = /^R[1-9]\d{0,5}$/;
+
+  const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+  const duree = (s) => {
+    const t = Math.max(0, Math.round(nombre(s) ?? 0)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60);
+    return h ? `${h} h ${String(m).padStart(2, '0')}` : `${m}:${String(t % 60).padStart(2, '0')}`;
+  };
+  const depuis = (s) => {
+    const t = Math.max(0, nombre(s) ?? 0);
+    return t < 90 ? `${Math.round(t)} s` : t < 5400 ? `${Math.round(t / 60)} min` : `${Math.floor(t / 3600)} h ${String(Math.round((t % 3600) / 60)).padStart(2, '0')}`;
+  };
+  const jourDit = (cle) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(typeof cle === 'string' ? cle : '');
+    if (!m) return '';
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'});
+  };
+  const dateCourte = (iso) => {
+    const d = typeof iso === 'string' ? new Date(iso) : null;
+    return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString('fr-FR', {day: 'numeric', month: 'short'}) : '';
+  };
+  const couleurNote = (n) => (n >= 75 ? 'vert' : n >= 55 ? 'orange' : 'rouge');
+  const NOMS_IA = {claude: 'Claude', codex: 'ChatGPT', gemini: 'Gemini'};
+  const nomIA = (v) => (typeof v === 'string' && Object.hasOwn(NOMS_IA, v) ? NOMS_IA[v] : texte(v, 30));
+  const ETAPES_MONTAGE = {preparation: 'Préparation des médias', ia: 'Montage', claude: 'Montage', livraison: 'Contrôle de la vidéo', suite: 'Suite du travail'};
+  const etapeDite = (v) => (typeof v === 'string' && Object.hasOwn(ETAPES_MONTAGE, v) ? ETAPES_MONTAGE[v] : 'Au travail');
+
+  // ——— Les pièces de la page : tout texte passe par textContent ———
+
+  const $ = (id) => document.getElementById(id);
+  const el = (balise, classe, contenu) => {
+    const e = document.createElement(balise);
+    if (classe) e.className = classe;
+    if (contenu != null && contenu !== '') e.textContent = String(contenu);
+    return e;
+  };
+  const avec = (parent, ...enfants) => { parent.append(...enfants.flat().filter(Boolean)); return parent; };
+  const dessin = (balise, attributs) => {
+    const e = document.createElementNS('http://www.w3.org/2000/svg', balise);
+    for (const [k, v] of Object.entries(attributs)) e.setAttribute(k, String(v));
+    return e;
+  };
+  const pastille = (mot, couleur = '', sansPoint = false) => el('span', `pastille ${couleur}${sansPoint ? ' sans' : ''}`, mot);
+  const phrase = (mot, classe = '') => el('p', `phrase ${classe}`, mot);
+  const section = (titre, ...enfants) => {
+    const utiles = enfants.flat().filter(Boolean);
+    return utiles.length ? avec(el('section', 'section'), titre ? el('div', 'etiquette', titre) : null, utiles) : null;
+  };
+  const tuile = (valeur, nom) => avec(el('div', 'tuile'), el('b', '', valeur), el('span', '', nom));
+  const tuiles = (...t) => { const utiles = t.filter(Boolean); return utiles.length ? avec(el('div', 'tuiles'), utiles) : null; };
+  /** Une barre d'avancement : « part » de 0 à 1, ou null quand le travail avance sans mesure. */
+  function barre(part, nom) {
+    const b = el('div', `barre${part == null ? ' floue' : ''}`);
+    b.setAttribute('role', 'progressbar');
+    b.setAttribute('aria-label', nom);
+    const i = el('i');
+    if (part != null) {
+      const p = Math.round(100 * Math.max(0, Math.min(1, part)));
+      i.style.width = `${p}%`;
+      b.setAttribute('aria-valuemin', '0'); b.setAttribute('aria-valuemax', '100'); b.setAttribute('aria-valuenow', String(p));
+    }
+    b.append(i);
+    return b;
+  }
+  /** Une note dans un anneau : « sur » vaut 100 (la vidéo) ou 10 (un axe). */
+  function anneau(note, sur = 100, petit = false) {
+    const part = Math.max(0, Math.min(1, note / sur)), rayon = 32, tour = 2 * Math.PI * rayon;
+    const a = el('div', `anneau ${couleurNote(100 * part)}${petit ? ' petit' : ''}`);
+    a.setAttribute('role', 'img');
+    a.setAttribute('aria-label', `Note : ${note} sur ${sur}`);
+    const s = dessin('svg', {viewBox: '0 0 78 78', 'aria-hidden': 'true'});
+    s.append(dessin('circle', {class: 'piste', cx: 39, cy: 39, r: rayon}),
+      dessin('circle', {class: 'arc', cx: 39, cy: 39, r: rayon, 'stroke-dasharray': tour.toFixed(2), 'stroke-dashoffset': (tour * (1 - part)).toFixed(2)}));
+    a.append(s, avec(el('div', 'valeur'), el('b', '', String(note).replace('.', ',')), el('span', '', `sur ${sur}`)));
+    return a;
+  }
+  function rang({nom, detail, gauche, cote, sous, choisi = false}) {
+    const r = el('div', `rang${choisi ? ' choisi' : ''}`);
+    const milieu = avec(el('div', 'milieu'), el('div', 'nom', nom), detail ? el('div', 'detail', detail) : null, sous);
+    avec(r, gauche, milieu, cote && liste(cote).filter(Boolean).length ? avec(el('div', 'cote'), cote) : null);
+    return r;
+  }
+  const noteEnPastille = (n) => (n == null ? pastille('pas notée', '', true) : pastille(`${n} / 100`, couleurNote(n)));
+  /** Les prochains appels que Dérush propose à l'IA : deux lignes au plus, pour que la personne voie la suite. */
+  function suite(ensuite) {
+    const lignes = liste(ensuite).slice(0, 2).map((x) => {
+      const o = objet(x), outil = texte(o.outil, 64);
+      return /^[a-z_]{2,64}$/.test(outil) ? avec(el('div', 'ligne'), el('code', '', outil), el('span', '', texte(o.pourquoi, 220))) : null;
+    }).filter(Boolean);
+    return lignes.length ? section('Ensuite', avec(el('div', 'suite'), lignes)) : null;
+  }
+
+  // ——— Ce qu'un outil a rendu : le contenu structuré, sinon le texte simple (une image voyage sans contenu structuré) ———
+
+  function lireResultat(brut) {
+    const res = objet(brut), s = objet(res.structuredContent), blocs = liste(res.content).map(objet);
+    let dit = typeof s.texte === 'string' ? s.texte : '', donnees = s.donnees, message = typeof s.message_chat === 'string' ? s.message_chat : '', image = null;
+    for (const b of blocs) {
+      if (b.type === 'image' && typeof b.data === 'string' && b.data.length < 6e6 && /^image\/(jpeg|png|webp)$/.test(b.mimeType) && /^[A-Za-z0-9+/]+=*$/.test(b.data)) image = `data:${b.mimeType};base64,${b.data}`;
+    }
+    if (donnees === undefined) {
+      const [premier, ...autres] = blocs.filter((b) => b.type === 'text' && typeof b.text === 'string').map((b) => b.text);
+      if (premier !== undefined) {
+        const coupe = premier.lastIndexOf('\n'), fin = coupe < 0 ? premier : premier.slice(coupe + 1);
+        if (/^[[{]/.test(fin)) { try { donnees = JSON.parse(fin); dit = coupe < 0 ? '' : premier.slice(0, coupe); } catch { /* ce n'était pas des données */ } }
+        if (donnees === undefined) dit = premier;
+        if (!message && autres.length) message = autres.join('\n');
+      }
+    }
+    return {dit: longTexte(dit, 1500), donnees: donnees && typeof donnees === 'object' && !Array.isArray(donnees) ? donnees : null,
+      message: longTexte(message, 2000), image, erreur: res.isError === true};
+  }
+
+  /** Quelle vue pour ces données : jugé sur leur forme, pas sur le nom de l'outil (il n'est pas toujours donné). */
+  function genreDe(d) {
+    if (!d) return 'texte';
+    if (d.derush && typeof d.derush === 'object' && 'au_travail' in d) return 'point';
+    if (d.routine && typeof d.routine === 'object' && typeof d.etat === 'string') return 'routine';
+    if (typeof d.routine === 'string' && 'videos_faites' in d) return 'fiche';
+    if (Array.isArray(d.routines)) return 'routines';
+    if (Array.isArray(d.axes) && typeof d.etat === 'string' && 'video' in d) return 'analyse';
+    if (Array.isArray(d.videos)) return 'livraisons';
+    if (typeof d.en_cours === 'boolean') return 'suivi';
+    if (typeof d.reference === 'string' && 'importation' in d) return 'distance';
+    return 'texte';
+  }
+
+  // ——— Les vues ———
+
+  function entete(titre, sous, pastilles = []) {
+    $('titre').textContent = titre || 'Dérush';
+    $('sous').textContent = sous || '';
+    $('etat').replaceChildren(...pastilles.filter(Boolean));
+  }
+  const vuePoint = (d) => {
+    const derush = objet(d.derush), projet = d.projet && typeof d.projet === 'object' ? d.projet : null, travail = objet(d.au_travail), medias = objet(projet?.medias);
+    const version = texte(derush.version, 14);
+    entete(projet ? texte(projet.titre, 120) || 'Projet ouvert' : 'Dérush', `Le point${version ? ` · Dérush ${version}` : ''}`,
+      [pastille(derush.fenetre_ouverte === true ? 'Fenêtre ouverte' : 'Fenêtre fermée', derush.fenetre_ouverte === true ? 'vert' : '')]);
+    const corps = [];
+    if (!projet) corps.push(phrase('Aucun projet n’est ouvert dans Dérush.', 'fort'));
+    else {
+      const taille = nombre(projet.largeur) && nombre(projet.hauteur) ? `${projet.largeur} × ${projet.hauteur}${nombre(projet.fps) ? ` · ${projet.fps} i/s` : ''}` : '';
+      const total = entier(medias.total) ?? entier(projet.rushes) ?? 0, plans = entier(projet.plans) ?? 0, videos = entier(projet.sequences) ?? 1;
+      const enPreparation = entier(medias.en_preparation) ?? 0, sansTexte = entier(medias.sans_transcription) ?? 0;
+      corps.push(tuiles(tuile(String(total), total > 1 ? 'médias' : 'média'), tuile(String(plans), plans > 1 ? 'plans' : 'plan'),
+        tuile(plans ? duree(projet.duree_s) : '—', 'montage'), videos > 1 ? tuile(String(videos), 'vidéos') : null));
+      const precisions = [texte(projet.nom_sequence, 80), taille, enPreparation ? `${pluriel(enPreparation, 'média')} en préparation` : '',
+        sansTexte ? `${sansTexte} sans transcription` : ''].filter(Boolean).join(' · ');
+      if (precisions) corps.push(phrase(precisions));
+    }
+    const m = travail.montage_ia && typeof travail.montage_ia === 'object' ? travail.montage_ia : null;
+    const imp = travail.import_drive && typeof travail.import_drive === 'object' ? travail.import_drive : null;
+    const vid = travail.video && typeof travail.video === 'object' ? travail.video : null;
+    corps.push(section('Au travail',
+      m ? rang({nom: `${nomIA(m.ia) || 'L’IA de Dérush'} monte`, detail: [m.rendu ? 'Création de la vidéo' : etapeDite(m.etape), `depuis ${depuis(m.depuis_s)}`].join(' · '),
+        sous: barre(nombre(m.progression) > 0 ? m.progression : null, 'Avancement du montage')}) : null,
+      imp ? rang({nom: 'Import depuis le Drive', detail: `${entier(imp.fait) ?? 0} sur ${entier(imp.n) ?? 0}`, sous: barre((nombre(imp.progression) ?? 0) / 100, 'Avancement de l’import')}) : null,
+      vid ? rang({nom: 'La vidéo se fabrique', detail: `${entier(vid.progression) ?? 0} %`, sous: barre((nombre(vid.progression) ?? 0) / 100, 'Avancement de la vidéo')}) : null));
+    corps.push(section('Dernières vidéos', liste(d.videos).slice(0, 3).map(objet).map((v) => rang({nom: texte(v.titre, 120) || texte(v.video, 120),
+      detail: [texte(v.titre, 120) ? texte(v.video, 120) : '', nombre(v.duree_s) ? duree(v.duree_s) : ''].filter(Boolean).join(' · '), cote: [noteEnPastille(entier(v.note_sur_100))]}))));
+    corps.push(section('Routines', liste(d.routines).slice(0, 5).map(objet).map((r) => {
+      const dernier = objet(r.dernier_passage);
+      return rang({nom: texte(r.nom, 100) || texte(r.routine, 12), detail: dernier.jour ? `Dernier passage : ${jourDit(dernier.jour)}` : 'Pas encore de passage',
+        cote: [r.en_route === true ? pastille('en route', 'bleu') : dernier.etat ? pastillePassage(dernier.etat) : null]});
+    })));
+    corps.push(suite(d.ensuite));
+    return corps;
+  };
+
+  const ETATS_PASSAGE = {lance: ['en route', 'bleu'], fini: ['faite', 'vert'], echec: ['échec', 'rouge'], saute: ['sautée', '']};
+  const pastillePassage = (etat) => (typeof etat === 'string' && Object.hasOwn(ETATS_PASSAGE, etat) ? pastille(...ETATS_PASSAGE[etat]) : null);
+
+  const vueSuivi = (d, r) => {
+    const ia = nomIA(d.ia), reglage = [texte(d.modele, 60), d.persistant ? 'mode persistant' : texte(d.niveau, 20) ? `niveau ${texte(d.niveau, 20)}` : ''].filter(Boolean).join(' · ');
+    const corps = [];
+    if (d.en_cours === true) {
+      const relais = d.etat === 'relais_en_cours';
+      entete(relais ? 'Passage de relais' : 'Montage en cours', [ia, reglage].filter(Boolean).join(' · '), [pastille('en cours', 'bleu')]);
+      const part = nombre(d.progression) > 0 ? d.progression : null;
+      const etape = d.rendu ? 'Création de la vidéo' : d.etape == null ? 'C’est parti' : etapeDite(d.etape);
+      corps.push(avec(el('section', 'section'),
+        phrase([etape, part != null ? `${Math.min(99, Math.round(100 * part))} %` : '', nombre(d.depuis_s) != null ? `depuis ${depuis(d.depuis_s)}` : ''].filter(Boolean).join(' · '), 'fort'),
+        barre(part, 'Avancement du montage')));
+      const versQui = relais ? nomIA(d.relais_vers) : '';
+      if (versQui) corps.push(phrase(`Dérush passe le montage à ${versQui}.`));
+      const gestes = liste(d.derniers_gestes).map((g) => texte(g, 160)).filter(Boolean).slice(-5);
+      if (gestes.length) corps.push(section('Derniers gestes', avec(el('ul', 'gestes'), gestes.map((g) => el('li', '', g)))));
+    } else {
+      const ETATS = {termine: ['Montage terminé', 'terminé', 'vert'], quota_atteint: ['Montage en pause', 'forfait épuisé', 'orange'], arrete: ['Montage arrêté', 'arrêté', ''],
+        erreur: ['Le montage a échoué', 'erreur', 'rouge'], aucune: ['Aucun montage en cours', '', '']};
+      const [titre, mot, couleur] = typeof d.etat === 'string' && Object.hasOwn(ETATS, d.etat) ? ETATS[d.etat] : ETATS.aucune;
+      entete(titre, [ia, reglage].filter(Boolean).join(' · '), [mot ? pastille(mot, couleur) : null]);
+      const livree = objet(liste(objet(d.livraison).videos)[0]);
+      if (texte(livree.fichier, 160)) corps.push(section('Vidéo livrée', rang({nom: texte(livree.fichier, 160),
+        detail: [nombre(livree.duree_s) ? duree(livree.duree_s) : '', nombre(livree.largeur) && nombre(livree.hauteur) ? `${livree.largeur} × ${livree.hauteur}` : ''].filter(Boolean).join(' · '),
+        cote: [entier(objet(d.livraison).version) ? pastille(`version ${entier(objet(d.livraison).version)}`, '', true) : null]})));
+      const recharge = dateCourte(d.recharge);
+      if (d.etat === 'quota_atteint') corps.push(phrase(`Le forfait de l’IA est épuisé${recharge ? ` (recharge le ${recharge})` : ''}. La reprise se choisit avec la personne.`));
+      const reponse = longTexte(d.reponse, 700);
+      if (reponse) corps.push(section('Réponse du monteur', el('p', 'bloc', reponse)));
+      else if (r.dit && d.etat !== 'termine') corps.push(phrase(r.dit));
+    }
+    const imp = d.import_drive && typeof d.import_drive === 'object' ? d.import_drive : null;
+    if (imp && nombre(imp.progression) != null && imp.etat === 'en_cours') corps.push(section('Import depuis le Drive', barre(imp.progression / 100, 'Avancement de l’import')));
+    return corps;
+  };
+
+  const vueDistance = (d, r) => {
+    const imp = d.importation && typeof d.importation === 'object' ? d.importation : null, monteur = d.monteur && typeof d.monteur === 'object' ? d.monteur : null;
+    const film = d.film && typeof d.film === 'object' ? d.film : null;
+    const vivant = imp?.etat === 'import' || !!monteur;
+    entete(texte(d.titre, 120) || 'Montage à distance', 'Montage à distance', [vivant ? pastille('en cours', 'bleu') : film ? pastille('film prêt', 'vert') : null]);
+    const medias = entier(d.rushes) ?? 0, plans = entier(d.plans) ?? 0;
+    const corps = [tuiles(tuile(String(medias), medias > 1 ? 'médias' : 'média'), tuile(String(plans), plans > 1 ? 'plans' : 'plan'), tuile(plans ? duree(d.duree_s) : '—', 'montage'))];
+    if (imp?.etat === 'import') corps.push(section('Import des rushes', phrase(`${entier(imp.fait) ?? 0} sur ${entier(imp.nombre) ?? 0}`, 'fort'), barre(nombre(imp.pct) != null ? imp.pct / 100 : null, 'Avancement de l’import')));
+    else if (imp?.etat === 'erreur') corps.push(phrase('L’import des rushes a échoué.', 'alerte'));
+    else if (imp?.etat === 'quota_atteint') corps.push(phrase('Forfait épuisé : les rushes restent dans le projet.'));
+    else if (imp?.etat === 'arrete') corps.push(phrase('L’import est arrêté. Les médias déjà ajoutés restent disponibles.'));
+    if (monteur) corps.push(section('Montage', phrase([texte(monteur.ia, 40) || 'Le monteur du PC', texte(monteur.etape, 60)].filter(Boolean).join(' · '), 'fort'),
+      barre(nombre(monteur.pct) > 0 ? monteur.pct / 100 : null, 'Avancement du montage')));
+    if (film) corps.push(section('Film', rang({nom: 'Un film est disponible', detail: nombre(film.duree_s) ? duree(film.duree_s) : '',
+      cote: [entier(film.version) ? pastille(`version ${entier(film.version)}`, '', true) : null]})));
+    if (!imp && !monteur && !film && r.dit) corps.push(phrase(r.dit));
+    return corps;
+  };
+
+  const ligneRoutine = (r) => {
+    const faites = entier(r.videos_faites) ?? 0, moyenne = entier(r.note_moyenne), dernier = objet(r.dernier_passage);
+    return rang({nom: texte(r.nom, 100) || texte(r.routine, 12),
+      detail: [texte(r.rythme, 120), pluriel(faites, 'vidéo'), moyenne != null ? `note moyenne ${moyenne}` : '', r.source === 'drive' ? 'Google Drive' : r.source === 'pc' ? 'dossier du PC' : ''].filter(Boolean).join(' · '),
+      cote: [r.en_route === true ? pastille('en route', 'bleu') : pastillePassage(dernier.etat)]});
+  };
+  const vueRoutines = (d) => {
+    const routines = liste(d.routines).map(objet);
+    entete('Routines', pluriel(routines.length, 'routine'), []);
+    return [routines.length ? section('', routines.slice(0, 20).map(ligneRoutine)) : phrase('Aucune routine pour l’instant. Une routine fait une vidéo régulière avec les rushes d’un dossier.', 'fort'), suite(d.ensuite)];
+  };
+  const lignePassage = (p) => {
+    const note = entier(p.note_sur_100), sujet = texte(p.sujet, 160) || texte(p.titre, 160), lot = texte(p.lot, 100), jour = jourDit(p.jour);
+    // le nom : le sujet, sinon le lot, sinon le jour ; le détail ne redit pas ce que le nom dit déjà
+    return rang({nom: sujet || lot || jour || 'Passage',
+      detail: [sujet || lot ? jour : '', sujet ? lot : '', nombre(p.duree_s) ? duree(p.duree_s) : '', texte(p.remarque, 160), p.drive ? 'sur le Drive' : ''].filter(Boolean).join(' · '),
+      cote: [note != null ? pastille(`${note} / 100`, couleurNote(note)) : pastillePassage(p.etat)]});
+  };
+  const vueFiche = (d) => {
+    const faites = entier(d.videos_faites) ?? 0, moyenne = entier(d.note_moyenne), seuil = entier(d.note_minimale);
+    entete(texte(d.nom, 100) || 'Routine', ['Routine', texte(d.rythme, 120)].filter(Boolean).join(' · '), [d.en_route === true ? pastille('en route', 'bleu') : null]);
+    const passages = liste(d.passages).map(objet).slice(-6).reverse();
+    return [
+      tuiles(tuile(String(faites), faites > 1 ? 'vidéos faites' : 'vidéo faite'), moyenne != null ? tuile(String(moyenne), 'note moyenne') : null,
+        seuil != null ? tuile(String(seuil), 'note minimale') : null, nomIA(d.ia) ? tuile(nomIA(d.ia), 'monteur') : null),
+      longTexte(d.consigne, 600) ? section('Consigne', el('p', 'bloc', longTexte(d.consigne, 600))) : null,
+      section('Derniers passages', passages.map(lignePassage)),
+      longTexte(d.tache_planifiee, 900) ? section('À donner à la tâche planifiée de l’agent', el('p', 'bloc mono', longTexte(d.tache_planifiee, 900))) : null,
+      suite(d.ensuite),
+    ];
+  };
+
+  const PHRASES_ROUTINE = {
+    a_lancer: 'Rien n’est encore lancé aujourd’hui : de la matière neuve attend.', rien_de_neuf: 'Rien de neuf dans la source aujourd’hui.',
+    occupe: 'Dérush est pris par un autre travail.', import: 'Les rushes arrivent dans le projet.', montage: 'Le monteur travaille.',
+    a_noter: 'Une vidéo est livrée.', quota_atteint: 'Le monteur s’est arrêté : forfait épuisé.', ailleurs: 'Le projet de ce passage n’est pas ouvert.',
+    echec: 'Le passage a échoué : ses rushes restent à prendre.', arrete: 'Le passage a été arrêté.', incomplet: 'Le passage n’a pas abouti.',
+    fini: 'La vidéo du jour est faite.', saute: 'Pas de vidéo pour ce passage.',
+  };
+  const NOMS_ETAPES = ['Matière', 'Rushes', 'Montage', 'Note', 'Fini'];
+  /** Où en est le passage sur les cinq étapes : [étape en cours (0 à 4), en alerte ?]. Cinq : tout est fait. */
+  function etapeRoutine(d) {
+    switch (d.etat) {
+      case 'a_lancer': case 'rien_de_neuf': case 'occupe': return [0, false];
+      case 'import': return [1, false];
+      case 'montage': return [2, false];
+      case 'a_noter': return [3, false];
+      case 'fini': return [5, false];
+      case 'echec': return [d.raison === 'import' ? 1 : 2, true];
+      case 'quota_atteint': case 'arrete': case 'incomplet': return [2, true];
+      default: return [null, false];
+    }
+  }
+  const vueRoutine = (d, r) => {
+    const routine = objet(d.routine), passage = objet(d.passage), saute = passage.etat === 'saute' || d.etat === 'saute';
+    const COULEURS = {fini: 'vert', a_noter: 'vert', import: 'bleu', montage: 'bleu', a_lancer: 'bleu', echec: 'rouge', quota_atteint: 'orange', arrete: 'orange', incomplet: 'orange'};
+    const MOTS = {fini: 'faite', a_noter: 'livrée', import: 'import', montage: 'montage', a_lancer: 'à lancer', rien_de_neuf: 'rien de neuf', occupe: 'en attente', echec: 'échec',
+      quota_atteint: 'forfait épuisé', arrete: 'arrêtée', incomplet: 'à relancer', ailleurs: 'autre projet', saute: 'sautée'};
+    const cle = saute ? 'saute' : typeof d.etat === 'string' ? d.etat : '';
+    entete(texte(routine.nom, 100) || 'Routine', ['Routine', jourDit(d.jour ?? passage.jour)].filter(Boolean).join(' · '),
+      [Object.hasOwn(MOTS, cle) ? pastille(MOTS[cle], Object.hasOwn(COULEURS, cle) ? COULEURS[cle] : '') : null]);
+    const corps = [];
+    const [ici, alerte] = saute ? [null, false] : etapeRoutine(d);
+    if (ici != null) {
+      corps.push(avec(el('ol', 'etapes'), NOMS_ETAPES.map((nom, i) => {
+        const li = el('li', i < ici ? 'faite' : i === ici ? (alerte ? 'alerte' : 'ici') : '', nom);
+        if (i === ici) li.setAttribute('aria-current', 'step');
+        return li;
+      })));
+    }
+    corps.push(phrase(Object.hasOwn(PHRASES_ROUTINE, cle) ? PHRASES_ROUTINE[cle] : r.dit, alerte ? 'alerte' : 'fort'));
+
+    const imp = objet(d.importation), montage = objet(d.montage), video = d.video && typeof d.video === 'object' ? d.video : null;
+    if (d.etat === 'import') corps.push(avec(el('section', 'section'), phrase(`${entier(imp.fait) ?? 0} sur ${entier(imp.nombre) ?? 0} médias`), barre(nombre(imp.pct) != null ? imp.pct / 100 : null, 'Avancement de l’import')));
+    if (d.etat === 'montage') corps.push(avec(el('section', 'section'), phrase([nomIA(montage.ia), etapeDite(montage.etape), nombre(montage.pct) != null ? `${entier(montage.pct)} %` : ''].filter(Boolean).join(' · ')),
+      barre(nombre(montage.pct) != null ? montage.pct / 100 : null, 'Avancement du montage')));
+    if (d.etat === 'a_noter' && video) {
+      const note = entier(video.note_sur_100);
+      corps.push(section('Vidéo livrée', rang({nom: texte(video.video, 160), detail: nombre(video.duree_s) ? duree(video.duree_s) : '', gauche: note != null ? anneau(note, 100, true) : null,
+        cote: [note == null ? pastille('pas encore notée', '', true) : null]})));
+    }
+    if (d.etat === 'fini' && !saute && texte(passage.video, 160)) {
+      const note = entier(passage.note_sur_100);
+      corps.push(avec(el('div', 'verdict'), note != null ? anneau(note) : null, avec(el('div', 'milieu'),
+        el('div', 'nom', texte(passage.sujet, 200) || texte(passage.video, 160)),
+        el('div', 'detail', [texte(passage.sujet, 200) ? texte(passage.video, 160) : '', nombre(passage.duree_s) ? duree(passage.duree_s) : '', texte(passage.lot, 80)].filter(Boolean).join(' · ')),
+        avec(el('div', 'pastilles'), d.sous_le_seuil === true ? pastille('sous la note minimale', 'orange') : null,
+          objet(d.depot).ok === false ? pastille('dépôt sur le Drive raté', 'orange') : passage.drive || objet(d.depot).ok === true ? pastille('sur le Drive', 'vert') : null,
+          entier(d.videos_faites) ? pastille(pluriel(entier(d.videos_faites), 'vidéo') + ' en tout', '', true) : null))));
+    } else if (saute && texte(passage.sujet, 200)) corps.push(phrase(texte(passage.sujet, 200)));
+    if (['echec', 'quota_atteint'].includes(d.etat) && longTexte(d.reponse, 400)) corps.push(section('Ce qu’a dit le monteur', el('p', 'bloc', longTexte(d.reponse, 400))));
+
+    const matiere = d.matiere && typeof d.matiere === 'object' ? d.matiere : null;
+    if (matiere) {
+      const neufs = entier(matiere.medias_nouveaux) ?? 0, jamais = entier(matiere.lots_jamais_servis) ?? 0, conseille = typeof matiere.conseille === 'string' ? matiere.conseille : null;
+      const lots = liste(matiere.lots).map(objet).slice(0, 5).map((l) => {
+        const nouveaux = entier(l.nouveaux) ?? 0, medias = entier(l.medias) ?? 0, periode = [texte(l.du, 10), texte(l.au, 10)].filter(Boolean);
+        return rang({nom: texte(l.lot, 120) || 'Lot', choisi: conseille != null && l.lot === conseille,
+          detail: [pluriel(medias, 'média'), nombre(l.mo) ? `${Math.round(l.mo)} Mo` : '', periode.length ? (periode[0] === periode[1] || periode.length < 2 ? jourDit(periode[0]) : `du ${dateCourte(periode[0])} au ${dateCourte(periode[1])}`) : ''].filter(Boolean).join(' · '),
+          cote: [conseille != null && l.lot === conseille ? pastille('conseillé', 'bleu') : null, nouveaux === 0 ? pastille('déjà servi', '', true) : nouveaux < medias ? pastille(`${nouveaux} nouveaux`, '', true) : null]});
+      });
+      corps.push(section(`Matière · ${pluriel(neufs, 'média')} ${neufs > 1 ? 'nouveaux' : 'nouveau'} dans ${pluriel(jamais, 'lot')}`, lots));
+    }
+    if (r.message) corps.push(section('À donner à la personne', el('p', 'bloc', r.message)));
+    corps.push(suite(d.ensuite));
+    return corps;
+  };
+
+  const vueLivraisons = (d) => {
+    const videos = liste(d.videos).map(objet);
+    entete('Vidéos livrées', pluriel(videos.length, 'vidéo'), []);
+    if (!videos.length) return [phrase('Aucune vidéo livrée dans ce projet pour l’instant.', 'fort')];
+    return [section('', videos.slice(0, 12).map((v) => {
+      const analyse = v.analyse && typeof v.analyse === 'object' ? v.analyse : null, note = analyse ? entier(analyse.score) : null;
+      const reseaux = liste(objet(v.partage).reseaux).map((x) => texte(x, 20)).filter(Boolean).slice(0, 4);
+      return rang({nom: texte(v.titre, 140) || texte(v.nom, 140), gauche: note != null ? anneau(note, 100, true) : null,
+        detail: [texte(v.titre, 140) ? texte(v.nom, 140) : '', nombre(v.duree) ? duree(v.duree) : '', nombre(v.largeur) && nombre(v.hauteur) ? `${v.largeur} × ${v.hauteur}` : '', texte(v.taille_lisible, 20), dateCourte(v.modifie_le)].filter(Boolean).join(' · '),
+        cote: [note == null ? pastille('pas notée', '', true) : null, reseaux.length ? pastille('plan de partage', 'vert') : null]});
+    })), videos.length > 12 ? phrase(`Et ${videos.length - 12} de plus.`) : null];
+  };
+
+  const RESEAUX = {tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube'};
+  const GAINS = {fort: 'vert', moyen: 'orange', 'léger': ''};
+  const vueAnalyse = (d, r) => {
+    const resultat = d.resultat && typeof d.resultat === 'object' ? d.resultat : null, video = texte(d.video, 160);
+    const noms = new Map(liste(d.axes).map(objet).filter((a) => typeof a.id === 'string').map((a) => [a.id, texte(a.nom, 40) || a.id]));
+    if (d.etat === 'fini' && resultat) {
+      const score = entier(resultat.score);
+      entete('Note de la vidéo', video, [score != null ? pastille(score >= 75 ? 'prête' : score >= 55 ? 'à améliorer' : 'à reprendre', couleurNote(score)) : null]);
+      const axes = liste(resultat.axes).map(objet).filter((a) => nombre(a.note) != null && noms.has(a.id)).map((a) => {
+        const axe = el('div', `axe ${couleurNote(10 * a.note)}`);
+        const b = barre(a.note / 10, `${noms.get(a.id)} : ${a.note} sur 10`);
+        return avec(axe, el('span', 'nom', noms.get(a.id)), el('span', 'val', `${String(a.note).replace('.', ',')} / 10`), b);
+      });
+      const reseaux = Object.keys(RESEAUX).map((k) => { const n = nombre(objet(objet(resultat.reseaux)[k]).note); return n == null ? null : pastille(`${RESEAUX[k]} ${String(n).replace('.', ',')}`, couleurNote(10 * n)); }).filter(Boolean);
+      const priorites = liste(resultat.priorites).map(objet).slice(0, 3).map((p) => rang({nom: texte(p.titre, 160),
+        cote: [typeof p.gain === 'string' && Object.hasOwn(GAINS, p.gain) ? pastille(`gain ${p.gain}`, GAINS[p.gain]) : null]})).filter(Boolean);
+      return [
+        avec(el('div', 'verdict'), score != null ? anneau(score) : null, avec(el('div', 'milieu'), el('div', 'nom', texte(resultat.sujet, 160) || video), phrase(longTexte(resultat.verdict, 400)))),
+        axes.length ? section('Les axes', avec(el('div', 'axes'), axes)) : null,
+        reseaux.length ? section('Par réseau', avec(el('div', 'pastilles'), reseaux)) : null,
+        section('À changer en priorité', priorites),
+      ];
+    }
+    const EN_COURS = {mesures: 'Dérush mesure la vidéo…', ia: 'L’IA regarde la vidéo et la note…'};
+    if (typeof d.etat === 'string' && Object.hasOwn(EN_COURS, d.etat)) {
+      entete('Analyse en cours', video, [pastille('en cours', 'bleu')]);
+      return [avec(el('section', 'section'), phrase([EN_COURS[d.etat], nombre(d.depuis_s) ? `depuis ${depuis(d.depuis_s)}` : ''].filter(Boolean).join(' '), 'fort'), barre(null, 'Analyse en cours'))];
+    }
+    if (d.etat === 'erreur') { entete('Analyse', video, [pastille('erreur', 'rouge')]); return [phrase(longTexte(d.erreur, 400) || 'L’analyse a échoué.', 'alerte')]; }
+    entete('Analyse', video, [pastille(d.mesures_pretes === true ? 'mesures prêtes' : 'pas encore notée', '', true)]);
+    return [phrase(r.dit || 'Cette vidéo n’a pas encore été notée.', 'fort')];
+  };
+
+  const VUES = {point: vuePoint, suivi: vueSuivi, distance: vueDistance, routines: vueRoutines, fiche: vueFiche, routine: vueRoutine, livraisons: vueLivraisons, analyse: vueAnalyse};
+
+  // ——— Se remettre à jour : seulement par des outils qui lisent, jamais par un outil qui change quelque chose ———
+
+  const LECTURES = {
+    point: () => ['faire_le_point', {}],
+    suivi: () => ['suivre_montage', {}],
+    distance: (d) => (typeof d.reference === 'string' && d.reference.length <= 200 && !/[\r\n]/.test(d.reference) ? ['etat_montage_distance', {reference: d.reference}] : null),
+    routines: () => ['lire_routines', {}],
+    fiche: (d) => (ID_ROUTINE.test(d.routine) ? ['lire_routines', {routine: d.routine}] : null),
+    routine: (d) => (ID_ROUTINE.test(objet(d.routine).id) ? ['preparer_routine', {routine: d.routine.id}] : null),
+    livraisons: () => ['lister_livraisons', {}],
+    analyse: (d) => (typeof d.video === 'string' && d.video.length <= 200 ? ['lire_analyse_reseaux', {video: d.video, ...(typeof d.revision === 'string' && d.revision.length <= 200 ? {revision: d.revision} : {})}] : null),
+  };
+  /** Quelque chose travaille encore : la vue se remet alors à jour toute seule, sans que la personne clique. */
+  const VIVANT = {
+    point: (d) => { const t = objet(d.au_travail); return !!(t.montage_ia || t.import_drive || t.video); },
+    suivi: (d) => d.en_cours === true,
+    distance: (d) => objet(d.importation).etat === 'import' || !!d.monteur,
+    routine: (d) => ['import', 'montage', 'occupe'].includes(d.etat),
+    analyse: (d) => ['mesures', 'ia'].includes(d.etat),
+  };
+  const PAS_MS = 30000, VEILLE_MAX_MS = 45 * 60000;
+  let capacites = {}, dernier = null, genre = 'texte', imageGardee = null, minuteur = null, debutVeille = 0, enLecture = false, ferme = false, veilleCoupee = false;
+
+  const lecturePossible = () => !ferme && !!capacites.serverTools && Object.hasOwn(LECTURES, genre) && !!dernier?.donnees && !!LECTURES[genre](dernier.donnees);
+  function arreterVeille() { clearTimeout(minuteur); minuteur = null; }
+  function veiller() {
+    arreterVeille();
+    const vivant = Object.hasOwn(VIVANT, genre) && dernier?.donnees && VIVANT[genre](dernier.donnees);
+    if (!vivant || veilleCoupee || !lecturePossible()) { debutVeille = 0; return; }
+    debutVeille ||= Date.now();
+    if (Date.now() - debutVeille > VEILLE_MAX_MS) return;
+    minuteur = setTimeout(() => { if (document.hidden) veiller(); else relire(true); }, PAS_MS);
+  }
+  async function relire(seule = false) {
+    if (enLecture || !lecturePossible()) return;
+    const [name, args] = LECTURES[genre](dernier.donnees);
+    const etaitVivant = Object.hasOwn(VIVANT, genre) && VIVANT[genre](dernier.donnees);
+    const bouton = $('actualiser');
+    enLecture = true; bouton.disabled = true;
+    try {
+      const r = lireResultat(await demander('tools/call', {name, arguments: args}, 70000));
+      if (r.erreur || !r.donnees || genreDe(r.donnees) !== genre) throw new Error('Réponse inattendue.');
+      if (!seule) veilleCoupee = false;
+      montrer(r);
+      // le travail vient de finir pendant que la vue veillait : l'IA de la conversation l'apprend au tour suivant
+      if (etaitVivant && !VIVANT[genre](r.donnees) && capacites.updateModelContext && r.dit) {
+        demander('ui/update-model-context', {content: [{type: 'text', text: `Dérush, mis à jour dans la vue : ${r.dit}`}]}).catch(() => {});
+      }
+    } catch {
+      // une lecture refusée ou ratée : la vue garde ce qu'elle montre et ne rappelle plus toute seule ; le bouton reste
+      arreterVeille(); debutVeille = 0; veilleCoupee = true;
+    } finally { enLecture = false; bouton.disabled = false; }
+  }
+
+  // ——— Montrer ———
+
+  function montrer(r) {
+    dernier = r;
+    genre = r.erreur ? 'texte' : genreDe(r.donnees);
+    if (r.image) imageGardee = r.image;
+    let corps;
+    if (genre === 'texte') {
+      entete('Dérush', r.erreur ? 'Dérush n’a pas pu répondre' : 'Montage vidéo', [r.erreur ? pastille('à revoir', 'rouge') : null]);
+      corps = [phrase(r.dit || 'Fait.', r.erreur ? 'alerte' : 'fort'), r.message ? section('À donner à la personne', el('p', 'bloc', r.message)) : null];
+    } else {
+      corps = VUES[genre](r.donnees, r);
+      if (genre !== 'routine' && r.message) corps.push(section('À donner à la personne', el('p', 'bloc', r.message)));
+    }
+    if (imageGardee && (genre === 'suivi' || genre === 'texte')) {
+      const image = el('img', 'image');
+      image.alt = 'Une image du montage';
+      image.src = imageGardee;
+      corps.unshift(image);
+    }
+    $('corps').replaceChildren(...corps.flat().filter(Boolean));
+    $('actualiser').hidden = !lecturePossible();
+    $('heure').textContent = `Vu à ${new Date().toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'})}`;
+    $('pied').hidden = false;
+    direHauteur();
+    veiller();
+  }
+  function attendre(mot) {
+    if (dernier) return;
+    $('corps').replaceChildren(avec(el('section', 'section'), phrase(mot), barre(null, mot)));
+    direHauteur();
+  }
+
+  // ——— Le cadre que donne l'app : thème, couleurs, hauteur ———
+
+  const sombre = window.matchMedia?.('(prefers-color-scheme: dark)');
+  let themeImpose = false;
+  // le schéma de couleurs de la page suit ce thème : sinon, sur un système sombre, une app claire recevrait un fond sombre
+  const poserTheme = (t) => { const theme = t === 'dark' ? 'dark' : 'light'; document.documentElement.dataset.theme = theme; document.documentElement.style.colorScheme = theme; };
+  poserTheme(sombre?.matches ? 'dark' : 'light');
+  sombre?.addEventListener?.('change', (e) => { if (!themeImpose) poserTheme(e.matches ? 'dark' : 'light'); });
+
+  function appliquerCadre(brut) {
+    const c = objet(brut);
+    if (c.theme === 'dark' || c.theme === 'light') { themeImpose = true; poserTheme(c.theme); }
+    for (const [cle, valeur] of Object.entries(objet(objet(c.styles).variables))) {
+      if (/^--[a-z0-9-]{1,60}$/.test(cle) && typeof valeur === 'string' && valeur.length <= 300 && !/url\s*\(|@import|expression|[;{}<>]/i.test(valeur)) document.documentElement.style.setProperty(cle, valeur);
+    }
+    const dim = objet(c.containerDimensions), haut = nombre(dim.maxHeight) ?? nombre(dim.height);
+    if (haut != null && haut >= 120) { document.body.style.maxHeight = `${Math.round(haut)}px`; document.body.style.overflowY = 'auto'; }
+    const marges = objet(c.safeAreaInsets);
+    if (['top', 'right', 'bottom', 'left'].some((k) => nombre(marges[k]) > 0)) {
+      $('vue').style.padding = ['top', 'right', 'bottom', 'left'].map((k, i) => `${Math.round(Math.max(0, Math.min(120, nombre(marges[k]) ?? 0)) + (i % 2 ? 16 : 14))}px`).join(' ');
+    }
+  }
+
+  let hauteurDite = 0;
+  /** La hauteur de la vue, dite à l'app chaque fois qu'elle change : l'app règle son cadre dessus. */
+  function direHauteur() {
+    const h = Math.ceil($('vue').getBoundingClientRect().height);
+    if (h > 0 && h !== hauteurDite) { hauteurDite = h; prevenir('ui/notifications/size-changed', {height: h}); }
+  }
+  if (typeof ResizeObserver === 'function') new ResizeObserver(direHauteur).observe($('vue'));
+
+  // ——— Ce que l'app envoie ———
+
+  const RECUS = {
+    'ui/notifications/tool-input': () => attendre('Dérush prépare sa réponse…'),
+    // une réponse donnée par l'app elle-même : la veille repart de zéro
+    'ui/notifications/tool-result': (p) => { veilleCoupee = false; debutVeille = 0; montrer(lireResultat(p)); },
+    'ui/notifications/tool-cancelled': () => { if (!dernier) $('corps').replaceChildren(phrase('La demande a été annulée.')); },
+    'ui/notifications/host-context-changed': (p) => { appliquerCadre(p); direHauteur(); },
+  };
+  window.addEventListener('message', (e) => {
+    if (e.source !== HOTE || ferme) return;
+    const m = e.data;
+    if (!m || typeof m !== 'object' || m.jsonrpc !== '2.0') return;
+    if (typeof m.method === 'string') {
+      if (m.id === undefined || m.id === null) { if (Object.hasOwn(RECUS, m.method)) RECUS[m.method](m.params); return; }
+      if (m.method === 'ui/resource-teardown') { ferme = true; arreterVeille(); envoyer({id: m.id, result: {}}); return; }
+      if (m.method === 'ping') { envoyer({id: m.id, result: {}}); return; }
+      envoyer({id: m.id, error: {code: -32601, message: 'Méthode inconnue.'}});
+      return;
+    }
+    const a = attentes.get(m.id);
+    if (!a) return;
+    attentes.delete(m.id);
+    clearTimeout(a.minuteur);
+    if (m.error) a.non(new Error(texte(objet(m.error).message, 200) || 'Refusé.')); else a.oui(m.result);
+  });
+  $('actualiser').addEventListener('click', () => { debutVeille = 0; relire(false); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && dernier && !minuteur) veiller(); });
+
+  demander('ui/initialize', {protocolVersion: VERSION_VUES, appInfo: {name: 'derush-vue', version: '1.0.0'}, appCapabilities: {}}, 15000)
+    .then((r) => {
+      const reponse = objet(r);
+      capacites = objet(reponse.hostCapabilities);
+      appliquerCadre(reponse.hostContext);
+      // l'app n'envoie la demande et la réponse de l'outil qu'après ce signal
+      prevenir('ui/notifications/initialized');
+    })
+    .catch(() => { /* une app qui ne répond pas : la vue garde ses couleurs et ne rappelle aucun outil */ })
+    .finally(direHauteur);
+})();
+</script>
+</body>
+</html>

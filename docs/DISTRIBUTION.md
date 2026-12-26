@@ -45,7 +45,7 @@ Sous le bouton, propose une seconde voie : « J’ai une IA sur mon ordinateur (
 
 Le [catalogue JSON](https://github.com/toyrek/derush/releases/latest/download/telechargements.json) indique la version, les nouveautés, les noms de fichier, les architectures, les tailles en octets, les URL de cette version et leurs empreintes SHA-256. Les liens directs fonctionnent sans récupérer le catalogue. Pour afficher les tailles sur le site, lis le JSON côté serveur ou pendant la construction de tes pages. [Empreintes des fichiers](https://github.com/toyrek/derush/releases/latest/download/SHA256SUMS.txt).
 
-Chaque entrée de `fichiers` porte ses `cibles` (`windows-x64`, `windows-arm64`, `mac-arm64`, `mac-x64`, `linux-x64`, `linux-arm64`). Une entrée qui porte `copie_de` n’est pas un bouton : c’est un ancien nom, gardé pour les liens déjà partagés et pour les copies de Dérush installées avant l’installateur commun, qui cherchent ce nom pour se mettre à jour. `Derush-Windows-x64.exe` et `Derush-Windows-arm64.exe` sont ainsi le même fichier que `Derush-Windows.exe`. Les scripts `Derush-Linux.sh` et `Derush-macOS.sh` sont dans `autres`, avec le film et le kit de visuels.
+Chaque entrée de `fichiers` porte ses `cibles` (`windows-x64`, `windows-arm64`, `mac-arm64`, `mac-x64`, `linux-x64`, `linux-arm64`). Une entrée qui porte `copie_de` n’est pas un bouton : c’est un ancien nom, gardé pour les liens déjà partagés et pour les copies de Dérush installées avant l’installateur commun, qui cherchent ce nom pour se mettre à jour. `Derush-Windows-x64.exe` et `Derush-Windows-arm64.exe` sont ainsi le même fichier que `Derush-Windows.exe`. Les scripts `Derush-Linux.sh` et `Derush-macOS.sh` sont dans `autres`, avec le film, le kit de visuels et l’extension de l’app Claude (`Derush.mcpb`, voir [Le connecteur des IA](#le-connecteur-des-ia)).
 
 Un nouveau nom de fichier n’existe qu’à partir de la version qui le publie. Publie d’abord la version, puis change les liens de la page : avant, le lien rend une erreur 404. Les liens vers `Derush-Windows-x64.exe` et `Derush-Windows-arm64.exe` continuent de fonctionner à chaque version.
 
@@ -65,7 +65,7 @@ Prévois un lien vers la [source de Dérush](https://github.com/toyrek/derush). 
    - **Quand GitHub manque de Mac à puce Apple**, la tâche « Fabriquer · mac » attend un quart d’heure puis s’annule, et aucun essai ne part. Relance alors le contrôle en choisissant `macos-15-intel` pour `machine_mac` (`gh workflow run distribution.yml -f machine_mac=macos-15-intel`). Le Mac Intel assemble la même app universelle : la coque, le lanceur, Node et uv portent les deux architectures, quelle que soit la machine qui les réunit.
    - **Dérush doit marcher sur tous les Mac.** Ne publie jamais un fichier Mac qui n’a pas été ouvert sur les deux puces. Un essai resté sans machine se relance seul (« Re-run failed jobs », ou `gh run rerun <numéro> --failed`) : les fichiers déjà fabriqués sont repris. GitHub ne prête plus de Mac sous macOS 13 ni 14 : l’app est compilée pour macOS 13, mais elle n’y est pas essayée.
 3. Vérifie les empreintes des archives des tâches, puis extrais les quatre fichiers dans un dossier de livraison vide. Rends la démo dans Dérush et ajoute le MP4 sous le nom `Derush-Japon-en-train.mp4`. Lance `node outils/distribution/visuels.mjs <film.mp4> <nouveau-dossier>` avec FFmpeg et FFprobe. Relis les illustrations puis compresse le contenu de ce dossier sous le nom `Derush-visuels.zip`.
-4. Lance `node outils/distribution/catalogue.mjs <dossier-de-livraison>` sur le même commit. Le programme recopie l’installateur de Windows sous ses deux anciens noms, pose les scripts `Derush-Linux.sh` et `Derush-macOS.sh` (`outils/distribution/installer-linux.sh` et `installer-mac.sh`, à ce commit), puis écrit `telechargements.json` et `SHA256SUMS.txt`. Compare les sommes avec les journaux de fabrication.
+4. Lance `node outils/distribution/catalogue.mjs <dossier-de-livraison>` sur le même commit. Le programme recopie l’installateur de Windows sous ses deux anciens noms, pose les scripts `Derush-Linux.sh` et `Derush-macOS.sh` (`outils/distribution/installer-linux.sh` et `installer-mac.sh`, à ce commit) et l’extension de l’app Claude `Derush.mcpb` (fabriquée par `outils/distribution/extension-claude.mjs`, à ce commit), puis écrit `telechargements.json` et `SHA256SUMS.txt`. Compare les sommes avec les journaux de fabrication.
 5. Sur demande explicite, crée un brouillon GitHub pour le tag `vX.Y.Z` sur ce commit. Joins tous les fichiers, compare leurs tailles et empreintes avec le dossier local, puis publie. Vérifie les liens directs sans authentification et la mise à jour depuis la version précédente.
 
 ### Fabrication locale
@@ -110,6 +110,32 @@ Sur chacun des quatre Mac, l’essai lit ensuite l’avis de Gatekeeper (`spctl`
 Sur un Mac, hors de GitHub : `DERUSH_SIGNATURE_MAC="Developer ID Application: Nom (IDENTIFIANT)"` et `DERUSH_NOTARISATION_PROFIL=<profil>` (créé par `xcrun notarytool store-credentials`) devant `node outils/distribution/assembler.mjs mac livraison`.
 
 Le jour où le fichier publié est notarisé, retire de la page du site les étapes « Ouvrir quand même » et la commande du Mac, et de [TELECHARGER.md](TELECHARGER.md) la section « Première ouverture sur Mac ».
+
+## Le connecteur des IA
+
+`Derush.mcpb` est l’extension de Dérush pour l’app Claude ([Brancher une IA à Dérush](CONNECTEUR.md)). Le catalogue la fabrique à chaque version avec `outils/distribution/extension-claude.mjs` : le même commit donne le même fichier, à l’octet près. Elle ne contient pas Dérush. Elle porte un manifeste, l’icône, la licence et un lanceur (`outils/distribution/extension/lanceur.cjs`) qui trouve le Dérush de l’ordinateur et lance son pont, ou dit comment installer Dérush. Elle garde le nom `derush`, celui de l’extension que « Brancher » fabrique sur un Mac : Connexions dit « Branchée » pour l’une comme pour l’autre.
+
+Sa fiche nomme deux pages du dépôt : [Brancher une IA à Dérush](CONNECTEUR.md) et [Confidentialité](CONFIDENTIALITE.md). Tiens-les à jour avec le logiciel. `node outils/essai-extension-claude.mjs` vérifie le fichier, son lanceur et son passage par le catalogue.
+
+### Le registre MCP
+
+Le [registre MCP](https://github.com/modelcontextprotocol/registry) est l’annuaire du protocole. Il accepte un serveur installé sur l’ordinateur quand il est publié en `.mcpb` attaché à une version GitHub. Il ne garde que la fiche, jamais le fichier.
+
+Après la publication de la version, quand l’adresse de `Derush.mcpb` répond :
+
+1. `node outils/distribution/extension-claude.mjs --registre <dossier-de-livraison>/Derush.mcpb > server.json` écrit la fiche : l’adresse du fichier de cette version et son empreinte. La commande prévient si ce fichier n’est pas celui que le dépôt fabrique.
+2. Dans le dossier de `server.json`, `mcp-publisher validate`, puis `mcp-publisher login github` avec le compte `toyrek`, puis `mcp-publisher publish`. Le nom `io.github.toyrek/derush` appartient à ce compte : personne d’autre ne peut publier la fiche.
+3. Ne range pas `server.json` dans le dépôt : il se refait à chaque version.
+
+Cette publication n’a encore jamais été faite : relis `mcp-publisher --help` avant la première. Règles lues le 26 déc. 2026 dans la documentation du registre : seules les versions GitHub ou GitLab sont acceptées pour un `.mcpb`, l’adresse doit contenir « mcp » (l’extension `.mcpb` suffit), et l’empreinte `fileSha256` est obligatoire. Le registre ne la vérifie pas, les apps qui installent le fichier le font.
+
+### Les annuaires des apps
+
+Relevé le 26 déc. 2026 dans la documentation de chaque éditeur. À relire avant toute démarche : ces règles changent.
+
+- **Claude.** L’app installe `Derush.mcpb` d’un double-clic, sur Mac et sous Windows. Son annuaire, lui, ne prend plus les fichiers `.mcpb` : un serveur installé sur l’ordinateur n’y entre que dans un plugin, proposé depuis un dépôt GitHub par le portail de l’annuaire, avec un forfait payant. Le serveur local d’un plugin tourne dans Claude Code et dans une session Cowork de l’app de bureau, pas dans le chat. Critères lus : un titre sur chaque outil et la mention « lecture seule » ou « destructif », des noms de 64 caractères au plus, une politique de confidentialité. Sont refusés les connecteurs qui transfèrent de l’argent ou qui fabriquent des images, de la vidéo ou du son avec des modèles d’IA. Ce plugin n’existe pas. Avant de le faire, deux points sont à regarder : 94 outils de Dérush ajoutent sans rien détruire et portent `destructiveHint: false`, comme la norme MCP le prévoit, alors que le critère demande l’une des deux mentions ; et les outils qui font dessiner une IA (les miniatures à décor illustré) tombent peut-être sous le refus. Pages : `claude.com/docs/connectors/building/mcpb`, `what-to-build`, `review-criteria` et `submission` au même endroit, `claude.com/docs/directory/publish`, `claude.com/docs/plugins/submit`.
+- **ChatGPT.** Son annuaire demande un serveur MCP en ligne, à une adresse HTTPS publique et stable. Un plugin à serveur local (« Desktop only ») est réservé aux partenaires approuvés par OpenAI. Un connecteur personnalisé de ChatGPT demande lui aussi une adresse HTTPS, ou un tunnel fourni par OpenAI, pour les forfaits Business, Enterprise et Edu. Codex, lui, lance un serveur local : c’est la voie de « Brancher ». Pages : `developers.openai.com/plugins/deploy/submission` et `desktop-only`, et l’article d’aide « Connecting custom MCP servers in ChatGPT ».
+- **Un agent hébergé chez son éditeur** ne voit qu’un serveur en ligne. La porte de Dérush n’écoute que l’ordinateur, et ne s’ouvre jamais à Internet. La seule voie en ligne reste la passerelle privée (`lib/passerelle-mcp.mjs`), limitée aux outils du montage à distance (`OUTILS_DISTANCE`).
 
 ## Liens d’inscription facultatifs
 

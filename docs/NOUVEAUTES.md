@@ -1,5 +1,21 @@
 # Dérush — ce qui est nouveau, version après version
 
+**16.3.0 — Des routines pour ton agent IA.** Un agent comme OpenBot ou Hermes fabrique ta vidéo régulière avec tes rushes, et Dérush retient pour lui ce qui a déjà servi. [Brancher une IA à Dérush](CONNECTEUR.md) · [Confidentialité](CONFIDENTIALITE.md)
+
+- Dis à ton agent : « Crée une routine dans Dérush avec ce dossier de rushes », puis programme-la chaque jour chez lui. À chaque passage, Dérush lui dit où en est la vidéo du jour et quoi faire ensuite. Il retient les rushes déjà pris, les sujets déjà traités et la note de chaque vidéo.
+- Dérush ne lance jamais une routine tout seul, et rien n’est publié. Dans **Connexions → Routines**, tu vois ce que ton agent a enregistré. **Copier la tâche** te donne le texte de sa tâche planifiée, et **Retirer…** retire une routine sans passer par lui.
+- Dans **Connexions → OpenBot, Hermes et autres apps…**, coche **Liste d’outils courte** : ton agent reçoit une trentaine d’outils au lieu de plus de cent soixante, et peut quand même appeler les autres. La fenêtre donne la configuration à copier pour OpenBot, Hermes Agent, Gemini CLI, Cursor, Windsurf et VS Code.
+- Dans une app qui affiche les vues, le point sur Dérush, le suivi d’un montage, les routines et la note d’une vidéo s’affichent dans une carte, avec une barre d’avancement. Chaque outil a maintenant son pictogramme.
+- Pour les apps qui les montrent, ton IA reçoit sept recettes toutes prêtes : faire la vidéo du jour, créer une routine, monter un tournage reçu par lien, noter la dernière vidéo et la corriger, préparer les textes de partage, proposer une première coupe, dire où en est Dérush.
+- L’app Claude a son extension, sur Mac et sous Windows : ouvre le fichier `Derush.mcpb` et Claude te propose de l’installer. Elle ne contient pas Dérush, elle trouve celui de ton ordinateur.
+- La page [Confidentialité](CONFIDENTIALITE.md) dit ce qui reste chez toi, ce qui passe par Internet et ce que voit une IA branchée sur Dérush.
+- Ce qui change pour une IA branchée, détaillé dans son [guide de pilotage](../competences/derush-piloter/SKILL.md) :
+  - `preparer_routine` s’appelle en premier, puis après chaque étape : il rend l’étape en cours et l’outil suivant, arguments compris. `lancer_routine` fait partir la vidéo. `noter_routine` ferme le passage et rend le compte rendu à donner à la personne. `enregistrer_routine`, `lire_routines` et `retirer_routine` gèrent les fiches.
+  - Une routine retirée par la personne ne se relance pas et ne se recrée pas : l’outil le dit, et l’IA le dit à la personne.
+  - Avec la liste courte (`--profil essentiel`), `utiliser_outil` appelle n’importe quel autre outil par son nom, et `chercher_outils` le retrouve à partir de quelques mots.
+  - Les recettes s’appellent `routine_du_jour`, `creer_une_routine`, `monter_depuis_un_lien`, `noter_et_corriger`, `preparer_le_partage`, `premiere_coupe` et `ou_en_est_derush`.
+  - Une app qui parle le protocole MCP sans étape d’annonce (2026-07-28) se branche aussi.
+
 **16.2.0 — Mascotte en 3D, bruitages et raccords vérifiés.** Dans **Styles → Animations illustrées**, choisis **Mascotte en 3D** ou **Objet filmé**, puis décris la scène à ton IA. [Mode d’emploi](MANUEL.md#demander-une-animation) · [Vingt outils étudiés](SOURCES-OUTILS.md)
 
 - Trente bruitages calculés sur ton ordinateur se posent sur les gestes de l’animation : un saut, un choc, une cloche. La musique s’efface un instant sous les chocs.

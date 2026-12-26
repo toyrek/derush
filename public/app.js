@@ -16,6 +16,7 @@ import {creerPublication, couleurNote, motScore} from '/publication.js';
 import {inscription, renseignements, telechargement} from '/services.js';
 import {creerAtelierMiniatures, souhaitMiniature} from '/miniatures.js';
 import {panneauRegie, suivreRegie} from '/regie.js';
+import {panneauRoutines, suivreRoutines} from '/routines.js';
 import {creerTutoriel} from '/tuto.js';
 import {creerCreateur} from '/createur.js';
 import {creerEnregistreur, creerVoixOff, questionsALaFin, reponsePreparee} from '/enregistrer.js';
@@ -8947,6 +8948,9 @@ function sectionPorte(d) {
     <div class="regie-entete"><h4>Montage à distance</h4></div>
     <p class="cx-intro">Envoie un lien Drive à ton IA ou choisis des rushes sur le PC. Demande un lien temporaire pour regarder le montage sur ton téléphone.</p>
     <div data-panneau-regie>${panneauRegie(p, esc)}</div>
+    <div class="regie-entete"><h4>Routines</h4></div>
+    <p class="cx-intro">Ce qu’un agent refait régulièrement avec tes rushes : une vidéo par jour, par exemple. Dérush retient ce qui a déjà servi. Il ne lance aucune routine lui-même : c’est ton agent qui l’appelle.</p>
+    <div data-panneau-routines>${panneauRoutines(p, esc)}</div>
   </section>`;
 }
 /** Les ateliers de dessin, le moteur photo facultatif et la scène Blender ouverte. */
@@ -9095,6 +9099,8 @@ async function feuilleConnexions() {
       const [dossier] = await demanderNatif('choisir', {dossiers:true, invite:'Autoriser les IA à utiliser les rushes de ce dossier'}).catch(() => []);
       return suite(dossier);
     }});
+  // (16.3) les routines des agents : la liste suit ce qu'un agent enregistre ou lance pendant que la feuille est ouverte
+  suivreRoutines({f, lire: () => d.porte ?? {}, api, esc, note, copier: copierTexte, ouverte: feuilleOuverte});
   const relire = async (force = false, toujours = true, compte = '') => {
     const avant = JSON.stringify(d);
     const iaAvant = etatIAs(d);
@@ -9335,12 +9341,18 @@ async function feuilleConnexions() {
     }
     if (e.target.closest('[data-porte-copier]')) {
       const profils = d.porte?.profils ?? [{nom: 'Client MCP', fichier: 'Réglages MCP', texte: d.porte?.autres ?? ''}];
+      // (16.3) la liste d'outils courte : la même configuration, avec « --profil essentiel » (`court` de chaque profil)
+      const aCourt = profils.some((x) => x.court);
       const f = feuille(`<h3>Brancher un agent à Dérush</h3><label class="champ"><span>Application sur cet ordinateur</span><select data-client>${profils.map((x, i) => `<option value="${i}">${esc(x.nom)}</option>`).join('')}</select></label>
+        ${aCourt ? `<label class="rangee porte-court"><input type="checkbox" data-court${prefs.lire('porte.liste_courte', '') === '1' ? ' checked' : ''}> <span><b>Liste d’outils courte</b><small>Une trentaine d’outils au lieu de cent soixante : pour un agent autonome, qui relit toute la liste à chaque passage. Les autres outils restent appelables.</small></span></label>` : ''}
         <p data-fichier></p><div data-champs></div><pre class="selectionnable porte-config" data-exemple></pre><p class="dim" data-aide></p>
         <div class="pied"><button class="btn" data-retour>Retour</button><button class="btn principal" data-copier>Copier la configuration</button></div>`);
       const select = f.querySelector('[data-client]');
+      const caseCourt = f.querySelector('[data-court]');
+      /** Ce qui se copie pour l'app choisie : tous les outils, ou la liste courte quand la case est cochée. */
+      const choisi = () => { const p = profils[Number(select.value)]; return caseCourt?.checked && p.court ? {...p, ...p.court} : p; };
       const montrer = () => {
-        const p=profils[Number(select.value)];
+        const p=choisi();
         f.querySelector('[data-fichier]').textContent=p.fichier;
         const exemple=f.querySelector('[data-exemple]');exemple.textContent=p.texte;exemple.hidden=!!p.champs;
         f.querySelector('[data-aide]').textContent=p.aide ?? 'Ajoute l’entrée Dérush à ta configuration, puis demande à ton agent de lire le guide Dérush.';
@@ -9354,10 +9366,11 @@ async function feuilleConnexions() {
         f.querySelector('[data-copier]').hidden=!!p.champs;
       };
       select.onchange = montrer;
+      if (caseCourt) caseCourt.onchange = () => { prefs.ecrire('porte.liste_courte', caseCourt.checked ? '1' : ''); montrer(); };
       montrer();
       f.querySelector('[data-retour]').onclick = () => feuilleConnexions();
       f.querySelector('[data-copier]').onclick = async () => {
-        try { await navigator.clipboard.writeText(profils[Number(select.value)].texte); note('Configuration copiée.'); }
+        try { await navigator.clipboard.writeText(choisi().texte); note('Configuration copiée.'); }
         catch { const r = document.createRange(); r.selectNodeContents(f.querySelector('[data-exemple]')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); note('Configuration sélectionnée. Utilise Copier.'); }
       };
       return;
