@@ -1,10 +1,16 @@
 <p align="center"><img src="docs/images/banniere.jpg" alt="Dérush par IABAI. Tes rushes. Ton IA. Ton montage." width="100%"></p>
 
+> **English** · Dérush is a free, open-source desktop video editor. Drop your footage, describe the film you want, and your own AI (Claude, ChatGPT or Gemini) proposes the edit. You stay in control of every cut, the music, the voice-over and the captions before export. Windows, macOS and Linux (Debian, Ubuntu). Created by the young people of YABAÏ, a French nonprofit. Dérush is free; the AI and services you choose may be paid.
+>
+> [Download](https://github.com/toyrek/derush/releases/latest) · [Website (in French)](https://www.yabai.fr/labo-ia/derush)
+
 # Dérush par IABAI
 
 **Monte tes vidéos sur ton ordinateur, seul ou avec ton IA.** Dépose tes rushes et décris le film que tu veux. Tu peux reprendre les coupes, ajuster la musique, ajouter une voix et relire les sous-titres avant l’export.
 
 Imaginé par les jeunes de [YABAÏ](https://www.yabai.fr), **Dérush restera gratuit et open source**. Tu peux essayer le montage sans compte. Les IA et services que tu choisis peuvent être payants.
+
+⭐ Dérush te fait gagner du temps ? Mets une étoile à ce dépôt : c’est ce qui aide d’autres créateurs à le trouver. · If Dérush saves you time, star this repo: it helps other creators find it.
 
 ## Télécharger Dérush
 
