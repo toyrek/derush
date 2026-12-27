@@ -6,6 +6,8 @@
 
 # Dérush par IABAI
 
+[Démo avec et sans effets · Before & after (12 s)](https://www.yabai.fr/labo-ia/derush#traversee) · [Choisir le fichier pour ton ordinateur](#télécharger-dérush)
+
 **Monte tes vidéos sur ton ordinateur, seul ou avec ton IA.** Dépose tes rushes et décris le film que tu veux. Tu peux reprendre les coupes, ajuster la musique, ajouter une voix et relire les sous-titres avant l’export.
 
 Imaginé par les jeunes de [YABAÏ](https://www.yabai.fr), **Dérush restera gratuit et open source**. Tu peux essayer le montage sans compte. Les IA et services que tu choisis peuvent être payants.
