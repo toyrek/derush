@@ -1128,6 +1128,8 @@ h3.cat-transition .ic, h3.cat-titre .ic, h3.cat-ambiance .ic, h3.cat-son .ic { c
 /* — les logos : sur une pastille claire, pour que les logos noirs (TikTok, ElevenLabs, GitHub) restent lisibles — */
 .logo { --t: 22px; display: inline-grid; place-items: center; flex: none; width: var(--t); height: var(--t); border-radius: calc(var(--t) * .29); background: #f6f2ec; box-shadow: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 2px 8px rgba(0, 0, 0, .35); vertical-align: middle; }
 .logo img, .biblio-tete .logo img { display: block; width: 62%; height: 62%; border-radius: 0; box-shadow: none; }
+.logo.l-higgsfield { background: transparent; box-shadow: none; }
+.logo.l-higgsfield img { width: 100%; height: 100%; object-fit: contain; }
 .logo.l-treg { background: #0b0b0d; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2), 0 2px 8px rgba(0, 0, 0, .35); } /* la marque de Treg : blanche sur noir */
 .logo.picto { color: #fff; background: #3a3a42; }
 .logo.picto .ic { width: 60%; height: 60%; stroke-width: 1.9; }

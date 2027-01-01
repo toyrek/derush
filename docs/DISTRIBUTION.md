@@ -139,6 +139,8 @@ Relevé le 26 déc. 2026 dans la documentation de chaque éditeur. À relire ava
 
 ## Liens d’inscription facultatifs
 
+Pour Higgsfield, utilise uniquement le lien de partage fourni à YABAÏ par le [programme d’affiliation](https://higgsfield.ai/affiliate). La page de candidature, le profil public et la console API ne conviennent pas. Sans lien validé, seul le site direct est proposé. Les essais interceptent les demandes d’ouverture avant toute navigation.
+
 Les liens publics approuvés par YABAÏ sont dans `asso.json`, sous `liensAffilies`. Seul un lien d’inscription approuvé et accepté par `lib/asso.mjs` peut apparaître dans les emplacements prévus. La mention publicitaire et le choix sans affiliation s’affichent avant le clic. Le lien du partenaire ne remplace jamais l’installateur, la connexion, la documentation technique ou l’accès aux clés.
 
 Pour Treg, seul le lien public de parrainage de YABAÏ dans la rubrique **Links** de Dub convient. Le [programme Treg](https://partners.dub.co/treg) décrit les recharges concernées. L’adresse du tableau de bord, les liens de connexion reçus par e-mail et l’adresse du serveur MCP sont réservés à d’autres usages.

@@ -1,6 +1,6 @@
 {
   "name": "derush",
-  "version": "16.4.0",
+  "version": "16.5.0",
   "description": "Dérush par IABAI — le montage vidéo avec ton IA (Claude, Codex ou Gemini) : tu donnes la matière, l'IA monte, et publie si tu veux. macOS, Windows, Linux.",
   "homepage": "https://github.com/toyrek/derush",
   "repository": {"type": "git", "url": "https://github.com/toyrek/derush.git"},
@@ -14,7 +14,12 @@
     "start": "node derush.mjs",
     "installer": "node derush.mjs installer",
     "bilan": "node derush.mjs installer --bilan",
-    "maj": "node derush.mjs mettre-a-jour"
+    "maj": "node derush.mjs mettre-a-jour",
+    "higgsfield:installer": "node outils/higgsfield.mjs installer",
+    "higgsfield:devis": "node outils/higgsfield.mjs devis",
+    "higgsfield:exemple": "node outils/higgsfield.mjs exemple",
+    "higgsfield:tests": "node outils/higgsfield.mjs tests",
+    "higgsfield": "node outils/higgsfield.mjs ouvrir"
   },
   "engines": {
     "node": ">=20.12"

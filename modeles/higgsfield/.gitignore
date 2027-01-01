@@ -1,0 +1,11 @@
+.env*
+dist/
+node_modules/
+*.log
+essai-seedance.json
+essai-seedance.lock
+budget-*
+plans/
+travaux/
+cli/
+.installation-*

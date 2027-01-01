@@ -377,6 +377,12 @@ Tout est enregistré tout de suite, et `⌘Z` annule. La touche `?` montre tous 
 
 Ce que tu poses ici, Claude le reçoit et le garde, sauf si tu lui demandes autre chose.
 
+## Retoucher un rush avec Higgsfield
+
+Sélectionne un passage vidéo et clique sur **VFX**, ou ouvre **Effets spéciaux · Higgsfield** dans l’inspecteur du plan. Trace la zone à modifier et, si nécessaire, une zone à protéger. Tu peux aussi partir d’une proposition du monteur ou créer un nouveau plan.
+
+Vérifie la copie muette, les photos et le texte avant de les envoyer. **Envoyer et obtenir le prix** transfère ces éléments à Higgsfield. Le clic suivant confirme le coût affiché en dollars avec ta clé API ou en crédits avec ton compte. Les raccords de couleur, de contour et de position se reprennent ensuite sur ton ordinateur. Le [guide Higgsfield](HIGGSFIELD.md) explique la connexion, la comparaison et la pose d’un calque muet sur le plan d’origine.
+
 ## Tes vidéos sont utilisables tout de suite
 
 Dès que tu déposes une vidéo, elle a une image (en moins d'une seconde), puis ses vignettes et sa courbe de son (une à deux secondes, même en 4K). Tu peux la regarder et la poser dans la timeline sans attendre : sa préparation complète (une copie légère pour se déplacer à l'image près, l'analyse, le recadrage) continue derrière, et un petit cercle tourne sur sa vignette tant qu'elle n'est pas finie. Plusieurs vidéos déposées ensemble apparaissent ensemble.

@@ -1,5 +1,12 @@
 # Dérush — ce qui est nouveau, version après version
 
+**16.5.0 — Effets spéciaux avec Higgsfield.** Retouche une zone de ton rush ou crée un plan de raccord.
+
+- Clique sur **VFX** dans un rush ou sur **Effets spéciaux · Higgsfield** dans l’inspecteur. Délimite le passage, joins tes photos de référence et indique la zone à préserver.
+- Prépare l’extrait sur ton ordinateur. Avec ton accord, Dérush envoie la copie muette, le texte et les photos sélectionnées pour obtenir le prix. Tu confirmes ensuite la génération en crédits du compte ou en dollars via l’API.
+- Compare le résultat image par image. Ajuste le contour, la couleur et la position sans nouvelle génération, puis pose un calque que tu peux retirer. L’image et le son d’origine restent dans le montage.
+- Ton monteur IA peut préparer une proposition locale. Tu gardes la main sur les envois et les dépenses. [Découvrir les effets Higgsfield](HIGGSFIELD.md).
+
 **16.4.0 — Reels d’essai sur Instagram.** Teste une autre version de ta vidéo auprès de personnes qui ne te suivent pas encore.
 
 - Dans Impact ou Avant de publier, prépare une copie avec une nouvelle ouverture, un autre titre, un son différent ou une autre fin. Les effets et les textes modifiables restent sur la timeline originale.

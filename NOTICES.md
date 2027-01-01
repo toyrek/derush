@@ -26,6 +26,7 @@ et sous quelle licence.
 | Compétence `derush-viralite` (analyser une vidéo avant de la publier) | `competences/` | IABAI | celle de Dérush |
 | Compétences `derush-createur` (dresser le profil d'un créateur) et `derush-publier` | `competences/` | IABAI | celle de Dérush |
 | Logos des services | `public/logos/` | Simple Icons | CC0 1.0 (les marques restent à leurs détenteurs) |
+| Icône et logo Higgsfield | `public/logos/higgsfield.svg`, `public/logos/higgsfield.png` | [Higgsfield AI](https://github.com/higgsfield-ai/skills/tree/27000402070db19d958789d05b3b52b6f4718d7c/assets) | [MIT](public/logos/higgsfield-LICENCE.txt), marque de Higgsfield AI |
 | Polices Anton, Archivo Black, Bebas Neue, Montserrat, Playfair Display, Poppins (droits de chacune et texte de la licence dans `public/polices/LICENCES.md` et `OFL.txt`) | `public/polices/` | leurs auteurs, via Google Fonts | SIL Open Font License 1.1 |
 | Police Permanent Marker | `public/polices/` | Font Diner, via Google Fonts | Apache 2.0 |
 | Polices Geist, Geist Mono et Geist Pixel | `public/polices/` | The Geist Project Authors (Vercel), paquet npm `geist` 1.9.2 | SIL Open Font License 1.1 |
@@ -51,6 +52,7 @@ Les logos et leurs règles d'usage sont décrits dans [public/logos/LISEZMOI.md]
 
 | Quoi | Pour quoi | Licence |
 |---|---|---|
+| [Client TypeScript Higgsfield 0.2.6](https://www.npmjs.com/package/@higgsfield/client) et [CLI Higgsfield 1.2.5](https://www.npmjs.com/package/@higgsfield/cli) | Accès facultatif aux effets vidéo, selon le mode choisi | MIT pour ces paquets. Le service de génération est soumis aux conditions de Higgsfield. |
 | [OpenToonz 1.8.0](https://github.com/opentoonz/opentoonz/tree/v1.8.0) et [innoextract](https://github.com/dscharrer/innoextract/tree/1.9) | Ouvrir et retoucher une scène de dessin animé. innoextract sert à installer OpenToonz. | Voir les notices d’OpenToonz, de ses composants et d’innoextract dans leurs dépôts |
 | [ToonCrafter](https://github.com/Doubiiu/ToonCrafter/tree/b0c47ff339c5e5ec45b84d0c6587850f242d41ef) | Proposer les dessins entre deux poses | Code sous Apache-2.0. Pour les poids et les dépendances, voir [les sources de l’atelier](docs/SOURCES-ANIME.md). |
 | [Anime4K](https://github.com/bloc97/Anime4K) et [Video2X 6.4.0](https://github.com/k4yt3x/video2x/releases/tag/6.4.0) | Affiner le dessin agrandi avec un programme séparé | MIT pour Anime4K, AGPL-3.0 pour Video2X |

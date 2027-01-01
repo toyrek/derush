@@ -40,7 +40,7 @@ Les paquets Debian eux-mêmes : [AMD64 · .deb](https://github.com/toyrek/derush
 > curl -fsSL https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.sh | sh
 > ```
 
-**Version 16.4.0** · [Tester des Reels sur Instagram](docs/REELS-ESSAI.md) · [Donner une routine à ton agent IA](docs/CONNECTEUR.md#les-routines) · [Animer une mascotte en 3D](docs/MANUEL.md#demander-une-animation) · [Choisir où enregistrer sa vidéo](docs/MANUEL.md#exporter-et-choisir-où-ranger-ta-vidéo) · [Vidéo longue pour YouTube](docs/VIDEO-LONGUE.md) · [Nouveautés](docs/NOUVEAUTES.md) · [Dernière version publiée](https://github.com/toyrek/derush/releases/latest) · [Mettre à jour](#mettre-à-jour) · [Signaler un problème](https://github.com/toyrek/derush/issues)
+**Version 16.5.0** · [Effets spéciaux avec Higgsfield](docs/HIGGSFIELD.md) · [Tester des Reels sur Instagram](docs/REELS-ESSAI.md) · [Donner une routine à ton agent IA](docs/CONNECTEUR.md#les-routines) · [Animer une mascotte en 3D](docs/MANUEL.md#demander-une-animation) · [Choisir où enregistrer sa vidéo](docs/MANUEL.md#exporter-et-choisir-où-ranger-ta-vidéo) · [Vidéo longue pour YouTube](docs/VIDEO-LONGUE.md) · [Nouveautés](docs/NOUVEAUTES.md) · [Dernière version publiée](https://github.com/toyrek/derush/releases/latest) · [Mettre à jour](#mettre-à-jour) · [Signaler un problème](https://github.com/toyrek/derush/issues)
 
 [![Aperçu animé du trailer de lancement de Dérush](.github/medias/trailer-derush-apercu.gif)](.github/medias/trailer-derush.mp4?raw=true)
 
@@ -86,11 +86,15 @@ Dans **Connexions**, choisis **Codex avec ChatGPT**, **Claude Code** ou **Gemini
 
 ## Soutenir les jeunes de YABAÏ
 
-Les commissions aident l’association à fonctionner et à financer les projets des jeunes. Tu peux utiliser Dérush sans passer par un lien affilié. Les deux choix figurent dans **Mise en route** et **Connexions**. Si tu as déjà un compte, choisis **Brancher mon compte** pour ElevenLabs ou **Relier mes réseaux → Ouvrir Treg** pour Treg.
+Les commissions aident l’association à fonctionner et à financer les projets des jeunes. Tu peux utiliser Dérush sans passer par un lien affilié. Les deux choix figurent dans **Mise en route** et **Connexions**. Si tu as déjà un compte, choisis **Brancher mon compte** pour ElevenLabs, **Ouvrir** pour Higgsfield ou **Relier mes réseaux → Ouvrir Treg** pour Treg.
 
 **Publicité · Lien affilié.** YABAÏ est une affiliée indépendante d’ElevenLabs. Si tu souscris un abonnement payant via son lien, YABAÏ peut recevoir une commission.
 
 [Créer un compte ElevenLabs via YABAÏ](https://try.elevenlabs.io/ztg1rb45sny8) · [Accéder à ElevenLabs sans affiliation](https://elevenlabs.io/fr)
+
+**Publicité · Lien affilié Higgsfield.** Si tu crées ton premier compte et souscris un abonnement éligible, YABAÏ peut recevoir une commission. Les dépenses API et les packs de crédits sont exclus. [Conditions de Higgsfield](https://higgsfield.ai/affiliate/terms-of-use-agreement).
+
+[Créer un compte Higgsfield via YABAÏ](https://higgsfield.ai?fpr=tarik-bcf3cc) · [Accéder à Higgsfield sans affiliation](https://higgsfield.ai/)
 
 **Publicité · Lien affilié Treg.** Dub enregistre les clics sur le lien de YABAÏ. Pour un nouveau client, l’association peut toucher 20 % des recharges éligibles de sa première équipe pendant les six mois suivant le premier paiement. Cette équipe peut recevoir une fois 5 $ US de crédit lorsque ses recharges payées atteignent au total 10 $ US, selon les [conditions de Treg](https://treg.to/terms#affiliate-program).
 

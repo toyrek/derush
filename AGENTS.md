@@ -264,6 +264,10 @@ Le trailer de lancement est en haut de la page : un aperçu animé (`.github/med
 
 La timeline du montage a deux vues. **Suivi** garde le montage, les pistes occupées et les gestes de la porte en direct. **Montage précis** redonne toutes les pistes et les outils. Les deux utilisent `vueTl`, la même tête de lecture et le même zoom. La fenêtre garde le choix dans `timeline.vue`. Une disposition déjà réglée en hauteur s’ouvre en Montage précis.
 
+## Effets spéciaux
+
+L’atelier d’effets s’ouvre depuis **VFX**, l’inspecteur, **Habiller** ou **Connexions**. Voir [le guide Higgsfield](docs/HIGGSFIELD.md). Le monteur peut proposer un brouillon local avec `proposer_effet_higgsfield`. Seule la fenêtre active peut autoriser l’envoi de l’extrait pour le devis puis confirmer la génération. Conserve les deux gestes séparés. Le SDK et le CLI sont facultatifs, installés chez l’utilisateur. Lance `node --test outils/essai-higgsfield.mjs outils/essai-higgsfield-media.mjs`. Avec Node 22, Chrome et FFmpeg, `node outils/essai-higgsfield-interface.mjs --montage` vérifie le parcours complet sur une mire. Aucune clé requise. L’exemple du SDK, lui, est payant.
+
 ## Publier une version
 
 Pour les installateurs, suis [le guide de distribution](docs/DISTRIBUTION.md). Les copies avec `distribution.json` lisent le catalogue des versions publiées et proposent le bon fichier pour la machine. Un clone conserve la mise à jour par Git. Les téléchargements d’outils au premier lancement ne démarrent qu’après un clic. Le projet « Japon en train » vient de `modeles/demo-japon/`. Ses originaux restent dans le programme, chaque essai en copie les sept médias dans un nouveau projet. Vérifie ces parcours avec `node outils/essai-distribution.mjs`.

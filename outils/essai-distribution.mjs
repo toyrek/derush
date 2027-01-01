@@ -20,7 +20,7 @@ process.env.DERUSH_AGY = 'sans-gemini-essai';
 const lire = nom => fs.readFileSync(path.join(depot, nom), 'utf8');
 const objet = nom => JSON.parse(lire(nom));
 const empreinte = f => createHash('sha256').update(fs.readFileSync(f)).digest('hex');
-const {liensAffilies} = await import('../lib/asso.mjs');
+const {liensAffilies, inscriptionHiggsfield} = await import('../lib/asso.mjs');
 const {versionTelechargeable, lireNouveautes} = await import('../lib/maj.mjs');
 const {FileDAttente} = await import('../lib/outils.mjs');
 const {Projet} = await import('../lib/projet.mjs');
@@ -35,7 +35,9 @@ try {
   for (const treg of ['http://go.treg.to/yabai', 'https://go.treg.to.example.org/yabai', 'https://go.treg.to@example.org/yabai',
     'https://partners.dub.co/programs/treg/links', 'https://treg.to/mcp/', 'https://go.treg.to/autre',
     partenaire.treg + '?source=essai', partenaire.treg + '#fragment', partenaire.treg + '/', true, [partenaire.treg], null]) {
-    verifier.deepEqual(liensAffilies({liensAffilies: {...partenaire, treg}}), {elevenlabs: partenaire.elevenlabs});
+    const sansTreg = {...partenaire};
+    delete sansTreg.treg;
+    verifier.deepEqual(liensAffilies({liensAffilies: {...partenaire, treg}}), sansTreg);
   }
   verifier.deepEqual(liensAffilies({liensAffilies: Object.create(partenaire)}), {});
   verifier.deepEqual(liensAffilies({liensAffilies: {treg: partenaire.treg}}), {treg: partenaire.treg});
@@ -57,6 +59,42 @@ try {
   verifier.equal(inscription('inconnu', {}, partenaire, s => s), '');
   // Le lien de création de compte ne remplace ni la connexion ni la gestion de la clé.
   const adresses = html => [...html.matchAll(/data-lien="([^"]+)"/g)].map(m => m[1]);
+  const siteHiggsfield = 'https://higgsfield.ai/';
+  const sansLien = inscription('higgsfield', {}, {}, s => s);
+  verifier.deepEqual(adresses(sansLien), [siteHiggsfield]);
+  verifier.doesNotMatch(sansLien, /commission|affilié/);
+  verifier.equal(inscriptionHiggsfield(siteHiggsfield), true);
+  const lienEffets = partenaire.higgsfield;
+  verifier.equal(lienEffets, 'https://higgsfield.ai?fpr=tarik-bcf3cc');
+  // Les deux fichiers livrés sont ceux du dépôt officiel, sans requête à Higgsfield.
+  verifier.equal(empreinte(path.join(depot, 'public/logos/higgsfield.svg')), '0cf0ea7b8365fef04d85cc43fb177fc79de8686b4d2192edf792ff93a164e9b1');
+  verifier.equal(empreinte(path.join(depot, 'public/logos/higgsfield.png')), '2cf499154e52fcb197f36df4e3e04c965cc88015ddb6855aecc9e6412f3e858a');
+  verifier.match(lire('public/logos/higgsfield-LICENCE.txt'), /MIT License[\s\S]+Copyright \(c\) 2026 Higgsfield AI/);
+  const offreEffets = inscription('higgsfield', {}, partenaire, s => s);
+  verifier.match(offreEffets, /Publicité · Lien affilié.*YABAÏ.*commission.*API/);
+  verifier.ok(offreEffets.indexOf('commission') < offreEffets.indexOf('data-lien='));
+  verifier.deepEqual(adresses(offreEffets), [lienEffets, siteHiggsfield]);
+  verifier.doesNotMatch(offreEffets, /<(a |img|script|iframe)|href=|src=|onclick/);
+  verifier.doesNotMatch(offreEffets, /\/logos\//);
+  for (const etat of [{ok:true}, {attente:true}, {erreur:true}]) {
+    verifier.equal(inscription('higgsfield', etat, partenaire, s => s), '');
+  }
+  for (const higgsfield of [siteHiggsfield, 'https://open.higgsfield.ai/api-keys', 'https://higgsfield.ai/affiliate',
+    'https://higgsfield.ai.example.org/?fpr=test', 'https://higgsfield.ai@example.org/?fpr=test',
+    'https://higgsfield.ai?fpr=autre', 'https://higgsfield.ai/?fpr=autre', 'http://higgsfield.ai/?fpr=test',
+    lienEffets + '&autre=1', lienEffets + '#', lienEffets + '"', lienEffets + '\n', null, [lienEffets]]) {
+    verifier.deepEqual(liensAffilies({liensAffilies:{higgsfield}}), {});
+    if (higgsfield !== siteHiggsfield) verifier.equal(inscriptionHiggsfield(higgsfield), false);
+  }
+  verifier.ok(inscriptionHiggsfield(lienEffets));
+  for (const guide of ['README.md', 'docs/HIGGSFIELD.md']) {
+    const texte = lire(guide);
+    const debut = texte.indexOf('**Publicité · Lien affilié Higgsfield.**');
+    verifier.ok(debut >= 0);
+    const offre = texte.slice(debut, debut + 600);
+    verifier.ok(offre.includes('(' + lienEffets + ')') && offre.includes('(' + siteHiggsfield + ')'));
+    verifier.match(offre, /commission.*API/);
+  }
   const direct = inscription('treg', {}, {}, s => s);
   verifier.deepEqual(adresses(direct), ['https://treg.to']);
   verifier.doesNotMatch(direct, /affilié|commission/);

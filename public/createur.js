@@ -178,6 +178,7 @@ export function creerCreateur(o) {
       const ouvert = !!f.querySelector('[data-offres][open]');
       const position = f.scrollTop;
       const creerSon = inscription('elevenlabs', son, cx.liensAffilies, esc);
+      const creerEffets = inscription('higgsfield', cx.higgsfield, cx.liensAffilies, esc);
       const creerTreg = inscription('treg', treg, cx.liensAffilies, esc);
       const texteSon = son.attente ? 'Autorise Dérush sur la page ElevenLabs ouverte dans ton navigateur.'
         : son.erreur || son.a_reconnecter ? esc(son.pourquoi)
@@ -193,6 +194,10 @@ export function creerCreateur(o) {
         ${choix('elevenlabs', 'Son et voix avec ElevenLabs', logo('elevenlabs', 34), texteSon,
           son.ok ? 'connexions' : 'elevenlabs', son.ok ? 'Gérer' : son.attente ? 'En attente…' : son.erreur || son.a_reconnecter ? 'Rebrancher' : 'Brancher mon compte',
           !!son.ok, creerSon ? `<div class="ac-inscription">${creerSon}</div>` : '', !!son.attente || occupe)}
+        ${cx.higgsfield ? choix('higgsfield', 'Effets spéciaux avec Higgsfield', logo('higgsfield', 34),
+          'Prépare un extrait gratuitement. Pour générer un effet, choisis tes crédits ou ta clé API et valide le prix.',
+          'higgsfield', 'Ouvrir', !!cx.higgsfield.ok,
+          creerEffets ? `<div class="ac-inscription">${creerEffets}</div>` : '') : ''}
         ${choix('treg', 'Réseaux avec Treg', logo('treg', 34),
           treg.pret ? `Tes réseaux sont reliés${treg.jeton ? ' avec ta clé' : ' via Claude'}. Rien n’est publié sans ton accord.`
             : 'Relie TikTok, Instagram, YouTube ou LinkedIn pour suivre tes résultats. Tu valides chaque publication.',
@@ -247,9 +252,11 @@ export function creerCreateur(o) {
     f.addEventListener('click', async e => {
       const lien = e.target.closest('[data-lien]');
       if (lien) {
+        if (!e.isTrusted && lien.closest('[data-service="higgsfield"]')) return;
         try {
           await api('POST', '/api/lien', {url: lien.dataset.lien});
           if (ouverte() && lien.closest('[data-service="elevenlabs"]')) note('Une fois inscrit, reviens ici et clique sur « Brancher mon compte ».');
+          if (ouverte() && lien.closest('[data-service="higgsfield"]')) note('Une fois inscrit, reviens ici et clique sur « Ouvrir » pour choisir ton accès.');
           if (ouverte() && lien.closest('[data-service="treg"]')) note('Une fois inscrit, reviens ici et clique sur « Relier mes réseaux ».');
         } catch (err) { note(err.message, true); }
         return;
@@ -272,6 +279,7 @@ export function creerCreateur(o) {
       quitter();
       if (a === 'fini') return o.fermerFeuille();
       if (a === 'connexions') return o.connexions?.();
+      if (a === 'higgsfield') return o.higgsfield?.();
       if (a === 'relier') return o.guideTreg?.(() => accueil());
       if (a === 'profil') { o.fermerFeuille(); return ouvrir(); }
     });

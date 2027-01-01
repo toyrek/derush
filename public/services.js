@@ -10,6 +10,7 @@ const applications = {
   'claude-code': ['Installer Claude Code', 'https://code.claude.com/docs/en/setup'],
 };
 const sites = {
+  higgsfield: {nom: 'Higgsfield', lien: 'https://higgsfield.ai/', mention: 'YABAÏ peut recevoir une commission sur les abonnements éligibles des nouveaux clients. Les dépenses API et les packs de crédits sont exclus.'},
   elevenlabs: {nom: 'ElevenLabs', lien: 'https://elevenlabs.io/fr', mention: 'YABAÏ, affiliée indépendante d’ElevenLabs, peut recevoir une commission sur un abonnement payant.'},
   treg: {nom: 'Treg', lien: 'https://treg.to', mention: 'Dub enregistre les clics sur le lien Treg de YABAÏ. L’association peut recevoir une commission de 20 % sur les recharges éligibles de ta première équipe pendant les six mois qui suivent son premier paiement.'},
 };

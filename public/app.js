@@ -2263,6 +2263,7 @@ function rendreActionsLecteur() {
       cle = `rush:${m.id}:${a}:${b}`;
       html = `${choix ? `<span class="duree">${dureeLisible((b ?? m.duree) - (a ?? 0))}</span><button class="btn petit" data-a="effacer-choix" title="Reprendre tout le média (X)">Tout le média</button>` : ''}
         ${choix && m.type !== 'image' ? `<button class="btn petit" data-a="extraire" title="Copier ce passage dans un fichier à part, sans perte de qualité. Le rush et le montage ne changent pas.">${ic('copier')}Extraire</button>` : ''}
+        ${m.type === 'video' ? `<button class="btn petit" data-a="higgsfield" title="Effets spéciaux Higgsfield sur le passage choisi" aria-label="VFX · Effets spéciaux Higgsfield">${logo('higgsfield', 17)}VFX</button>` : ''}
         <button class="btn petit" data-a="dessus" title="Poser par-dessus le montage, à la tête de lecture (⇧E)">${ic('calques')}Par-dessus</button>
         <button class="btn petit principal" data-a="ajouter" title="Ajouter au montage (E)">${ic('plus')}${choix ? 'Ajouter ce passage' : 'Ajouter au montage'}</button>`;
     }
@@ -4798,6 +4799,7 @@ function rendreInspecteur() {
             <dt>Durée</dt><dd>${tc(it.sortie - it.entree, f)} · ${dureeLisible(it.sortie - it.entree)}</dd></dl></div>`}
         <div class="groupe-insp"><h3>Ce qui est dit</h3><div class="dit">${dit ? esc(dit) : `<span class="dim">${m.audio ? 'Pas encore de texte pour ce rush.' : 'Pas de son.'}</span>`}</div>${!dit && m.audio ? `<button class="btn petit bleu" data-act="transcrire" style="margin-top:8px">${ic('texte')}Transcrire le rush</button>` : ''}
           ${dit ? `<label class="rangee" style="gap:7px;margin-top:10px;font-size:12px" title="Coche si l’image contient déjà des sous-titres ou du texte : Dérush n’en ajoutera pas sur ce plan."><input type="checkbox" data-champ="sans_sous_titres"${it.sans_sous_titres ? ' checked' : ''}> Ce plan a déjà des sous-titres</label>` : ''}</div>
+        ${m.type==='video' ? `<div class="groupe-insp"><button class="btn petit" data-act="higgsfield" title="Retoucher ce plan sans changer le rush">${logo('higgsfield', 18)}Effets spéciaux · Higgsfield</button></div>` : ''}
         ${blocCouleur(it, m)}
         ${blocTransition(it, m)}
         ${blocVitesseFondus(it, m)}
@@ -5049,6 +5051,7 @@ $('#inspecteur').addEventListener('click', async (e) => {
   if (act === 'dupliquer') dupliquer();
   if (act === 'brief') feuilleBrief();
   if (act === 'voir-rush' && obj?.media) chargerRush(obj.media, obj.entree, obj.sortie);
+  if (act === 'higgsfield' && obj?.media) return ouvrirEffetsHiggsfield({plan:obj});
   if (act === 'transcrire' && obj?.media) feuilleTexte(media(obj.media));
   if (act === 'isoler' && obj?.media) {
     try { await api('POST', `/api/medias/${obj.media}/voix`); note('Séparation de la voix lancée : quelques secondes à quelques minutes.'); suivreFile(); } catch (err) { note(err.message, true); }
@@ -5689,6 +5692,7 @@ const ACTIONS = {
   'fermer-apercu': fermerApercu,
   'effacer-choix': effacerChoix,
   extraire: extraireLePassage,
+  higgsfield: () => ouvrirEffetsHiggsfield({rush:ui.src.id}),
 };
 document.addEventListener('click', (e) => {
   const a = e.target.closest('[data-a]')?.dataset.a;
@@ -6517,12 +6521,14 @@ function revoirEffet(e, lecture = true) {
 
 // ——— Onglet Effets : cliquer pose l'effet à la tête de lecture, glisser le pose où l'on veut ———
 function rendrePanneauEffets() {
-  $('#p-effets').innerHTML = `<div class="nav-effets">${Object.entries(CATEGORIES).map(([k, c]) => `<button class="cat-${k}" data-vers="${k}">${ic(ICONE_CAT[k])}${esc(c.nom)}</button>`).join('')}</div>
+  $('#p-effets').innerHTML = `<button class="btn petit" data-higgsfield title="Utiliser un rush ou créer un nouveau plan">${logo('higgsfield', 18)}Effets spéciaux · Higgsfield</button>
+    <div class="nav-effets">${Object.entries(CATEGORIES).map(([k, c]) => `<button class="cat-${k}" data-vers="${k}">${ic(ICONE_CAT[k])}${esc(c.nom)}</button>`).join('')}</div>
     <p>Clique sur un effet : il se pose à la tête de lecture. Ou glisse-le dans la timeline. Il se règle ensuite à droite.</p>${Object.entries(CATEGORIES).map(([k, c]) => `
     <h3 class="cat-${k}" id="effets-${k}">${ic(ICONE_CAT[k])}${esc(c.nom)}</h3><p>${esc(c.aide)}</p>
     <div class="tuiles-effets cat-${k}">${Object.entries(CATALOGUE).filter(([, d]) => d.categorie === k && !d.interne).map(([id, d]) => `<button class="tuile-effet" data-effet="${id}"><b>${esc(d.nom)}</b><small>${esc(d.description)}</small></button>`).join('')}</div>`).join('')}`;
 }
 $('#p-effets').addEventListener('click', (e) => {
+  if (e.target.closest('[data-higgsfield]')) return ouvrirEffetsHiggsfield();
   const vers = e.target.closest('[data-vers]')?.dataset.vers;
   if (vers) $(`#effets-${vers}`)?.scrollIntoView({block: 'start', behavior: 'smooth'});
 });
@@ -6914,7 +6920,7 @@ const guideGestes = () => `<div class="guide">${geste('rushes', '01', 'Dépose',
 const LOGOS = {openverse: 'openverse', claude: 'claude', anthropic: 'anthropic', codex: 'openai', openai: 'openai', chatgpt: 'openai', whisper: 'openai', gemini: 'googlegemini', google: 'google',
   elevenlabs: 'elevenlabs', drive: 'googledrive', treg: 'treg', tiktok: 'tiktok', youtube: 'youtubeshorts', 'youtube-film':'youtube', instagram: 'instagram', linkedin: 'linkedin', facebook: 'facebook', x: 'x',
   blender: 'blender', hyperframes: 'hyperframes.png', github: 'github', ffmpeg: 'ffmpeg', python: 'python', node: 'nodedotjs', git: 'git', chrome: 'googlechrome', apple: 'apple', macos: 'macos', linux: 'linux', windows: 'windows',
-  premiere: 'adobepremierepro', resolve: 'davinciresolve', revolut: 'revolut'};
+  higgsfield: 'higgsfield', premiere: 'adobepremierepro', resolve: 'davinciresolve', revolut: 'revolut'};
 const PICTOS = {realsfx: 'vague', earshot: 'oreille', sons: 'onde', remotion: 'film', maj: 'maj', competences: 'outil', effaceur: 'baguette', rife: 'horloge', realesrgan: 'loupe', local: 'oeil'};
 /**
  * Un logo sur sa pastille claire : les logos noirs (TikTok, GitHub…) restent lisibles sur le fond sombre.
@@ -9063,6 +9069,44 @@ function sectionHollywood(d) {
     ${carteOeil}
     ${carteG}</div>${reglage}</section>`;
 }
+function ouvrirEffetsHiggsfield(options) {
+  feuilleHiggsfield(options).catch(err=>note(err.message,true));
+}
+async function feuilleHiggsfield({plan,rush,idee,connexion=false}={}) {
+  const projet=P, video=P?.sequence, espace=P?.espace, cle=ui.cleProjet;
+  const courant=()=>P===projet && P?.sequence===video && P?.espace===espace && cle===ui.cleProjet;
+  if (P) arreterLecture();
+  const {ouvrirHiggsfield} = await import('/higgsfield.js');
+  if (!courant()) return;
+  if (!plan && !rush && P) {
+    if (ui.mode==='rush') rush=ui.src.id;
+    else plan=(ui.sel?.type==='item' ? item(ui.sel.id) : segmentA(seq,prog.t)?.it);
+  }
+  const id=idee?.media ?? plan?.media ?? rush;
+  const m=P && id ? media(id) : null;
+  const selection=m?.type==='video' && m.duree>=.5 ? {
+    id, plan:plan?.id, debut:idee?.debut ?? plan?.entree ?? (ui.src.id===id ? ui.src.entree ?? vRush.currentTime : 0),
+    fin:idee ? idee.debut+idee.secondes : plan?.sortie ?? (ui.src.id===id ? ui.src.sortie : null)
+  } : null;
+  // Le son reste sur le plan d’origine. La retouche est un calque ordinaire que l’on peut retirer ou annuler.
+  function poser(idMedia,cible) {
+    if (!courant() || !media(idMedia) || !cible) throw new Error('Le montage a changé. Rouvre le plan.');
+    const s=sequence(P).segs.find(x=>x.it.id===cible.plan);
+    if (!s || JSON.stringify(s)!==cible.signature) throw new Error('Ce plan a changé. Rouvre le montage.');
+    modifier(()=>{
+      const couche={id:nouvelId(P,'S'),media:idMedia,entree:0,sortie:Math.min(cible.duree,media(idMedia).duree),debut:cible.debut,
+        titre:'Higgsfield · '+s.it.id,notes:'',cadre:'plein',son:{actif:false,gain_db:0,version:'original',avant_s:0,apres_s:0}};
+      if (s.it.couleur) couche.couleur={...s.it.couleur};
+      P.superpositions.push(couche);
+      ui.sel={type:'dessus',id:couche.id};
+    });
+    definirMode('montage'); progPositionner(cible.debut); montrerDansTimeline(cible.debut);
+    note('Retouche posée par-dessus le plan. Le son original est conservé.');
+  }
+  return ouvrirHiggsfield({feuille, fermerFeuille, api, esc, urlMedia, retour:feuilleConnexions,
+    projet, cle, courant, selection, idee, connexion, poser, segments:()=>courant() && P ? sequence(P).segs : [],
+    rafraichir:rafraichirMedias, jeton:JETON, fenetre:FENETRE});
+}
 async function feuilleConnexions() {
   let d;
   // une connexion lancée d'ici et pas encore vue : cette IA (seule) est revérifiée à l'ouverture
@@ -9087,6 +9131,12 @@ async function feuilleConnexions() {
     ${sectionCreditApi(d)}
     ${sectionHollywood(d)}
     <section class="cx-section"><h4>${ic('onde')}Créer le son, les images, les plans</h4><div class="cx-grille">
+      ${d.higgsfield ? carteCx({
+        etat: d.higgsfield.ok ? 'ok' : '', lg: logo('higgsfield', 42), titre: 'Higgsfield · Effets spéciaux',
+        sous: 'Retouche un passage ou crée un plan avec Genjutsu ou Seedance. Déjà un compte ou une clé API ? Clique sur « Ouvrir » pour choisir ton accès.',
+        actions: '<button class="btn bleu petit" data-cx-higgsfield>Ouvrir</button>',
+        bas: inscription('higgsfield', d.higgsfield, d.liensAffilies, esc),
+      }) : ''}
       ${carteCx({etat: etatCarte(el.ok, el.attente), lg: logo('elevenlabs', 42), titre: 'ElevenLabs', bas: inscription('elevenlabs', el, d.liensAffilies, esc), sous: esc(el.ok ? 'Branché : musiques, voix, bruitages, images et plans vidéo.' : el.attente ? 'Autorise Dérush dans la page ElevenLabs ouverte dans ton navigateur.' : el.erreur || el.a_reconnecter ? el.pourquoi : 'Voix off, musique, bruitages, doublage, images et vidéos. Si tu as déjà un compte, clique sur « Brancher ». Les créations utilisent tes crédits ElevenLabs.'), actions: el.ok ? `<span class="etiq ok">${ic('coche')}Branché</span>` : el.attente ? `<span class="etiq">${anneau(0.5)}En attente…</span>` : '<button class="btn bleu petit" data-cx="elevenlabs/brancher">Brancher</button>'})}</div></section>
     ${sectionSons(d)}
     <section class="cx-section"><h4>${ic('nuage')}Tes fichiers</h4><div class="cx-grille">
@@ -9211,10 +9261,15 @@ async function feuilleConnexions() {
   });
   f.addEventListener('click', async (e) => {
     if (e.target.closest('[data-fermer]')) return fermerFeuille(); // avantFermeture arrête le suivi et relit l'éditeur
+    if (d.higgsfield && e.target.closest('[data-cx-higgsfield]')) {
+      clearTimeout(minuterieConnexions);
+      return feuilleHiggsfield({connexion:true}).catch(err=>note(err.message,true));
+    }
     if (e.target.closest('[data-guide-treg]')) { clearTimeout(minuterieConnexions); return PUB.guideTreg(() => feuilleConnexions()); }
     if (e.target.closest('[data-competences]')) { clearTimeout(minuterieConnexions); return CP.ouvrir({retour: () => feuilleConnexions()}); }
     if (e.target.closest('[data-cx-equipe]')) { clearTimeout(minuterieConnexions); return feuilleEquipe(); }
     const lien = e.target.closest('[data-lien]')?.dataset.lien;
+    if (lien && !e.isTrusted && e.target.closest('.cx-carte')?.querySelector('[data-cx-higgsfield]')) return;
     if (lien) return api('POST', '/api/lien', {url: lien}).catch((err) => note(err.message, true));
     // plusieurs comptes (lib/comptes.mjs) : en ajouter un (puis s'y connecter), copier son lien de connexion, le choisir,
     // le renommer, le retirer. Rien ne change sans ce clic.
@@ -10246,6 +10301,10 @@ async function rafraichirMedias() {
   const r = await api('GET', '/api/file');
   const avantFile = SRV.file;
   SRV.file = r.file;
+  if (r.idee_higgsfield && ui.ideeHiggsfieldVue!==r.idee_higgsfield) {
+    ui.ideeHiggsfieldVue=r.idee_higgsfield;
+    if (!feuilleOuverte()) note('Une proposition de ton monteur est prête dans Habiller → Effets → Higgsfield → Propositions.');
+  }
   majBandeOeil(r.oeil ?? null);
   if (r.miniatures && ui.miniaturesVues !== r.miniatures.lot) {
     ui.miniaturesVues = r.miniatures.lot;
@@ -10562,6 +10621,9 @@ async function demarrer() {
   completerMoteurs();
   if (e.mode === 'projet') await demarrerEditeur();
   else await afficherBibliotheque(true);
+  if (e.higgsfield && e.mode === 'bibliotheque' && !feuilleOuverte()) {
+    feuilleHiggsfield().catch(err=>note(err.message,true));
+  }
   MAJ.demarrer(e.maj);
   // la porte des IA : les gestes d'une IA branchée sur Dérush (public/porte.js), joués dans cette fenêtre
   if (!ui.remplacee) PORTE.demarrer();
@@ -10584,6 +10646,7 @@ const CR = creerCreateur({
   api, note, esc, ic, ill, logo, peutAccueillir,
   feuille: (html, large) => feuille(html, large), fermerFeuille: () => fermerFeuille(), feuilleOuverte: () => feuilleOuverte(),
   nomIA: (m) => nomIA(m), moteurIA: () => moteurIA(),
+  higgsfield: () => ouvrirEffetsHiggsfield({connexion:true}),
   connexions: () => feuilleConnexions(), guideTreg: (apres) => PUB.guideTreg(apres),
 });
 /** Coupe (ou rend) le son de l'aperçu : pendant qu'on enregistre sa voix sans casque, le micro l'entendrait. */

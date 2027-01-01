@@ -18,7 +18,7 @@
 //                                         un vrai glissé de souris (bouton enfoncé), en petits pas : bords de panneaux, lasso…
 //   {"attendre": 500}                     attend (millisecondes)
 //   {"jusqua": "expression", "max": 15000} attend que l'expression soit vraie
-//   {"capture": "chemin.png"}             capture la fenêtre
+//   {"capture": "chemin.png"}             capture la fenêtre (ou .jpg pour la documentation)
 // DERUSH_ESSAI_ECHELLE=2 prend des captures deux fois plus fines (pour la documentation).
 // DERUSH_CHROME=<programme> : le Chrome à lancer (sous Windows ou Linux, ou un autre que celui du Mac).
 // La page expose window.derush : aller(t), lire(), pause(), temps(), ajouterEffet(modele, t), selectionner(id), projet(), style().
@@ -26,6 +26,7 @@ import {spawn} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {portLibreIci} from '../lib/outils.mjs';
 
 const [adresse, fichierEtapes, largeur = '1480', hauteur = '920'] = process.argv.slice(2);
 // l'adresse, écrite comme Chrome l'écrira (pour retrouver la page), avec la clé de la fenêtre si elle n'y est pas
@@ -46,7 +47,8 @@ const ICI = process.env.TMPDIR || os.tmpdir();
 const CHROME = process.env.DERUSH_CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
   '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((c) => fs.existsSync(c));
 if (!CHROME) { console.error('Chrome introuvable : DERUSH_CHROME=<programme> pour en donner un.'); process.exit(1); }
-const PORT = 9341;
+// Deux contrôles simultanés doivent rejoindre chacun leur propre navigateur.
+const PORT = await portLibreIci();
 const attendre = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const chrome = spawn(CHROME, [
   '--headless=new', '--hide-scrollbars', `--user-data-dir=${path.join(ICI, 'derush-essai-chrome')}`, `--force-device-scale-factor=${Number(process.env.DERUSH_ESSAI_ECHELLE) || 1}`, `--window-size=${largeur},${hauteur}`,
@@ -125,7 +127,7 @@ try {
     }
     if (e.touche) for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', {type, key: e.touche === 'Space' ? ' ' : e.touche, code: e.touche, windowsVirtualKeyCode: e.touche === 'Space' ? 32 : 0});
     if (e.capture) {
-      const {data} = await cdp('Page.captureScreenshot', {format: 'png'});
+      const {data} = await cdp('Page.captureScreenshot', /\.jpe?g$/i.test(e.capture) ? {format: 'jpeg', quality: 94} : {format: 'png'});
       fs.writeFileSync(e.capture, Buffer.from(data, 'base64'));
     }
   }

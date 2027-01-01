@@ -1,6 +1,6 @@
 # Logos
 
-Les logos de ce dossier viennent de [Simple Icons](https://simpleicons.org), dont les fichiers SVG sont publiés sous
+La plupart des logos de ce dossier viennent de [Simple Icons](https://simpleicons.org), dont les fichiers SVG sont publiés sous
 licence CC0 1.0 (domaine public) : de la version 16.36.0 pour la plupart, et d'une version plus ancienne pour les
 marques que Simple Icons a retirées depuis (LinkedIn : 13.21.0 ; OpenAI : 15.0.0 ; Windows : 12.0.0, fichier
 `windows11.svg`). La marque de Treg (deux carrés en diagonale) est redessinée ici à partir de celle de son site. Les marques restent la propriété de leurs détenteurs : Dérush les
@@ -12,6 +12,7 @@ sont citées ci-dessous.
 | `anthropic.svg` | Anthropic | #191919 |  |
 | `claude.svg` | Claude | #D97757 |  |
 | `elevenlabs.svg` | ElevenLabs | #000000 | https://elevenlabs.io/brand |
+| `higgsfield.svg` et `higgsfield.png` | Higgsfield AI | #D1FE17 | [Icône et logo officiels](https://github.com/higgsfield-ai/skills/tree/27000402070db19d958789d05b3b52b6f4718d7c/assets), fichiers `icon.svg` et `logo.png` recopiés sans modification. [Licence MIT](higgsfield-LICENCE.txt). Ils identifient le service dans Dérush, séparément des liens d’inscription. |
 | `googledrive.svg` | Google Drive | #4285F4 |  |
 | `tiktok.svg` | TikTok | #000000 |  |
 | `instagram.svg` | Instagram | #FF0069 | https://about.meta.com/brand/resources/instagram |

@@ -83,6 +83,12 @@ Demande par exemple « À partir de mes Reels les plus vus, quelle autre ouvertu
 
 Après ton accord, `creer_variante_reel` ouvre une nouvelle vidéo modifiable dans la fenêtre. Tu gardes l’original. Si le montage a changé, ton IA doit relire la référence. Les deux outils laissent la publication et la programmation entre tes mains. Le [guide des Reels d’essai](REELS-ESSAI.md) détaille les variantes, les mesures et les possibilités de diffusion.
 
+## Préparer un effet spécial
+
+Demande « Repère un passage de dos et prépare le remplacement du sac avec les photos du projet. » L’outil `proposer_effet_higgsfield` laisse un brouillon dans **Habiller → Effets → Higgsfield → Propositions**. Il peut préciser le passage, les cadres de début et de fin, une zone à protéger et les photos de référence.
+
+Relis le brouillon dans [l’atelier Higgsfield](HIGGSFIELD.md). Seule la fenêtre permet d’autoriser le transfert des éléments et de confirmer ensuite le prix de la génération. Tu peux reprendre les contours et les couleurs localement avant de poser un calque sur le plan.
+
 ## Ce que ton IA reçoit
 
 - **Des outils**, chacun avec un titre et la mention de ce qu’il fait : lire seulement, ou changer quelque chose. Une app peut ainsi te demander ton accord avant un geste qui change ton montage.

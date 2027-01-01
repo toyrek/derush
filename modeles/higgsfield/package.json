@@ -1,0 +1,19 @@
+{
+  "name": "derush-higgsfield",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20.12" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "test": "npm run build && node --test dist/api.test.js"
+  },
+  "dependencies": {
+    "@higgsfield/client": "0.2.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "~5.9.3"
+  }
+}
