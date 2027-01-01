@@ -252,6 +252,191 @@
   .don-banniere .btn.claude { grid-column: 1 / -1; justify-self: stretch; justify-content: center; }
 }
 
+/* La 6T à Tottori. Le papier du film reste à l’intérieur des deux encarts. */
+.biblio .don-banniere.don-tottori, .don-projet.don-tottori {
+  --pin: #103e32;
+  --rouge: #b6202a;
+  --indigo: #302d82;
+  color: #15243b;
+  background: #f7eeda url('/marque/tottori-papier.webp') repeat;
+  background-size: 336px auto;
+  border: none;
+  border-radius: 12px;
+}
+.don-tottori button:focus-visible { outline: 3px solid #1446a0; outline-offset: 3px; }
+.don-tottori .btn.claude, .don-projet.don-tottori .btn.claude.don-primaire {
+  background: var(--rouge);
+  border-radius: 6px;
+  color: #fff;
+  box-shadow: 0 3px 0 #70121c, 0 5px 7px #53210d28;
+}
+.don-tottori .btn.claude:hover { filter: brightness(1.09); }
+.don-tottori .btn.claude:active { transform: translateY(2px); }
+.biblio .don-banniere.don-tottori {
+  display: flex;
+  flex-wrap: nowrap;
+  min-height: 84px;
+  gap: clamp(10px, 1.5vw, 22px);
+  padding: 11px 12px 11px 0;
+}
+.don-riziere {
+  flex: none;
+  align-self: stretch;
+  width: clamp(116px, 14vw, 180px);
+  margin-block: -11px;
+  background: url('/marque/tottori-riziere.webp') left bottom / 100% auto no-repeat;
+}
+.don-tottori .don-b-txt { flex: 0 1 auto; font-size: 14px; color: var(--pin); line-height: 1.35; font-weight: 550; text-wrap: pretty; }
+.don-tottori .don-b-txt b { font: 400 24px/1.26 var(--affiche); text-transform: uppercase; letter-spacing: .015em; color: var(--indigo); margin-bottom: 2px; }
+.don-vol { flex: 1 1 0; min-width: 0; height: 48px; background: url('/marque/tottori-vol.webp') center / contain no-repeat; transform: rotate(-6deg); }
+.don-banniere.don-tottori .btn.claude { height: 38px; padding-inline: 16px; margin: 0 0 3px auto; font-size: 14px; }
+.don-tottori .don-fermer { width: 30px; height: 30px; color: #493e38; opacity: 1; }
+.don-tottori .don-fermer:hover { color: #211a16; background: #38280517; }
+
+/* Quand le panneau se rétrécit, la gouttière reste libre pour le défilement. */
+.don-corps:has(> .don-page.accueil:not(.cache) > .don-tottori) { scrollbar-width: thin; }
+.don-projet.don-tottori {
+  grid-template-areas: "texte image";
+  grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr);
+  gap: clamp(14px, 2.2vw, 24px);
+  padding: 21px 20px 19px 24px;
+  margin-bottom: 18px;
+}
+.don-tottori .don-projet-corps { min-width: 0; padding: 0; }
+.don-estampille { display: flex; align-items: center; gap: 14px; color: var(--pin); }
+.don-estampille img { width: 39%; max-width: 139px; height: auto; transform: rotate(-2deg); }
+.don-estampille span { border-left: 1px dashed #27554690; padding: 5px 0 5px 14px; font-size: 12px; font-weight: 750; line-height: 1.25; text-wrap: balance; }
+.feuille .don-projet.don-tottori h3.don-titre {
+  margin: 17px 0 12px;
+  font: 400 clamp(38px, 5.45vw, 53px)/1.07 var(--affiche);
+  text-transform: uppercase;
+  letter-spacing: -.01em;
+  color: var(--indigo);
+  transform: rotate(-1.3deg);
+  transform-origin: left bottom;
+  -webkit-text-stroke: .067em #fffdf6;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 2px 1.4px #392a1a48);
+}
+.feuille .don-tottori h3.don-titre em { background: none; color: var(--rouge); paint-order: stroke fill; }
+.don-tottori .don-projet-corps > p { font-size: 15px; line-height: 1.45; color: #18243a; }
+.don-tottori .don-reperes {
+  margin-top: 13px;
+  padding-top: 10px;
+  border-top: 1px dashed #23463667;
+  font-weight: 600;
+  color: var(--pin);
+}
+.don-tottori .don-reperes b { font: 400 21px/1.2 var(--affiche); letter-spacing: .01em; color: var(--rouge); vertical-align: middle; }
+.don-tottori .don-reperes span + span::before { color: #31614f; }
+.don-projet.don-tottori .btn.claude.don-primaire { margin: 13px 0; min-height: 44px; padding: 10px 12px; }
+.don-tottori .don-confiance { color: #334d46; font-weight: 550; text-align: center; }
+
+/* La première vue est un découpage transparent. Les autres sont des photos
+   légendées. La navigation reste sous les images pour ne masquer aucun visage. */
+.don-album { grid-area: image; min-width: 0; position: relative; display: grid; container-type: inline-size; }
+.don-album .don-photos { grid-area: 1 / 1; display: flex; justify-content: flex-end; align-items: flex-end; background: none; overflow: visible; border-radius: 0; }
+.don-tottori .don-album .don-photos .don-piste, .don-album .don-photos .don-vide { bottom: 45px; }
+.don-album .don-photo:not(.affiche), .don-album .don-vide {
+  border: 5px solid #fffdf6;
+  box-shadow: 0 3px 8px #44311d35;
+  transform: rotate(1.3deg) scale(.96);
+}
+.don-album .don-photo.affiche img { background: none; }
+.don-album .don-photos::after { display: none; }
+/* Les photos restent sur le site. Une carte postale locale prend la relève hors ligne. */
+.don-album .don-vide {
+  background:
+    url('/marque/tottori-vol.webp') 90% 17% / 50% auto no-repeat,
+    url('/marque/tottori-riziere.webp') left bottom / 87% auto no-repeat,
+    linear-gradient(#badbdc, #fff4d8 63%, #e5b967);
+}
+.don-album .don-photo:not(.affiche)::before, .don-album .don-vide::before {
+  content: '';
+  position: absolute;
+  top: -12px;
+  left: 36%;
+  width: 28%;
+  height: 19px;
+  background: repeating-linear-gradient(45deg, #343280dd 0 3px, #383393dd 3px 6px);
+  transform: rotate(-5deg);
+  box-shadow: 0 2px 3px #33211526;
+}
+.don-album .don-projet-attente, .don-album .don-legende:empty { display: none; }
+.don-album .don-photos .don-bas-photo { position: static; padding: 0; height: 32px; background: none; align-items: center; }
+.don-album .don-legende {
+  position: absolute;
+  bottom: 55px;
+  left: 6%;
+  max-width: 88%;
+  background: #fffaf0;
+  color: #242455;
+  box-shadow: 0 2px 6px #40251535;
+  text-shadow: none;
+  padding: 4px 9px;
+  transform: rotate(-1.5deg);
+  font-weight: 700;
+}
+.don-album .don-points button { width: 24px; }
+.don-album .don-points button::before { box-shadow: none; background: #746f64; }
+.don-album .don-points button:hover::before { background: var(--indigo); }
+.don-album .don-points button.actif::before { background: var(--rouge); }
+.don-album .don-photos .don-fleche {
+  position: static; width: 32px; height: 32px; margin: 0;
+  opacity: 1; color: var(--indigo); background: transparent;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.don-album .don-fleche.d { order: 1; }
+.don-album .don-photos button:focus-visible { outline-width: 2px; outline-offset: -2px; }
+.don-album .don-photos .don-fleche:hover { background: #302d8212; }
+.don-album .don-fleche .ic { width: 18px; height: 18px; stroke-width: 2.5; }
+.don-album .don-decouvrir {
+  position: absolute; z-index: 3; left: 0; bottom: 0;
+  height: 32px; gap: 5px; background: transparent; padding: 0 3px;
+  font-weight: 700; font-size: 13px; color: var(--indigo);
+}
+.don-album .don-decouvrir .ic { width: 15px; height: 15px; }
+.don-album .don-decouvrir:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 1060px) {
+  .don-vol { display: none; }
+  .don-tottori .don-b-txt { font-size: 13px; }
+  .don-tottori .don-b-txt b { font-size: 21px; }
+  .don-banniere.don-tottori .btn.claude { font-size: 13px; padding-inline: 12px; }
+}
+@media (max-width: 820px), (max-height: 630px) {
+  .don-projet.don-tottori { padding: 16px; gap: 16px; }
+  .don-tottori .don-projet-corps > p { font-size: 14px; line-height: 1.4; }
+  .feuille .don-projet.don-tottori h3.don-titre { font-size: 39px; margin: 12px 0 8px; }
+  .don-estampille img { max-width: 122px; }
+  .don-tottori .don-reperes { padding-top: 7px; margin-top: 9px; font-size: 12px; }
+  .don-projet.don-tottori .btn.claude.don-primaire { margin: 10px 0 11px; min-height: 41px; font-size: 14px; }
+}
+@media (max-width: 700px) {
+  .biblio .don-banniere.don-tottori { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; padding: 12px; }
+  .don-tottori .don-b-txt { grid-column: 1; grid-row: 1; }
+  .don-tottori .don-riziere { position: absolute; inset: auto 0 0 auto; width: 28%; height: 48px; margin: 0; background-position: right bottom; background-size: contain; }
+  .don-tottori .don-fermer { grid-column: 2; grid-row: 1; align-self: start; margin: -5px -5px 0 0; }
+  .don-banniere.don-tottori .btn.claude { grid-column: 1; grid-row: 2; justify-self: start; margin: 3px 0; height: 33px; }
+  .don-projet.don-tottori { grid-template-columns: minmax(0, 1fr); grid-template-areas: "texte" "image"; padding: 17px; }
+  .don-album .don-photos { aspect-ratio: auto; height: clamp(220px, 71vw, 310px); }
+  .don-estampille span { font-size: 12px; }
+}
+@media (max-width: 430px) {
+  .don-projet.don-tottori { padding: 14px 12px; gap: 11px; }
+  .don-tottori .don-reperes b { font-size: 18px; }
+  .don-estampille { gap: 9px; }
+  .don-estampille span { padding-left: 9px; }
+}
+/* La place sous la photo varie selon la colonne, y compris à deux colonnes. */
+@container (max-width: 344px) {
+  .don-album .don-decouvrir { font-size: 12px; gap: 3px; }
+  .don-album .don-decouvrir .ic:last-child { display: none; }
+}
+@container (max-width: 305px) {
+  .don-album .don-decouvrir { position: relative; justify-self: center; }
+  .don-album .don-photos { justify-content: center; }
+}
+
 .asso-reseaux { display: inline-flex; gap: 6px; flex: none; }
 .feuille.asso h3.asso-h { margin-bottom: 4px; }
 

@@ -87,9 +87,11 @@ essai('le don libre et les projets : des pages HelloAsso de l’association, rie
 essai('les réseaux : chacun sur son propre site, en https', a.reseaux.length >= 3 && a.reseaux.every((r) => r.lien.startsWith('https://') && new URL(r.lien).hostname.includes(r.id === 'x' ? 'x.com' : r.id)), a.reseaux);
 essai('les photos : seulement celles du site de l’association, avec une légende', a.photos.length >= 6 && a.photos.every((p) => /^https:\/\/(www\.)?yabai\.fr\//.test(p.src) && p.legende), a.photos);
 essai('une photo peut dire où regarder et qui l’a prise, rien de plus', a.photos.every((p) => p.cadre === null || /^\d{1,3}% \d{1,3}%$/.test(p.cadre)) && a.photos.some((p) => p.cadre) && a.photos[0].credit.startsWith('@'), a.photos.map((p) => [p.cadre, p.credit]));
-essai('le récit : un titre, et ce que chaque groupe a réuni, dans l’ordre', a.recit.titre.length > 5 && a.recit.titre_fort.length > 5 && a.recit.intro.length > 80 && a.recit.etapes.map((x) => x.montant).join() === '43000,60000,10000' && a.recit.etapes.every((x) => x.quand && x.mention && x.texte.length > 60), a.recit);
+essai('le récit : un titre, et ce que chaque groupe a réuni, dans l’ordre', a.recit.titre.length > 5 && a.recit.titre_fort.length > 5 && a.recit.intro.length > 80 && a.recit.etapes.map((x) => x.montant).join() === '43000,60000,7000' && a.recit.etapes.every((x) => x.quand && x.mention && x.texte.length > 60), a.recit);
 essai('seule la dernière étape parle de la suite, et dit de quel projet', a.recit.etapes.map((x) => x.suite).join() === 'false,false,true' && a.recit.etapes.at(-1).mention === 'à réunir' && a.recit.etapes.at(-1).projet === a.dons.projets[0].slug);
 const vedette = a.dons.projets[0];
+essai('le récit et la carte Tottori annoncent le même objectif HelloAsso', vedette.objectif === 7000 && vedette.objectif === a.recit.etapes.at(-1).montant && vedette.lien === DON + 'collectes/' + vedette.slug);
+essai('l’affiche des jeunes vient du site, avec un lien vers leur film', vedette.images[0]?.src === 'https://www.yabai.fr/images/tottori-2027/equipe-1050.webp' && vedette.videos.some((v) => v.lien === 'https://www.instagram.com/reel/DhfI5sIBK_o/'));
 essai('le projet en cours est illustré : son logo est un fichier de l’app, qui existe', vedette.logo === '/marque/la-6t-a-tottori.webp' && fs.statSync(path.join(D, 'public', vedette.logo)).size > 5000 && vedette.devise.length > 5, [vedette.logo, vedette.devise]);
 essai('ses images : l’affiche d’abord (entière, sans zoom), puis des photos ; chez HelloAsso ou dans le dossier du site', vedette.images.length >= 2 && vedette.images[0].affiche === true && vedette.images.slice(1).every((i) => i.affiche === false)
   && vedette.images.every((i) => i.legende && /^https:\/\/(cdn\.helloasso\.com\/|ik\.imagekit\.io\/tnefgb1lg\/|(www\.)?yabai\.fr\/)/.test(i.src)), vedette.images);
@@ -136,7 +138,7 @@ essai('la date de fin : le jour seul, ou l’instant en ISO, jamais le texte du 
 site.campagnes = brut;
 let e = null;
 let s = await A.soutien({force: true});
-essai('« Soutenir » : en direct, les projets ouverts seulement, celui de asso.json avec son objectif', s.direct === true && s.dons.projets.map((p) => p.slug).join() === 'la-6t-a-tottori-former-fabriquer-partir,nouvelle' && s.dons.projets[0].objectif === 10000 && s.dons.projets[1].objectif === null, s.dons.projets);
+essai('« Soutenir » : en direct, les projets ouverts seulement, celui de asso.json avec son objectif', s.direct === true && s.dons.projets.map((p) => p.slug).join() === 'la-6t-a-tottori-former-fabriquer-partir,nouvelle' && s.dons.projets[0].objectif === 7000 && s.dons.projets[1].objectif === null, s.dons.projets);
 essai('les jours restants sont comptés', s.dons.projets[0].jours === 39 || s.dons.projets[0].jours === 40, s.dons.projets[0].jours);
 essai('une cagnotte ouverte sur HelloAsso apparaît sans mise à jour de Dérush', s.dons.projets[1].titre === 'Une nouvelle cagnotte' && s.dons.projets[1].lien === `${DON}collectes/nouvelle`);
 essai('le don libre reste celui de asso.json tant qu’il est ouvert', s.dons.asso.lien === `${DON}formulaires/2`);
@@ -235,8 +237,15 @@ essai('la lecture se poursuit une seule fois et le projet choisi reste en premie
   actualise.direct === true && actualise.dons.projets.length === 2 && actualise.dons.projets[0].slug === vedette.slug && site.appels === avantAccueil + 1);
 let b = A.etatBanniere();
 essai('montrée d’abord, avec le projet en cours', b.montrer === true && b.nom === 'YABAÏ' && /Tottori/.test(b.projet?.titre ?? ''), b);
-essai('elle montre le logo du projet rangé dans l’app (aucune image d’internet sur l’accueil)', b.projet.logo === '/marque/la-6t-a-tottori.webp', b.projet);
+essai('la bannière reconnaît le projet grâce à son logo local', b.projet.logo === '/marque/la-6t-a-tottori.webp', b.projet);
+const {creerAsso} = await import('../public/asso.js');
+const {htmlBanniere} = creerAsso({esc: (s) => String(s), ic: () => ''});
+const bandeau = htmlBanniere(b);
+essai('le bandeau Tottori est local et donne accès au projet', bandeau.includes('don-tottori') && bandeau.includes('piquet connecté') && bandeau.includes('data-don="ouvrir"') && !bandeau.includes('https://')
+  && ['papier', 'riziere', 'vol'].every((motif) => fs.existsSync(path.join(D, 'public/marque', `tottori-${motif}.webp`))));
+essai('le bandeau de l’association garde sa présentation hors campagne', !htmlBanniere({...b, projet: null}).includes('don-tottori') && !htmlBanniere({...b, projet: {titre: 'Un autre projet'}}).includes('don-tottori'));
 b = A.masquerBanniere();
+essai('une bannière masquée reste absente', htmlBanniere(b) === '');
 essai('masquée pour 30 jours', b.montrer === false && Math.abs(Date.parse(JSON.parse(fs.readFileSync(path.join(process.env.DERUSH_SUPPORT, 'reglages.json'), 'utf8')).dons_masque_jusqua) - Date.now() - 30 * 864e5) < 60000);
 
 console.log('Écrire à l’équipe, signaler un bug');

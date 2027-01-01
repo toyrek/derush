@@ -19,7 +19,7 @@
     "etapes": [
       {"quand": "2025 · première génération", "montant": 43000, "mention": "réunis", "texte": "Treize jeunes vendent leurs sweats et des onigiris, présentent leur projet à Japan Expo et trouvent des mécènes. Après dix-huit mois, ils partent à Tokyo."},
       {"quand": "2026 · deuxième génération", "montant": 60000, "mention": "réunis", "texte": "Le deuxième groupe fabrique son photobooth, organise le YABAÏ Dōjō à la tour Eiffel et anime des ateliers. En octobre, les jeunes passent treize jours au Japon, d’Osaka à Tokyo."},
-      {"quand": "2027 · le prochain départ", "montant": 10000, "mention": "à réunir", "suite": true, "projet": "la-6t-a-tottori-former-fabriquer-partir", "texte": "La 6T à Tottori : un outil à concevoir et à fabriquer pour une rizière, dans la campagne japonaise."}
+      {"quand": "2027 · le prochain départ", "montant": 7000, "mention": "à réunir", "suite": true, "projet": "la-6t-a-tottori-former-fabriquer-partir", "texte": "Au Fab Lab, trois jeunes du Val-d’Oise ont dessiné INE 10. Avec Reda, leur jeune ambassadeur, ils partent à Kurayoshi pour le fabriquer et l’essayer avec Farid. La collecte finance le matériel et une partie du séjour."}
     ]
   },
   "mission": "YABAÏ donne confiance à la jeunesse des quartiers, la met au premier plan et lui fait vivre des choses extraordinaires : l’entrepreneuriat, la création de contenu et les échanges entre la France et le Japon.",
@@ -35,24 +35,26 @@
     "projets": [
       {
         "slug": "la-6t-a-tottori-former-fabriquer-partir",
-        "titre": "La 6T à Tottori : former, fabriquer, partir",
-        "texte": "Trois jeunes et leur ambassadeur Reda vont fabriquer un outil pour la rizière de Farid, au Japon. Ton don les aide à partir.",
+        "titre": "La 6T à Tottori : À 14 ans, ils ont conçu un piquet connecté pour une rizière au Japon.",
+        "texte": "Ton don les aide à fabriquer INE 10 au Japon. Ils ont conçu ce piquet connecté pour mesurer le niveau d’eau dans la rizière de Farid.",
         "bouton": "Faire un don pour Tottori",
         "lien": "https://www.helloasso.com/associations/yabai/collectes/la-6t-a-tottori-former-fabriquer-partir",
-        "objectif": 10000,
+        "objectif": 7000,
         "fin": "2027-01-30",
         "logo": "/marque/la-6t-a-tottori.webp",
-        "devise": "Former, fabriquer, partir",
+        "devise": "Ils ont 14 ans.",
         "images": [
-          {"src": "https://cdn.helloasso.com/img/photos/collectes/cropped-image-c0e86ffe95684fd4bb1b225c65a6600b.png?width=920&img_format=webp&quality=80", "legende": "L’affiche du projet : un voyage-défi dans la campagne japonaise.", "affiche": true},
-          {"src": "https://cdn.helloasso.com/img/photos/yabai_jeunes_tottori-364c6fecbd344cb281c30144cf66203f.jpg?width=920&img_format=webp&quality=80", "legende": "Les jeunes du projet Tottori, avec l’équipe.", "cadre": "50% 10%"},
-          {"src": "https://ik.imagekit.io/tnefgb1lg/tr:w-1280,f-auto,q-75/PXL_20250913_020506496_dybypl.jpg", "legende": "Les dunes de Tottori, en septembre 2025."}
+          {"src": "https://www.yabai.fr/images/tottori-2027/equipe-1050.webp", "legende": "Mathéo, Tidjani et Mamadou avec la modélisation 3D de leur piquet INE 10.", "affiche": true},
+          {"src": "https://www.yabai.fr/images/tottori-2027/atelier.webp", "legende": "À l’atelier, dans le Val-d’Oise.", "cadre": "50% 9%"},
+          {"src": "https://www.yabai.fr/images/tottori-2027/ine-10.webp", "legende": "INE 10, la première modélisation 3D.", "cadre": "50% 7%"},
+          {"src": "https://www.yabai.fr/images/tottori-2027/farid.webp", "legende": "Farid, qui les accueillera à Tottori.", "cadre": "50% 13%"}
         ],
         "faits": [
-          {"icone": "calendrier", "texte": "15 – 28 févr. 2027"},
+          {"icone": "calendrier", "texte": "15 – 28 février 2027"},
           {"icone": "avion", "texte": "Billets offerts par EVA Air"}
         ],
         "videos": [
+          {"titre": "Le film des jeunes", "lien": "https://www.instagram.com/reel/DhfI5sIBK_o/"},
           {"titre": "L’interview de Farid", "lien": "https://www.instagram.com/reel/DQT816tDQWS/"},
           {"titre": "Tottori en vidéo", "lien": "https://www.instagram.com/reel/DQ7IvbdDW6Q/"}
         ]

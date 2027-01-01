@@ -24,15 +24,21 @@ export function creerAsso(o) {
   };
   let banniere = null; // l'état de la bannière, lu une fois par ouverture de l'accueil
 
+  // Le logo local identifie la même affiche dans les deux vues, sans requête sur l’accueil.
+  const pourTottori = (p) => p?.logo === '/marque/la-6t-a-tottori.webp';
+
   // ——— la bannière de l'accueil ———
   /** Le HTML de la bannière (vide si la personne l'a fermée). `b` : la réponse de /api/asso/banniere. */
   function htmlBanniere(b) {
     banniere = b;
     if (!b?.montrer) return '';
-    const titre = b.projet?.titre.split(' : ')[0];
-    return `<div class="don-banniere" data-don="ouvrir">
-      <span class="don-b-logo"><img src="/marque/yabai.webp" alt="${esc(b.nom)}" draggable="false"></span>
-      <span class="don-b-txt"><b>${esc(titre || ('Soutenir ' + b.nom))}</b>${titre ? 'Soutiens le projet des jeunes qui ont imaginé Dérush.' : 'Aide les jeunes qui ont imaginé Dérush à réaliser leurs projets.'}</span>
+    const [titre, accroche] = b.projet?.titre.split(' : ') ?? [];
+    const papier = pourTottori(b.projet);
+    const message = (papier && accroche) || (titre ? 'Soutiens le projet des jeunes qui ont imaginé Dérush.' : 'Aide les jeunes qui ont imaginé Dérush à réaliser leurs projets.');
+    return `<div class="don-banniere${papier ? ' don-tottori' : ''}" data-don="ouvrir">
+      ${papier ? '<span class="don-riziere" aria-hidden="true"></span>' : `<span class="don-b-logo"><img src="/marque/yabai.webp" alt="${esc(b.nom)}" draggable="false"></span>`}
+      <span class="don-b-txt"><b>${esc(titre || ('Soutenir ' + b.nom))}</b>${esc(message)}</span>
+      ${papier ? '<span class="don-vol" aria-hidden="true"></span>' : ''}
       <button class="btn claude petit" data-don="ouvrir">${COEUR}<span>${titre ? 'Soutenir le projet' : 'Soutenir l’association'}</span></button>
       <button class="icone-btn don-fermer" data-don="masquer" aria-label="Masquer cette bannière pendant 30 jours" title="Masquer pendant 30 jours">${ic('fermer')}</button>
     </div>`;
@@ -231,6 +237,17 @@ export function creerAsso(o) {
     <div class="don-bas-photo"><span class="don-legende" aria-live="polite"></span><span class="don-points"></span></div>
   </div>`;
 
+  // L’affiche de la campagne garde du vrai texte et un logo lisible même hors ligne.
+  function entetePapier(p, titre) {
+    const date = p.faits.find((f) => f.icone === 'calendrier')?.texte;
+    const [debut, age] = (p.devise || titre).split(/(\d.*)/, 2);
+    return `<div class="don-estampille">
+        <img src="${esc(p.logo)}" alt="${esc(titre)}" draggable="false">
+        ${date ? `<span>${esc(date)}</span>` : ''}
+      </div>
+      <h3 id="don-titre-projet" class="don-titre" aria-label="${esc(titre + ' · ' + p.devise)}">${esc(debut.trimEnd())}${age ? ` <em>${esc(age)}</em>` : ''}</h3>`;
+  }
+
   // Un seul appel au don. Sans collecte ouverte, c'est le don libre à l'association.
   const vitrine = (p, d) => {
     const asso = d.dons.asso;
@@ -238,9 +255,11 @@ export function creerAsso(o) {
     const jours = d.direct && p?.jours != null && p.jours >= 0
       ? (p.jours === 0 ? 'Dernier jour' : `${p.jours} jour${p.jours === 1 ? ' restant' : 's restants'}`) : '';
     const action = p ? (d.direct ? p.bouton : 'Voir la collecte sur HelloAsso') : asso?.bouton;
-    return `<section class="don-projet" aria-labelledby="don-titre-projet">
+    const papier = pourTottori(p);
+    const photos = galerie(p ? 'Images du projet' : 'Photos de l’association', p?.logo);
+    return `<section class="don-projet${papier ? ' don-tottori' : ''}" aria-labelledby="don-titre-projet">
       <div class="don-projet-corps">
-        <h3 id="don-titre-projet" class="don-titre">${esc(titre)}</h3>
+        ${papier ? entetePapier(p, titre) : `<h3 id="don-titre-projet" class="don-titre">${esc(titre)}</h3>`}
         <p>${esc(p?.texte || asso?.texte || d.asso.mission)}</p>
         ${p?.objectif || jours ? `<div class="don-reperes">
           ${p?.objectif ? `<span>Objectif <b>${somme(p.objectif)}</b></span>` : ''}
@@ -249,7 +268,10 @@ export function creerAsso(o) {
         ${action ? `<button class="btn claude don-primaire" ${p ? `data-lien="${esc(p.lien)}"` : 'data-libre'}>${COEUR}<span>${esc(action)}</span>${p ? FLECHE : ''}</button>
         <small class="don-confiance">${ic('cadenas')}${p && !d.direct ? 'Disponibilité à vérifier sur HelloAsso' : 'Paiement sur HelloAsso'}</small>` : ''}
       </div>
-      ${galerie(p ? 'Images du projet' : 'Photos de l’association', p?.logo)}
+      ${papier ? `<div class="don-album">
+        ${photos}
+        <button class="btn don-decouvrir" data-lien="${esc(new URL('/la-6t-a-tottori', d.asso.site).href)}" title="S’ouvre sur le site de YABAÏ">${ic('lire', 'plein')}Le film et le projet${FLECHE}</button>
+      </div>` : photos}
     </section>`;
   };
 
@@ -257,7 +279,7 @@ export function creerAsso(o) {
     <summary data-recit>${p ? 'Le projet et l’histoire de ' : 'L’histoire de '}${esc(nom)}${ic('suiv')}</summary>
     <div class="don-detail">
       ${p ? `<div class="don-suite-projet">
-        ${p.devise ? `<b>${esc(p.devise)}</b>` : ''}
+        ${p.devise && !pourTottori(p) ? `<b>${esc(p.devise)}</b>` : ''}
         ${p.faits?.length ? `<ul class="don-faits">${p.faits.map((x) => `<li>${x.icone === 'coeur' ? COEUR : x.icone === 'outil' ? ic('outil') : (FAITS[x.icone] ?? COEUR)}<span>${esc(x.texte)}</span></li>`).join('')}</ul>` : ''}
         ${p.videos?.length ? `<div class="don-videos">${p.videos.map((v) => `<button class="btn lien don-video" data-lien="${esc(v.lien)}" title="S’ouvre dans ton navigateur">${ic('lire', 'plein')}${esc(v.titre)}</button>`).join('')}</div>` : ''}
       </div>` : ''}
@@ -324,8 +346,9 @@ export function creerAsso(o) {
     const recit = accueil.querySelector('.don-recit');
     const images = vedette?.images?.length ? vedette.images :
       vedette?.image ? [{src: vedette.image, legende: vedette.titre, affiche: true}] : [];
-    // Le groupe est visible d'abord. L'affiche reste consultable en entier.
-    const vues = vedette ? [...images.filter((x) => !x.affiche), ...images.filter((x) => x.affiche)] : d.photos;
+    // Le groupe est visible d’abord. Pour Tottori, c’est lui qui figure sur l’affiche.
+    const vues = !vedette ? d.photos : pourTottori(vedette) ? images :
+      [...images.filter((x) => !x.affiche), ...images.filter((x) => x.affiche)];
     accueil.querySelectorAll('.don-projet-attente').forEach((img) => {
       img.addEventListener('error', () => { img.src = '/marque/yabai.webp'; }, {once: true});
     });
@@ -375,6 +398,7 @@ export function creerAsso(o) {
         try { await api('POST', '/api/lien', {url: l.dataset.lien}); }
         catch (err) { return note(err.message, true); }
         if (l.classList.contains('don-video')) note('La vidéo s’ouvre dans ton navigateur.');
+        else if (l.classList.contains('don-decouvrir')) note('Le projet s’ouvre sur le site de YABAÏ.');
         else if (l.closest('.don-choix, .don-projet')) note('La page de HelloAsso s’ouvre dans ton navigateur.', false, true);
         else if (l.closest('.don-revolut')) note('La page de Revolut s’ouvre dans ton navigateur. Merci pour eux !', false, true);
         return;
