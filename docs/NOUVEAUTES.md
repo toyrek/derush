@@ -1,5 +1,13 @@
 # Dérush — ce qui est nouveau, version après version
 
+**16.4.0 — Reels d’essai sur Instagram.** Teste une autre version de ta vidéo auprès de personnes qui ne te suivent pas encore.
+
+- Dans Impact ou Avant de publier, prépare une copie avec une nouvelle ouverture, un autre titre, un son différent ou une autre fin. Les effets et les textes modifiables restent sur la timeline originale.
+- Dans Calendrier, retrouve jusqu’à sept Reels déjà appréciés et quatre idées par vidéo. Ajuste les dates et l’heure. Rien n’est programmé.
+- Dans Résultats, compare les abonnements pour 1 000 comptes touchés après 24 h et 72 h. Les chiffres absents restent inconnus.
+- Dans Partage, prépare la légende sans IA et choisis le mode Essai. Utilise Instagram ou, si ton accès professionnel le permet, l’envoi direct à Meta avec confirmation. Un essai ne bascule jamais automatiquement en publication classique dans Dérush.
+- Ton agent IA peut te proposer une variante et la créer avec ton accord. [Découvrir les Reels d’essai](REELS-ESSAI.md).
+
 **16.3.1 — La 6T à Tottori.** Dans « Soutenir », découvre le film du projet, monté avec Dérush.
 
 - Mathéo, Tidjani et Mamadou ont 14 ans. Ils ont conçu INE 10, un piquet connecté pour mesurer le niveau d’eau dans la rizière de Farid, au Japon.

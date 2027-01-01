@@ -1,0 +1,95 @@
+.re-invitation,.re-invitation>div,.re-tete,.re-essai nav,.re-essai footer,.re-actions,.re-options,.re-profil,.re-boutons,.re-mode {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.re-invitation,.re-mode {padding:13px 15px;margin-bottom:14px;border:1px solid var(--ligne-forte);border-radius:12px;background:linear-gradient(112deg,#e95e7712,#ea995809);line-height:1.45}
+.re-invitation>span,.re-mode p {color:var(--dim);flex:1 1 190px;font-size:13px;margin:0}
+.re-mode {margin:10px 0}
+.re-mode b {color:var(--texte)}
+.re-mode label {font-size:13px;display:flex;gap:6px;align-items:center}
+#imp-essai {margin:10px 8px 0 0}
+.feuille.large.re-essai {width:min(980px,calc(100vw - 32px));padding:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;background:var(--fenetre,#202125);color:var(--texte);font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums}
+.re-tete {padding:18px 22px 15px;border-bottom:1px solid var(--ligne-forte)}
+.re-tete>div {min-width:0;flex:1 1 165px}
+.re-essai .re-tete p {margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+.re-essai nav {padding:3px;gap:2px;border-radius:10px;background:#0003}
+.re-essai nav button,.re-essai .re-grille button:not(.btn),.re-essai [data-retirer],.re-essai .re-bornes button {border:none;background:none;box-shadow:none}
+.re-essai .re-grille button:not(.btn),.re-essai [data-retirer] {color:var(--texte)}
+.re-essai nav button {color:var(--dim);padding:7px 12px;border-radius:8px;font-size:13px;font-weight:600}
+.re-essai .re-angles button {background:#ffffff07;color:var(--texte)}
+.re-essai .re-bornes button {background:#ffffff0d;border-radius:7px}
+.re-essai .re-bornes button:hover {color:var(--texte);background:#ffffff16}
+.re-essai nav button:hover,.re-essai [data-case]:hover,.re-essai .re-angles button:hover {background:#fff1;color:var(--texte)}
+.re-essai nav button[aria-pressed=true] {background:#ffffff20;color:var(--texte)}
+.re-corps {overflow:auto;padding:20px 24px;min-height:0;overscroll-behavior:contain}
+.re-essai p {color:var(--dim);margin:7px 0 12px;line-height:1.52}
+.re-essai h4 {font-size:17px;font-weight:660;margin:0 0 7px;letter-spacing:-.02em}
+.re-essai section+section {margin-top:20px}
+.re-essai :focus-visible {outline:2px solid var(--braise-2,#ff9767);outline-offset:3px}
+.re-essai footer {border-top:1px solid var(--ligne-forte);padding:14px 22px;gap:14px}
+.re-essai [role=status] {flex:1 1 160px;min-width:0;font-size:12px;color:var(--dim);overflow-wrap:anywhere}
+.re-essai [role=status].re-erreur {color:#ffb69e}
+.re-essai[aria-busy=true] button {pointer-events:none;opacity:.5}
+.re-essai[aria-busy=true] .re-corps {pointer-events:none}
+.re-montage {display:grid;grid-template-columns:minmax(230px,31%) 1fr;gap:26px}
+.re-montage section,.re-montage aside {min-width:0}
+.re-montage aside {display:flex;flex-direction:column;gap:12px}
+.re-montage video {width:100%;height:clamp(170px,35vh,352px);border-radius:12px;background:#0d0e10;object-fit:contain}
+.re-bornes {display:grid;grid-template-columns:1fr auto 1fr auto;align-items:end;gap:6px}
+.re-bornes button {height:35px;padding:4px;color:var(--dim)}
+.re-essai label {display:grid;gap:5px;min-width:0;font-size:12px;color:var(--dim);font-weight:550}
+.re-essai label+label {margin-top:10px}
+.re-essai input:not([type=checkbox]),.re-essai select,.re-essai textarea {width:100%;border:1px solid var(--ligne-forte);background:#0003;border-radius:8px;padding:8px 10px;color:var(--texte);font:inherit;font-size:14px;min-width:0;box-sizing:border-box;color-scheme:dark}
+.re-essai textarea {resize:vertical;min-height:76px;font-weight:450;line-height:1.45}
+.re-essai input::placeholder {color:#a6a6af}
+.re-essai label+.btn,.re-boutons {margin-top:10px}
+.re-source {padding:20px;border-radius:14px;background:linear-gradient(150deg,#333339,#242529);border:1px solid var(--ligne-forte)}
+.re-source strong,.re-profil b {display:block;font-size:24px;color:var(--texte);letter-spacing:-.04em}
+.re-source small {color:#ffb68f;font-weight:700}
+.re-source p,.re-essai .re-aide {font-size:13px;margin-bottom:0}
+.re-angles {display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0}
+.re-angles button {padding:13px 12px;text-align:left;border:1px solid var(--ligne-forte);border-radius:10px;font-weight:580;font-size:14px;line-height:1.4;white-space:normal}
+.re-angles button span {color:var(--dim);font-size:12px;margin-right:8px}
+.re-angles button[aria-pressed=true],.re-angles button[aria-pressed=true]:hover {border-color:#fa9872aa;background:#ff78451a}
+.re-angles button[aria-pressed=true] span,.re-grille button b {color:#ffb08d}
+.re-montage blockquote,.re-repere {margin:14px 0 16px;padding:10px 14px;border-left:2px solid #ff996c;background:#ffffff06;overflow-wrap:anywhere}
+.re-repere p {margin:4px 0 0;font-size:12px}
+#re-passages>div {display:flex;justify-content:space-between;font-size:13px;border-top:1px solid var(--ligne);padding:6px 0}
+#re-passages>div button {padding:0 6px}
+.re-profil {justify-content:space-between;margin-bottom:14px;gap:12px}
+.re-profil>span {font-size:12px;color:var(--dim)}
+.re-profil h4,.re-profil p {margin:0}
+.re-profil p {font-size:12px}
+.re-options {align-items:end;margin:15px 0}
+.re-options label {flex:1 1 102px}
+.re-essai .re-options label,.re-essai .re-releve label {margin:0}
+.re-grille {overflow:auto;max-width:100%}
+.re-grille table {border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap;text-align:right}
+.re-grille th,.re-grille td {border-bottom:1px solid var(--ligne);padding:6px 8px}
+.re-grille th:first-child {text-align:left;padding-left:0}
+.re-grille thead th {font-size:12px;color:var(--dim);font-weight:560}
+.re-grille tbody th button {font-size:13px;font-weight:580;white-space:normal;overflow-wrap:anywhere;text-align:left;max-width:240px;padding:5px 0}
+.re-grille button b {margin-right:7px}
+.re-grille tbody th button:hover {color:#ffb08d}
+.re-grille tbody tr:hover {background:#ffffff06}
+.re-essai .re-grille button[data-case]:not(.btn) {display:inline-flex;flex-direction:column;align-items:flex-end;justify-content:center;min-width:54px;padding:5px 7px;border-radius:6px;font-size:11px;line-height:1.35;color:var(--dim);background:#ffffff08}
+.re-essai .re-grille button[data-case]:not(.btn):hover {background:#ff93622c;color:var(--texte)}
+.re-grille [data-case] b {font-weight:680;margin:0;font-size:13px;color:var(--texte)}
+.re-releve {display:grid;gap:10px 14px;grid-template-columns:1fr 1fr}
+.re-essai label.re-corriger {display:flex;align-items:center;font-size:13px;margin:10px 0}
+.re-essai .re-vide,.re-import {padding:36px 12px;text-align:center;border:1px dashed var(--ligne-forte);border-radius:12px}
+.re-import .btn {margin:6px}
+.re-essai details {margin-top:14px;border-top:1px solid var(--ligne-forte);padding-top:12px;font-size:13px}
+.re-essai summary {font-weight:600}
+.re-essai li {margin:6px 0}
+.re-essai ol {padding-left:20px}
+@media (max-width:710px) {
+  .re-tete {padding:14px}
+  .re-tete nav {order:3;flex:1 0 100%;gap:1px}
+  .re-essai nav button {padding:6px 7px;font-size:12px;flex:auto}
+  .re-montage {grid-template-columns:1fr;gap:18px}
+  .re-corps {padding:14px}
+  .re-essai footer {padding:12px;gap:8px}
+  .re-essai footer [role=status] {flex-basis:160px}
+  .re-actions {gap:6px;justify-content:flex-end;flex:1 1 auto}
+  .re-angles button {padding:9px;font-size:13px}
+  .re-releve {grid-template-columns:1fr}
+  .re-grille tbody th button {min-width:124px}
+}

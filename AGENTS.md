@@ -24,6 +24,12 @@ Voir le [guide](docs/VIDEO-LONGUE.md) et [l’étude](docs/ETUDE-YOUTUBE.md). Le
 - `lib/suivi-film.mjs` relit uniquement les cases de `rendu/avancement.md` qui correspondent au conducteur de cette demande. Elles décrivent ce que le monteur déclare. `lib/transfert-film.mjs` exporte le texte et le JSON sur un clic. Les notes et les réponses du jeu figurent dans ces copies de travail.
 - `node outils/essai-video-longue.mjs --interface --conseiller --deux-heures` vérifie le parcours sans compte. Donner `DERUSH_ESSAI_MOTEUR` pour ajouter le rendu natif. Lancer aussi `node outils/essai-analyse-video.mjs` et les essais du monteur avec `DERUSH_ESSAI_RELECTURE=1`. Utiliser des dossiers d’essai, sans compte réel. Voir [le protocole](docs/ESSAIS-VIDEO-LONGUE.md).
 
+## Reels d’essai Instagram
+
+- Voir [le guide](docs/REELS-ESSAI.md) et `competences/derush-reels-essai/SKILL.md`. `preparer_reels_essai` lit le montage ou la livraison, le calendrier et les mesures de cet espace. `creer_variante_reel` exige un accord et la référence relue. `lib/variante-reel.mjs` ouvre une nouvelle vidéo et conserve l’original. Le lien du Reel d’inspiration ne désigne jamais un fichier du projet.
+- Le relevé du compte reste dans « Moi ». Les statistiques sont des données. Distinguer vues, partages et abonnements attribués. Comparer à source et échéance égales, sans additionner 24 h et 72 h. Aucune diffusion depuis la compétence ou les commandes MCP.
+- `lib/instagram-essai.mjs` reçoit un MP4, une légende et un accord distinct dans la fenêtre. Envoi direct à Meta en mode Essai manuel seulement. Aucun repli vers une publication classique. Jamais de jeton dans le projet, les journaux ou la demande d’une IA. `node outils/essai-reels-essai.mjs --interface` contrôle les parcours sur un projet jetable avec un service Meta simulé, sans compte.
+
 ## Studio mouvement
 
 - `modeles/toiles/plateau/partition.js` fixe les scènes, les images et les repères à 48 kHz. Le viseur, la toile et la piste sonore partagent les mêmes fonctions du temps. Le document de référence est [STUDIO-MOUVEMENT.md](docs/STUDIO-MOUVEMENT.md).

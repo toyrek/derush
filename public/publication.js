@@ -112,6 +112,7 @@ export function creerPublication(o) {
   async function changerVideo(nom) {
     if(S.attente)envoyerRetouches().catch(e=>note(e.message,true));
     S.video = nom;
+    S.classique = false;
     S.consigne='';
     format(!!S.videos.find(v=>v.nom===nom)?.longue);
     S.analyse = S.plan = null;
@@ -174,7 +175,11 @@ export function creerPublication(o) {
     if (!force && (cle === S.cle || (actif && el.contains(actif) && actif.matches('textarea, input')))) return majTemps();
     S.cle = cle;
     const haut = $('#pa-contenu', el).scrollTop;
-    $('#pa-contenu', el).innerHTML = S.onglet === 'analyse' ? htmlAnalyse() : htmlPartage();
+    const proposer = !longue() && o.reels && (S.onglet === 'analyse' || S.choix.has('instagram'));
+    const invitation = proposer ? `<div class="re-invitation"><div>${logo('instagram',22)}<b>Reels d’essai</b></div>
+      <span>Tester une autre version auprès de non-abonnés ?</span>
+      <button class="btn petit" data-pa="variante-reel">${ic('dupliquer')}Créer une variante</button></div>` : '';
+    $('#pa-contenu', el).innerHTML = invitation + (S.onglet === 'analyse' ? htmlAnalyse() : htmlPartage());
     tracerRythme(el,S.analyse?.mesures,temps);
     $('#pa-contenu', el).scrollTop = haut;
     majTemps();
@@ -302,7 +307,8 @@ export function creerPublication(o) {
     const p = S.plan;
     if (!p) return '';
     const copierCredits=longue()&&p.credits?.length?`<button class="btn petit" data-pa="copier-credits">${ic('copier')}Copier les crédits complets (${esc(p.credits.length)})</button>`:'';
-    const local=longue()?'<button class="btn" data-pa="plan-local">Ouvrir un brouillon YouTube sans IA</button>'+copierCredits:'';
+    const local=longue()?'<button class="btn" data-pa="plan-local">Ouvrir un brouillon YouTube sans IA</button>'+copierCredits:
+      S.choix.has('instagram')?'<button class="btn" data-pa="plan-reel">Écrire ma légende d’essai sans IA</button>':'';
     const choixReseaux = `<div class="pp-choix">${Object.entries(RESEAUX).map(([k, n]) => `<button class="pp-reseau${S.choix.has(k) ? ' actif' : ''}" data-choix="${k}">${logo(k, 30)}<b>${k==='youtube'&&longue()?'YouTube · Film':n}</b><i class="coche">${ic('coche')}</i></button>`).join('')}</div>`;
     if (p.etat === 'erreur') return `<div class="pa-vide">${ic('attention')}<h2>Le plan n’a pas abouti</h2><p>${esc(p.erreur ?? '')}</p>${choixReseaux}${recherche()}${boutonIA('Réessayer', 'planifier')}${local}</div>`;
     if (p.etat === 'mesures' || p.etat === 'ia') {
@@ -335,10 +341,13 @@ export function creerPublication(o) {
     const youtubeSansCle = aPublier.includes('youtube') && !cleTreg && !!S.treg;
     const rienAPublier = youtubeSansCle && aPublier.length === 1; // YouTube seul, sans la clé : inutile de déranger l'IA
     const occupe = !!o.claude?.()?.en_cours;
-    return `<section class="pp-strategie"><h3>${ic('eclair')}${plan.moteur==='local'?'Fiche YouTube':'La stratégie'}</h3><p>${esc(s.resume)}</p>
+    const essai = aPublier.includes('instagram') && !S.classique;
+    const sansTreg = k => essai && k==='instagram';
+    const indication = k => sansTreg(k) ? 'Essai dans Instagram ou avec un compte Meta professionnel' : relie(k) ? 'Relié à Treg' : k === 'youtube' && !cleTreg ? 'YouTube a besoin de ta clé Treg' : 'Pas encore relié dans Treg';
+    return `<section class="pp-strategie"><h3>${ic('eclair')}${plan.moteur==='local'?(longue()?'Fiche YouTube':'Brouillon Instagram'):'La stratégie'}</h3><p>${esc(s.resume)}</p>
         ${s.ordre.length > 1 ? `<div class="pp-ordre"><small>Dans cet ordre</small>${s.ordre.map((k, i) => `<span>${i ? ic('img-plus') : ''}${logo(k, 20)}${esc(nomCourt(k))}</span>`).join('')}</div>` : ''}
         ${s.rythme ? `<p class="pp-rythme">${esc(s.rythme)}</p>` : ''}
-        ${s.apres.length ? `<details class="pp-apres"><summary>${longue()?'À vérifier après publication':'Dans l’heure qui suit la publication'}</summary><ul>${s.apres.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
+        ${s.apres.length ? `<details class="pp-apres"><summary>${essai?'Suivi de l’essai à 24 h et 72 h':longue()?'À vérifier après publication':'Dans l’heure qui suit la publication'}</summary><ul>${s.apres.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
         ${plan.a_eviter.length ? `<details class="pp-apres"><summary>À éviter avec cette vidéo</summary><ul>${plan.a_eviter.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}</section>
       <nav class="pp-onglets">${cles.map((k) => `<button data-reseau="${esc(k)}"${k === S.reseau ? ' class="actif"' : ''}>${logo(k, 22)}<span>${esc(nomCourt(k))}</span>${cles.length>1&&k === s.premier_reseau ? '<i title="À publier en premier">1er</i>' : ''}</button>`).join('')}</nav>
       <section class="pp-fiche" data-fiche="${esc(S.reseau)}">
@@ -360,17 +369,21 @@ export function creerPublication(o) {
       </section>
       ${longue()&&plan.moteur!=='local'?rapport.veille(plan):''}
       <footer class="pp-publier${longue()?' pp-film':''}">
-        ${youtubeSansCle&&!rienAPublier ? `<p class="pp-note alerte">${ic('attention')}<span><b>YouTube a besoin de ta clé Treg.</b> Le connecteur Treg de ton compte Claude suffit pour TikTok, Instagram et LinkedIn, pas pour YouTube.${rienAPublier ? ' Ajoute ta clé, ou copie le titre et la description et publie toi-même.' : ` Sans la clé, ${esc(o.nomIA())} publiera sur les autres réseaux et te dira que YouTube attend.`}</span></p>` : ''}
-        <div class="pp-a-publier"><small>Publier sur</small>${cles.map((k) => `<button class="pp-puce${S.choix.has(k) ? ' actif' : ''}${relie(k) ? '' : ' a-relier'}" data-choix="${esc(k)}" title="${relie(k) ? 'Relié à Treg' : k === 'youtube' && !cleTreg ? 'YouTube a besoin de ta clé Treg' : 'Pas encore relié dans Treg'}">${logo(k, 18)}${esc(nomCourt(k))}${relie(k) ? '' : ic('attention')}</button>`).join('')}</div>
-        ${aPublier.includes('youtube') ? `<div class="segmente pp-visi">${[['unlisted', 'Non répertoriée'], ['public', 'Publique'], ['private', 'Privée']].map(([k, n]) => `<button data-visi="${k}"${k === S.visibilite ? ' class="actif"' : ''}>${n}</button>`).join('')}</div>` : ''}
+        ${!essai&&youtubeSansCle&&!rienAPublier ? `<p class="pp-note alerte">${ic('attention')}<span><b>YouTube a besoin de ta clé Treg.</b> Le connecteur Treg de ton compte Claude suffit pour TikTok, Instagram et LinkedIn, pas pour YouTube.${rienAPublier ? ' Ajoute ta clé, ou copie le titre et la description et publie toi-même.' : ` Sans la clé, ${esc(o.nomIA())} publiera sur les autres réseaux et te dira que YouTube attend.`}</span></p>` : ''}
+        <div class="pp-a-publier"><small>Publier sur</small>${cles.map((k) => `<button class="pp-puce${S.choix.has(k) ? ' actif' : ''}${sansTreg(k)||relie(k) ? '' : ' a-relier'}" data-choix="${esc(k)}" title="${indication(k)}">${logo(k, 18)}${esc(nomCourt(k))}${sansTreg(k)||relie(k) ? '' : ic('attention')}</button>`).join('')}</div>
+        ${!essai && aPublier.includes('youtube') ? `<div class="segmente pp-visi">${[['unlisted', 'Non répertoriée'], ['public', 'Publique'], ['private', 'Privée']].map(([k, n]) => `<button data-visi="${k}"${k === S.visibilite ? ' class="actif"' : ''}>${n}</button>`).join('')}</div>` : ''}
+        ${aPublier.includes('instagram') ? `<div class="re-mode">
+          <p>${essai&&longue()?'Prépare un extrait court du film pour un Reel d’essai.':essai?'<b>Reel d’essai conseillé</b><br>Instagram seul, d’abord auprès de non-abonnés. Les autres réseaux restent en attente.':'<b>Reel classique</b><br>Visible aussi par les abonnés. Le bouton de publication concerne tous les réseaux cochés.'}</p>
+          <button class="btn petit" data-pa="mode-reel">${essai?'Choisir le Reel classique':'Revenir à l’essai'}</button>
+          ${essai&&!longue()?'<button class="btn principal" data-pa="diffusion-reel">Préparer l’essai</button>':''}</div>`:''}
         <div class="pp-actions">
           <button class="btn" data-pa="copier-rapport" title="Le plan de chaque réseau (et l’analyse) en texte, pour publier toi-même ou le garder">${ic('copier')}Tout copier</button>
           ${recherche()}<button class="btn" data-pa="planifier" title="Refaire tous les textes">${plan.moteur==='local'?'Refaire avec mon IA':'Refaire'}</button>
-          ${pretTreg && !youtubeSansCle ? '' : `<button class="btn${youtubeSansCle ? ' bleu' : ''}" data-pa="relier">${ic('relais')}${pretTreg ? 'Ajouter ma clé Treg' : 'Relier mes réseaux'}</button>`}
-          ${rienAPublier ? '' : `<button class="btn claude" data-pa="publier"${!aPublier.length || !o.iaPrete?.() || occupe || S.envoi ? ' disabled' : ''} title="${pretTreg ? 'Rien ne part sans ce clic' : 'Treg n’est pas relié : ton IA te redonnera les textes prêts à coller'}">${ic('publier')}<span>${occupe ? `${esc(o.nomIA())} travaille…` : `Publier avec ${esc(o.nomIA())}`}</span></button>`}
+          ${essai || (pretTreg && !youtubeSansCle) ? '' : `<button class="btn${youtubeSansCle ? ' bleu' : ''}" data-pa="relier">${ic('relais')}${pretTreg ? 'Ajouter ma clé Treg' : 'Relier mes réseaux'}</button>`}
+          ${rienAPublier || essai ? '' : `<button class="btn claude" data-pa="publier"${!aPublier.length || !o.iaPrete?.() || occupe || S.envoi ? ' disabled' : ''} title="${pretTreg ? 'Rien ne part sans ce clic' : 'Treg n’est pas relié : ton IA te redonnera les textes prêts à coller'}">${ic('publier')}<span>${occupe ? `${esc(o.nomIA())} travaille…` : `Publier avec ${esc(o.nomIA())}`}</span></button>`}
         </div>
       </footer>
-      <p class="pp-note">${rienAPublier?'Tu peux copier le titre et la description dans YouTube Studio. Pour publier directement via Dérush, ajoute ta clé Treg.':pretTreg ? `${ic('coche')}Treg est relié${v?.ok && v.compte ? ` (compte ${esc(v.compte)})` : ''}. TikTok part en brouillon dans ta boîte TikTok ; YouTube, Instagram et LinkedIn publient pour de vrai.` : `${ic('attention')}Tes réseaux ne sont pas encore reliés : tu peux copier chaque texte et publier toi-même, ou relier Treg en trois gestes.`}</p>`;
+      <p class="pp-note">${essai?'Le mode Essai se prépare dans Instagram ou avec ton accès professionnel Meta. Aucun partage automatique à tous.':rienAPublier?'Tu peux copier le titre et la description dans YouTube Studio. Pour publier directement via Dérush, ajoute ta clé Treg.':pretTreg ? `${ic('coche')}Treg est relié${v?.ok && v.compte ? ` (compte ${esc(v.compte)})` : ''}. TikTok part en brouillon dans ta boîte TikTok ; YouTube, Instagram et LinkedIn publient pour de vrai.` : `${ic('attention')}Tes réseaux ne sont pas encore reliés : tu peux copier chaque texte et publier toi-même, ou relier Treg en trois gestes.`}</p>`;
   }
 
   // ——— gestes ———
@@ -469,7 +482,7 @@ export function creerPublication(o) {
     const reseau = e.target.closest('[data-reseau]')?.dataset.reseau;
     if (reseau) { S.reseau = reseau; return rendre(true); }
     const choix = e.target.closest('[data-choix]')?.dataset.choix;
-    if (choix) { if (S.choix.has(choix)) S.choix.delete(choix); else S.choix.add(choix); ecrire(longue()?'partage.film':'partage.reseaux', [...S.choix]); return rendre(true); }
+    if (choix) { S.classique=false; if (S.choix.has(choix)) S.choix.delete(choix); else S.choix.add(choix); ecrire(longue()?'partage.film':'partage.reseaux', [...S.choix]); return rendre(true); }
     const visi = e.target.closest('[data-visi]')?.dataset.visi;
     if (visi) { S.visibilite = visi; ecrire('publier.visibilite', visi); return rendre(true); }
     const b = e.target.closest('[data-pa]');
@@ -482,6 +495,23 @@ export function creerPublication(o) {
     const r = S.analyse?.resultat;
     const x = ficheActive();
     if (a === 'fermer') return fermer();
+    if (a === 'mode-reel') {S.classique=!S.classique;return rendre(true);}
+    if (a === 'variante-reel' || a === 'diffusion-reel') {
+      const cible = cibleFilm(S.video);
+      try {
+        const essai=a==='diffusion-reel';
+        if(essai && (S.classique || !S.choix.has('instagram')))return;
+        if (S.onglet==='partage' && x) enregistrer();
+        const derniere = numero;
+        await envoyerRetouches();
+        if(!el || derniere!==numero || cible.video!==S.video || cible.projet_attendu!==S.projet || cible.revision!==cibleFilm(S.video).revision) return;
+        if(essai && (S.classique || !S.choix.has('instagram')))return;
+        const ig = S.plan?.plan?.reseaux?.instagram;
+        const legende = ig ? [ig.legende,ig.hashtags?.join(' ')].filter(Boolean).join('\n\n') : '';
+        fermer(true);
+        return o.reels(cible,a==='diffusion-reel'?'diffusion':'variante',legende);
+      } catch(e) { return note(e.message,true); }
+    }
     if (a === 'miniature') {
       const nom = S.video;
       return o.miniatures(nom, (choisie) => {
@@ -493,15 +523,17 @@ export function creerPublication(o) {
     if (a === 'mesurer-film') return lancer('mesures');
     if (a === 'analyser') return lancer('analyse');
     if (a === 'analyser-rapide') return lancer('analyse', true);
-    if(a==='plan-local'){
+    if(a==='plan-local'||a==='plan-reel'){
       const video=S.video,projet_attendu=S.projet;
+      const reseau=a==='plan-reel'?'instagram':'youtube';
       b.disabled=true;
       try{
         const revision=S.videos.find(v=>v.nom===video)?.revision;
-        const plan=await api('POST','/api/publication/plan',{video,revision,projet_attendu,local:true,web:false});
+        const plan=await api('POST','/api/publication/plan',{video,revision,projet_attendu,reseaux:[reseau],local:true,web:false});
         if(!el||S.video!==video||S.projet!==projet_attendu)return;
-        S.plan=plan;S.choix=new Set(['youtube']);S.reseau='youtube';
+        S.plan=plan;S.choix=new Set([reseau]);S.reseau=reseau;S.classique=false;
         rendre(true);
+        if(reseau==='instagram')$('[data-champ="legende"]',el)?.focus();
       }catch(e){note(e.message,true);}finally{b.disabled=false;}
       return;
     }
@@ -606,7 +638,7 @@ export function creerPublication(o) {
     }
     if (a === 'publier') {
       const reseaux = Object.keys(S.plan?.plan?.reseaux ?? {}).filter((k) => S.choix.has(k));
-      if (!reseaux.length || S.envoi) return;
+      if (!reseaux.length || S.envoi || (reseaux.includes('instagram') && !S.classique)) return;
       // un double clic ne publie pas deux fois : le bouton reste éteint jusqu'au départ (ou jusqu'à l'erreur)
       S.envoi = true;
       b.disabled = true;
@@ -614,12 +646,15 @@ export function creerPublication(o) {
       try {
         const video = S.video;
         const visibilite = S.visibilite;
+        const cible=cibleFilm(video);
         if(x)enregistrer();
         const derniere=numero;
         await envoyerRetouches();
         if(!el||x!==ficheActive()||derniere!==numero||video!==S.video||visibilite!==S.visibilite)return;
+        if(cible.projet_attendu!==S.projet || cible.revision!==cibleFilm(video).revision || (reseaux.includes('instagram')&&!S.classique))return;
+        if(Object.keys(S.plan.plan.reseaux).some(k=>S.choix.has(k)!==reseaux.includes(k)))return;
         fermer(true);
-        await o.publier({video, reseaux, visibilite});
+        await o.publier({...cible, reseaux, visibilite,...(reseaux.includes('instagram')?{mode_instagram:'classique'}:{})});
       } catch (err) { note(err.message, true); } finally {
         S.envoi = false;
         if (el) rendre(true); // l'envoi a échoué avant le départ : le bouton se rallume

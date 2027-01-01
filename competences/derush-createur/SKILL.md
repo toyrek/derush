@@ -40,9 +40,8 @@ peuvent avoir changé), puis appelle-la avec `call`. Range chaque réponse utile
 **Instagram** (compte professionnel)
 1. L'identifiant du compte est donné par Treg (ressource reliée) ; sinon la fiche `instagram.instagram.user.profile` le
    demande en `ig_user_id` : lis sa note dans `catalog_get`. Champs : `id,username,name,biography,followers_count,media_count`.
-2. `instagram.instagram.user.posts`, `query: {"ig_user_id": …, "fields": "id,caption,media_type,media_product_type,media_url,permalink,thumbnail_url,timestamp,like_count,comments_count", "limit": 30}`.
-3. Pour les Reels (10 au plus) : `instagram.instagram.media.insights`, `query: {"ig_media_id": …, "metric": "reach,saved,shares,views,total_interactions"}`.
-   Une métrique refusée fait échouer tout l'appel : relance avec `reach,saved,shares` seulement.
+2. Pour `instagram.instagram.user.posts`, demande les champs `id,caption,media_type,media_product_type,media_url,permalink,thumbnail_url,timestamp,like_count,comments_count,insights.metric(views,reach,saved,shares){name,values}`. Si le catalogue et les autorisations le permettent, suis la pagination avec son curseur. Ne recopie jamais une adresse de pagination. Précise la période couverte et les pages manquantes.
+3. Si les statistiques intégrées échouent, retire le champ `insights` et utilise `instagram.instagram.media.insights` sur les Reels disponibles dans les limites autorisées. Essaie les métriques `reach,saved,shares,views` puis, si nécessaire, `reach,saved,shares`. Garde les chiffres inconnus à `null`. Dans `reels_instagram`, range uniquement les `media_product_type` valant `REELS`, y compris les petites audiences. Ne déduis aucun abonnement des vues ou de la variation du profil.
 4. Pour les 3 meilleurs : `instagram.instagram.post.comments`, `query: {"ig_media_id": …, "fields": "text,like_count", "limit": 25}`.
 
 **TikTok**
@@ -59,7 +58,7 @@ Les vues brutes ne prouvent rien : elles dépendent surtout de la taille du comp
 - la **médiane** des vues des vidéos lues (la valeur du milieu) ;
 - pour chaque vidéo, son **multiple** = ses vues ÷ cette médiane. Au-dessus de 3, c'est un vrai succès. En dessous de
   1,5, c'est une journée normale ;
-- quand tu as les partages et les enregistrements (Instagram, TikTok) : partages ÷ portée. C'est le signal le plus fort.
+- quand tu connais la portée et les partages, calcule aussi les partages pour 1 000 comptes touchés. Pour un objectif d’abonnements sur Instagram, compare d’abord les abonnements attribués à chaque Reel pour 1 000 comptes touchés, si disponibles. Un partage ne prouve aucun abonnement.
 
 Calcule avec `python3` (une ligne suffit), jamais de tête. Mets côte à côte les 5 meilleures et les 5 moins bonnes, et
 cherche ce qui les sépare : la première phrase, la durée, le sujet, le format, le titre, la miniature.
@@ -87,6 +86,7 @@ Les compétences `ig-audit`, `yt-audit` et `viral-reverse-engineering` donnent l
   "resume": "Deux ou trois phrases : qui tu es comme créateur, pour qui, ce que tu promets.",
   "niche": "Reviews de mangas",
   "comptes": [{"reseau": "youtube", "nom": "Nom de la chaîne", "abonnes": 1240, "videos_lues": 50, "mediane_vues": 830}],
+  "reels_instagram": {"compte": "identifiant_sans_arobase", "abonnes": 1240, "reels": [{"titre":"Sujet factuel", "lien":"https://www.instagram.com/reel/CODE_ID/", "publie_le":"2026-01-02T15:00:00Z", "vues":3250, "portee":1980, "partages":63, "enregistrements":9, "abonnements":null}]},
   "ce_qui_marche": [{"reseau": "youtube", "titre": "Le titre exact", "lien": "https://…", "vues": 12400, "multiple": 14.9, "duree_s": 41,
                      "accroche": "La première phrase ou le titre qui accroche", "pourquoi": "Ce qui l'explique, en une phrase."}],
   "ce_qui_marche_moins": ["Une phrase par constat, avec le chiffre."],
@@ -105,4 +105,5 @@ Les compétences `ig-audit`, `yt-audit` et `viral-reverse-engineering` donnent l
 ```
 
 `ce_qui_marche` : 3 à 8 vidéos, les plus forts multiples d'abord. `conseils` : 3 à 6, du plus utile au moins utile.
+Omets `reels_instagram` sans compte Instagram lisible. N’y range ni clé, ni lien de téléchargement, ni URL temporaire. Limite la liste à 1 000 liens publics distincts.
 `pour_le_montage` : 4 à 8 lignes. Moins de 10 vidéos lues sur un réseau : dis que l'échantillon est petit.

@@ -77,6 +77,12 @@ Dans **Serveurs MCP → Connecter un MCP personnalisé**, choisis **STDIO**. Dé
 
 La porte n’écoute que ton ordinateur. Un agent qui tourne sur les machines de son éditeur, et non chez toi, ne peut pas la joindre : il lui faut un service en ligne, que Dérush n’a pas. L’application ChatGPT privée décrite dans le [manuel](MANUEL.md#suivre-un-montage-par-lien) est la seule voie de ce genre. Elle est facultative, et ne donne que le montage à distance.
 
+## Créer une version pour les Reels d’essai
+
+Demande par exemple « À partir de mes Reels les plus vus, quelle autre ouverture testerais-tu sur cette vidéo ? ». Ton IA peut proposer une idée concrète avec `preparer_reels_essai`, à partir de la timeline ou du MP4 choisi. Elle lit les résultats disponibles dans cet espace et suggère un calendrier sur quatre semaines.
+
+Après ton accord, `creer_variante_reel` ouvre une nouvelle vidéo modifiable dans la fenêtre. Tu gardes l’original. Si le montage a changé, ton IA doit relire la référence. Les deux outils laissent la publication et la programmation entre tes mains. Le [guide des Reels d’essai](REELS-ESSAI.md) détaille les variantes, les mesures et les possibilités de diffusion.
+
 ## Ce que ton IA reçoit
 
 - **Des outils**, chacun avec un titre et la mention de ce qu’il fait : lire seulement, ou changer quelque chose. Une app peut ainsi te demander ton accord avant un geste qui change ton montage.

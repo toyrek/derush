@@ -91,7 +91,13 @@ derush-youtube a-publier/VIDEO.mp4 --titre "Le titre (100 caractères au plus)" 
    que si l'humain demande en toutes lettres de la remettre en ligne une seconde fois. Chaque envoi compte dans le
    quota du jour (environ six pour tous les comptes reliés à Treg) : n'en gâche pas.
 
-## Instagram (Reels) — il faut une adresse publique
+## Instagram
+
+Vérifie le public choisi **avant tout transfert**. Si la personne hésite ou prépare le partage, propose d’abord un Reel d’essai, partage à tous désactivé. L’accord pour créer une version alternative ou sa légende n’autorise aucun envoi.
+
+Pour un essai, arrête-toi avant le dépôt sur un hébergeur. Utilise le parcours dédié « Reel d’essai » dans Dérush ou indique comment activer « Essai » dans Instagram, avec le MP4 et la légende. Un Reel ordinaire, un brouillon ou `share_to_feed=false` ne conviennent pas. Un connecteur qui ne transmet pas explicitement `trial_params` ne permet pas cet envoi. Si un essai est refusé ou incertain, ne publie rien d’autre et ne recommence pas sans vérification.
+
+### Reel classique explicitement choisi
 
 Instagram va chercher la vidéo lui-même sur une adresse web publique ; Treg n'héberge pas de fichiers.
 

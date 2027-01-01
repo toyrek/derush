@@ -4,7 +4,7 @@ const horloge = t => Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0
 const plage = x => seconde(x.de)+' – '+seconde(x.a);
 const nomsSources = {publicite:'Publicité',etude:'Analyse',classement:'Classement',exemple:'Exemple',piste:'Piste'};
 
-export async function ouvrirImpact({api,feuille,feuilleOuverte,fermerFeuille,esc,ic,note,actif,nomMonteur,iaPrete,aller,prise,brouillon,retention,urlVideo}) {
+export async function ouvrirImpact({api,feuille,feuilleOuverte,fermerFeuille,esc,ic,note,actif,nomMonteur,iaPrete,aller,prise,brouillon,retention,urlVideo,reels}) {
   let r=await api('GET','/api/impact');
   if(!actif()||feuilleOuverte()) return;
   const cible=r.cible;
@@ -50,6 +50,7 @@ export async function ouvrirImpact({api,feuille,feuilleOuverte,fermerFeuille,esc
       ${r.a_voir.map((x,i)=>`<div class="imp-ligne">${repere(x.de,horloge(x.de))}<div><strong>${esc(x.titre)}</strong><p>${esc(x.detail)}</p></div><button class="btn" data-imp-correction="${i}" title="Préparer cette seule retouche">Proposer</button></div>`).join('')}</div>
       <aside><h4>${esc(g.nom)}</h4><ol>${[g.debut,g.suite,g.fin].map(t=>`<li>${esc(t)}</li>`).join('')}</ol>
       <h4>${esc(reseau.nom)}</h4><p>${esc(reseau.conseil)}</p>
+      ${r.choix.reseau==='instagram' && reels ? `<button class="btn" id="imp-essai">${ic('dupliquer')}Reels d’essai · Créer une variante</button>` : ''}
       <h4>Après publication</h4><p>${esc(reseau.mesure)}</p>
       ${c?`<p class="imp-precision">${c.nombre} vidéo${c.nombre===1?'':'s'} comparable${c.nombre===1?'':'s'} dans cet espace. ${c.multiple==null?'Il en faut trois avec des résultats pour comparer.':'Rapport médian aux vues habituelles du compte sur ce réseau · × '+c.multiple.toLocaleString('fr-FR')+'.'}</p>`:''}
       <button class="btn" id="imp-retention">${ic('tableau')}Comparer la rétention</button>
@@ -220,6 +221,7 @@ export async function ouvrirImpact({api,feuille,feuilleOuverte,fermerFeuille,esc
     if(d.impOnglet){onglet=d.impOnglet;return dessiner();}
     if(b.id==='imp-retenir')return agir('retenir');
     if(b.id==='imp-plan')return rediger();
+    if(b.id==='imp-essai'){fermerFeuille();return reels();}
     if(b.id==='imp-retention'){fermerFeuille();return retention().catch(err=>note(err.message,true));}
     if(b.id==='imp-chercher'||b.id==='imp-arreter')return agir(b.id.slice(4));
     if(d.impMesure)return chargerVersions(exportsLus.find(x=>x.nom===(d.impMesure==='A'?versionA:versionB)));

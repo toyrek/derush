@@ -1905,6 +1905,30 @@ exports.renderFrames = async ({composition, serveUrl, outputDir, imageFormat, on
     const repriseIntro=donneesDe(await ia.outil('reprendre_plans_variante',{...intro,revision:apercuIntro.revision}));
     essai('l’agent prévisualise puis reprend une intro entre deux versions depuis la fenêtre',apercuIntro.applique===false && repriseIntro.resultat?.applique===true && repriseIntro.resultat.plans_pris.length===1,[apercuIntro,repriseIntro]);
     await ia.outil('ouvrir_sequence',{sequence:origine.id});
+    const proposition=donneesDe(await ia.outil('preparer_reels_essai',cible));
+    essai('la note et la proposition Instagram visent la même livraison, sans envoi',
+      analyse.essai_instagram?.outil==='preparer_reels_essai' && proposition.proposition.variantes.length===4 &&
+      proposition.revision===cible.revision && !proposition.publie && !proposition.programme);
+    const demandeTexte={...cible,local:true,reseaux:['instagram'],legende_instagram:'Une recette du quartier.'};
+    const texteReel=donneesDe(await ia.outil('preparer_plan_partage',demandeTexte));
+    const gardeReel=donneesDe(await ia.outil('preparer_plan_partage',{...demandeTexte,legende_instagram:'Autre idée'}));
+    const relectureReel=donneesDe(await ia.outil('lire_plan_partage',cible));
+    essai('le brouillon Instagram se prépare sans conseiller et la deuxième demande garde le premier texte',
+      [texteReel,gardeReel,relectureReel].every(r=>r?.plan?.moteur==='local' && r?.revision===cible.revision &&
+        r.plan.reseaux.instagram?.legende===demandeTexte.legende_instagram && r.essai_instagram?.outil==='preparer_reels_essai'));
+    const avantReel=await page();
+    const planReel=donneesDe(await ia.outil('preparer_reels_essai',{}));
+    const alternative={reference:planReel.reference,angle:'titre',titre:'Une cuisine ouverte',confirmer:true};
+    essai('aucune copie avant accord', (await ia.outil('creer_variante_reel',{...alternative,confirmer:false})).isError);
+    const copieReel=donneesDe(await ia.outil('creer_variante_reel',alternative));
+    const entete=avantReel.indic.find(i=>i.modele==='titre'), nouveaux=(await page()).indic.filter(i=>i.modele==='titre');
+    essai('la porte ouvre la copie Instagram et remplace le titre à 0,5 s en gardant son style et sa durée',
+      copieReel.sequence!==origine.id && copieReel.resultat?.publie===false && nouveaux.length===1 && entete?.debut===.5
+      && nouveaux[0].debut===entete.debut && nouveaux[0].fin===entete.fin
+      && nouveaux[0].reglages.texte===alternative.titre && json(nouveaux[0].reglages)===json({...entete.reglages,texte:alternative.titre}));
+    await ia.outil('ouvrir_sequence',{sequence:origine.id});
+    const apresReel=await page();
+    essai('l’original est resté intact',json(avantReel.montage)===json(apresReel.montage) && json(avantReel.indic)===json(apresReel.indic));
     }
     await ia.fermer();
 

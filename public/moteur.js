@@ -108,7 +108,7 @@ export const CATALOGUE = {
     texte: texte('Texte', 'TON TITRE'), sous_titre: texte('Petite ligne', '', 'Facultatif'),
     position: choix('Position', {haut: 'En haut', centre: 'Au centre', bas: 'En bas'}, 'centre'),
     animation: choix('Animation', {lettres: 'Lettre par lettre', pop: 'Pop', glisse: 'Glisse'}, 'lettres'),
-    couleur: COULEUR, fond: choix('Fond', {aucun: 'Aucun', bandeau: 'Bandeau'}, 'aucun')}},
+    couleur: COULEUR, fond: choix('Fond', {aucun: 'Aucun', bandeau: 'Bandeau', cartouche:'Bandeau discret'}, 'aucun')}},
   'chapitre-film': {nom:'Chapitre',categorie:'titre',duree:3.6,description:'Un titre sur l’image, avec un repère de lieu ou de temps.',reglages:{
     texte:texte('Titre','Le départ'),etiquette:texte('Repère','Chapitre 01'),sous_titre:texte('Contexte','','Lieu, date ou question'),
     position:choix('Position',{gauche:'À gauche',droite:'À droite'},'gauche')}},
@@ -492,7 +492,7 @@ function contraste(hex) {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#0b0b0f' : '#fff';
 }
 /** Coupe un titre trop long en deux lignes équilibrées (un retour à la ligne tapé est respecté). */
-function lignesTitre(txt) {
+function lignesTitre(txt, garderPonctuation = false) {
   const t = String(txt ?? '').trim();
   if (t.includes('\n')) return t.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 3);
   if (t.length <= 16 || !t.includes(' ')) return [t];
@@ -500,6 +500,7 @@ function lignesTitre(txt) {
   let mieux = [t];
   let ecart = Infinity;
   for (let i = 1; i < mots.length; i++) {
+    if (garderPonctuation && /^[?!…:;,.)»]/.test(mots[i])) continue;
     const a = mots.slice(0, i).join(' ');
     const b = mots.slice(i).join(' ');
     if (Math.abs(a.length - b.length) < ecart) { ecart = Math.abs(a.length - b.length); mieux = [a, b]; }
@@ -801,16 +802,24 @@ const FABRIQUES = {
     const {L, H, style, fps} = env;
     const r = e.r;
     const z = zoneSure(env);
-    const famille = style.police_titres;
+    const discret = r.fond === 'cartouche';
+    const famille = discret ? 'Geist' : style.police_titres;
     const poids = poidsFort(famille);
-    const lignes = lignesTitre(r.texte);
-    const dispo = (z.x1 - z.x0) * 0.98;
-    const taille = Math.min(L * 0.26, H * 0.15, dispo / (Math.max(1, ...lignes.map((x) => largeur100(x, famille, poids, 0.01))) / 100));
+    const texte = String(r.texte ?? '');
+    const lignes = discret && texte.length<=22 && !texte.includes('\n') ? [texte] : lignesTitre(texte,discret);
+    const dispo = (z.x1 - z.x0) * (discret ? .90 : .98);
+    // Le bandeau discret garde la première ligne lisible au-dessus d'un portrait,
+    // même pour trois mots que le grand titre afficherait sur toute la largeur.
+    const limite = discret ? Math.min(L*.061,H*.088/lignes.length) : Math.min(L*.26,H*.15);
+    const taille = Math.min(limite, dispo / (Math.max(1, ...lignes.map((x) => largeur100(x, famille, poids, 0.01))) / 100));
     const bandeau = r.fond === 'bandeau';
     const couleur = bandeau ? contraste(style.accent) : couleurDe(r.couleur, style);
     const racine = el({position: 'absolute', left: px(z.x0), width: px(z.x1 - z.x0), display: 'flex', flexDirection: 'column', alignItems: 'center'});
     const {bloc, lettres} = blocLettres(lignes, {fontFamily: `"${famille}"`, fontWeight: poids, fontSize: px(taille), lineHeight: 1.02, letterSpacing: '0.01em', color: couleur,
       textShadow: bandeau ? 'none' : `0 ${px(taille * 0.045)} ${px(taille * 0.16)} rgba(0,0,0,.5)`, padding: bandeau ? `${px(taille * 0.1)} ${px(taille * 0.22)}` : '0', background: bandeau ? style.accent : 'none', borderRadius: bandeau ? px(taille * 0.08) : '0'});
+    if (discret) Object.assign(bloc.style,{background:'rgba(12,17,21,.89)',color:'#fff',textShadow:'none',
+      lineHeight:1.10,letterSpacing:'-.015em',borderRadius:px(taille*.13),borderLeft:px(taille*.12)+' solid '+style.accent,
+      padding:px(taille*.22)+' '+px(taille*.36)});
     racine.append(bloc);
     let petit = null;
     if (r.sous_titre?.trim()) {
@@ -818,8 +827,8 @@ const FABRIQUES = {
       petit = el({marginTop: px(taille * 0.16), fontFamily: `"${style.police_textes}"`, fontWeight: 800, letterSpacing: '0.3em', color: '#fff', textShadow: '0 3px 14px rgba(0,0,0,.65)', textAlign: 'center', ...st}, echapper(r.sous_titre.trim()));
       racine.append(petit);
     }
-    const hauteurBloc = taille * 1.02 * lignes.length + (bandeau ? taille * 0.2 : 0) + (petit ? taille * 0.4 : 0);
-    const y = r.position === 'haut' ? z.y0 + H * 0.035 : r.position === 'bas' ? z.y1 - H * 0.1 - hauteurBloc : (z.y0 + z.y1) / 2 - hauteurBloc / 2;
+    const hauteurBloc = taille * (discret?1.10:1.02) * lignes.length + (discret ? taille*.44 : bandeau ? taille * 0.2 : 0) + (petit ? taille * 0.4 : 0);
+    const y = r.position === 'haut' ? z.y0 + H * (discret?.012:.035) : r.position === 'bas' ? z.y1 - H * 0.1 - hauteurBloc : (z.y0 + z.y1) / 2 - hauteurBloc / 2;
     racine.style.top = px(y);
     return {couche: 'milieu', el: racine, maj(tl, duree) {
       const f = tl * fps;

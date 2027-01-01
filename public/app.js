@@ -5762,6 +5762,24 @@ async function preparerCoupe() {
     });
   } catch(e) {note(e.message,true);}
 }
+async function ouvrirReels(cible = {}, onglet = 'variante', legende = null) {
+  const cle=ui.cleProjet, video=P?.sequence;
+  const actif=()=>P && ui.cleProjet===cle && P.sequence===video;
+  try {
+    if (!actif() || (cible.projet_attendu && cle !== cible.projet_attendu)) throw Error('Rouvre le projet pour préparer cet essai.');
+    if(!await sauver(true)) throw Error('Enregistre tes changements avant de préparer une variante.');
+    const {ouvrirReelsEssai}=await import('./reels-essai.js');
+    if (!actif() || feuilleOuverte()) return;
+    progPause();
+    await ouvrirReelsEssai({api,feuille,feuilleOuverte,fermerFeuille,esc,ic,note,actif,urlVideo,copierTexte,
+      cible:{...cible,projet_attendu:cle,video_attendue:video},onglet,legende,
+      creer:a=>changerSequencePreparee('/api/sequences/variante-reel',a),
+      ouvrirLien:url=>NATIF?natif('ouvrir',{url}):window.open(url,'_blank','noopener'),
+      brouillon:texte=>{montrerClaude(true);completerBrouillon(texte);},
+      retour:()=>cible.video ? PUB.ouvrir(cible.video,onglet==='diffusion'?'partage':'analyse') : $('#b-impact').click(),
+    });
+  } catch(e) { note(e.message,true); }
+}
 $('#b-impact').addEventListener('click',async()=>{
   if(!P)return;
   const cle=ui.cleProjet, video=P.sequence;
@@ -5774,7 +5792,7 @@ $('#b-impact').addEventListener('click',async()=>{
     if(actif() && !feuilleOuverte()) await ouvrirImpact({
       api,feuille,feuilleOuverte,fermerFeuille,esc,ic,note,actif,nomMonteur,iaPrete,
       aller:t=>{if(ui.vue!=='montage')montrerVue('montage');definirMode('montage');progPositionner(t);montrerDansTimeline(t);},
-      retention:()=>atelierDeMontage('Rétention'),urlVideo,
+      retention:()=>atelierDeMontage('Rétention'),urlVideo,reels:()=>ouvrirReels(),
       prise:(id,a,b)=>chargerRush(id,a,b),
       brouillon:texte=>{
         montrerClaude(true);
@@ -9496,6 +9514,8 @@ function feuilleChoixIA() {
 /** Publier une vidéo livrée : les réseaux, la visibilité, un mot pour l'IA. L'IA écrit les textes et publie avec Treg. */
 function feuillePublier(nom) {
   const c = ui.claude;
+  const projet_attendu = ui.cleProjet;
+  let classique = false;
   const x = c?.versions.flatMap((v) => v.videos).find((y) => y.nom === nom);
   if (!x) return;
   const choix = new Set(prefs.lire('publier.reseaux', ['tiktok', 'youtube']).filter((k) => RESEAUX_UI[k]));
@@ -9506,6 +9526,7 @@ function feuillePublier(nom) {
   const f = feuille(`<h3>Publier</h3><p class="sous-titre">${qui} vérifie la vidéo, écrit le titre, la légende et les hashtags de chaque réseau, puis la publie avec Treg.</p>
     <div class="pub-video">${vignetteVideo(x, 56)}<div><b>${esc(x.titre ?? 'Ta vidéo')}</b><small>${esc(infos)}</small></div></div>
     <div class="pub-reseaux">${Object.entries(RESEAUX_UI).map(([k, n]) => `<button class="pub-reseau${choix.has(k) ? ' actif' : ''}" data-reseau="${k}">${logo(k, 32)}<span><b>${n}</b><small>${esc(c.reseaux?.[k]?.aide ?? '')}</small></span><i class="coche">${ic('coche')}</i></button>`).join('')}</div>
+    <div class="re-mode" id="pub-ig"><p></p><button class="btn petit" data-mode-reel></button><button class="btn principal" data-essai>Préparer l’essai</button></div>
     <div class="cx-qualite${choix.has('youtube') ? '' : ' cache'}" id="pub-visi"><span>Sur YouTube</span><div class="segmente">${[['unlisted', 'Non répertoriée'], ['public', 'Publique'], ['private', 'Privée']].map(([k, n]) => `<button data-visi="${k}"${k === visibilite ? ' class="actif"' : ''}>${n}</button>`).join('')}</div></div>
     <label class="champ"><span>Un mot pour ${qui} (facultatif)</span><textarea id="pub-consigne" rows="2" placeholder="Le ton, un appel à l’action, des hashtags à mettre, une mention…"></textarea></label>
     ${treg.pret && !treg.youtube ? `<p class="pub-treg attention" id="pub-yt-cle">${ic('attention')}<span>YouTube a besoin de ta clé Treg : le connecteur de ton compte Claude ne lui suffit pas.</span><button class="btn petit" data-guide-treg>Ajouter ma clé</button></p>` : ''}
@@ -9513,16 +9534,33 @@ function feuillePublier(nom) {
     <div class="pied"><button class="btn" data-fermer>Annuler</button><button class="btn principal" data-go${!iaPrete() || c.en_cours ? ' disabled' : ''}>${ic('publier')}Publier avec ${qui}</button></div>`);
   const maj = () => {
     $$('.pub-reseau', f).forEach((b) => b.classList.toggle('actif', choix.has(b.dataset.reseau)));
-    $('#pub-visi', f).classList.toggle('cache', !choix.has('youtube'));
-    $('#pub-yt-cle', f)?.classList.toggle('cache', !choix.has('youtube'));
-    $('[data-go]', f).disabled = !choix.size || !iaPrete() || !!c.en_cours;
+    const essai=choix.has('instagram')&&!classique;
+    $('#pub-visi', f).classList.toggle('cache', essai || !choix.has('youtube'));
+    $$('.pub-treg',f).forEach(b=>b.classList.toggle('cache',essai || (b.id==='pub-yt-cle' && !choix.has('youtube'))));
+    $('#pub-consigne',f).closest('label').classList.toggle('cache',essai);
+    $('#pub-ig',f).classList.toggle('cache',!choix.has('instagram'));
+    $('#pub-ig p',f).textContent=classique?'Reel classique avec les réseaux cochés.':'Reel d’essai conseillé. Tu relis la légende à l’étape suivante. Les autres réseaux restent en attente.';
+    $('[data-mode-reel]',f).textContent=classique?'Revenir à l’essai':'Choisir le Reel classique';
+    $('[data-essai]',f).classList.toggle('cache',classique);
+    $('[data-go]',f).classList.toggle('cache',choix.has('instagram')&&!classique);
+    $('[data-go]', f).disabled = !choix.size || !iaPrete() || !!c.en_cours || (choix.has('instagram') && !classique);
   };
   f.addEventListener('click', async (e) => {
     if (e.target.closest('[data-fermer]')) return fermerFeuille();
     if (e.target.closest('[data-connexions]')) return feuilleConnexions();
     if (e.target.closest('[data-guide-treg]')) return PUB.guideTreg(() => chargerClaude(true));
     const r = e.target.closest('[data-reseau]')?.dataset.reseau;
-    if (r) { if (choix.has(r)) choix.delete(r); else choix.add(r); prefs.ecrire('publier.reseaux', [...choix]); return maj(); }
+    if (r) { classique=false; if (choix.has(r)) choix.delete(r); else choix.add(r); prefs.ecrire('publier.reseaux', [...choix]); return maj(); }
+    if (e.target.closest('[data-mode-reel]')) { classique=!classique;return maj(); }
+    if (e.target.closest('[data-essai]')) {
+      try {
+        const liste=await api('GET','/api/publication/videos');
+        const livraison=liste.videos.find(v=>v.nom===nom);
+        if(!livraison || liste.projet_attendu!==projet_attendu || !f.isConnected || !feuilleOuverte())throw Error('Rouvre la vidéo avant de préparer cet essai.');
+        fermerFeuille();
+        return ouvrirReels({video:nom,revision:livraison.revision,projet_attendu},'diffusion');
+      } catch(err) { return note(err.message,true); }
+    }
     const v = e.target.closest('[data-visi]')?.dataset.visi;
     if (v) { visibilite = v; prefs.ecrire('publier.visibilite', v); $$('[data-visi]', f).forEach((b) => b.classList.toggle('actif', b.dataset.visi === v)); return; }
     const go = e.target.closest('[data-go]');
@@ -9532,7 +9570,7 @@ function feuillePublier(nom) {
       go.disabled = true;
       envoiDemande = true;
       try {
-        await api('POST', '/api/claude/demander', {moteur: moteurIA(), qualite: qualiteIA(), publier: {video: nom, reseaux: [...choix], visibilite, consigne: $('#pub-consigne', f).value.trim()}});
+        await api('POST', '/api/claude/demander', {projet_attendu,moteur: moteurIA(), qualite: qualiteIA(), publier: {video: nom, reseaux: [...choix], visibilite,...(choix.has('instagram')&&classique?{mode_instagram:'classique'}:{}),consigne: $('#pub-consigne', f).value.trim()}});
         fermerFeuille();
         montrerClaude();
         note(`${qui} prépare la publication : suis-la dans la colonne de droite.`);
@@ -10655,6 +10693,7 @@ const miniatures = creerAtelierMiniatures({api, note, esc, ic, feuille, fermerFe
   sequence: () => P.sequence, titre: () => P.sequences?.find((s) => s.id === P.sequence && P.sequences.length > 1)?.nom || P.titre,
   connexions: () => feuilleConnexions()});
 const PUB = creerPublication({
+  reels:ouvrirReels,
   api, note, esc, ic, ill, logo, JETON, NATIF, natif, copierTexte, choisirSurOrdinateur,
   feuille: (html, large) => feuille(html, large), fermerFeuille: () => fermerFeuille(), feuilleOuverte: () => feuilleOuverte(),
   prefs: {lire: (k, d) => prefs.lire(k, d), ecrire: (k, v) => prefs.ecrire(k, v)},
@@ -10663,11 +10702,11 @@ const PUB = creerPublication({
   demanderIA, miniatures,
   lirePressePapiers: () => (NATIF ? demanderNatif('coller') : navigator.clipboard.readText()),
   /** Publie avec les textes relus dans « Partager » (le serveur reprend ceux du plan enregistré). */
-  publier: async ({video, reseaux, visibilite}) => {
+  publier: async ({video, revision, projet_attendu, reseaux, visibilite, mode_instagram}) => {
     if (envoiDemande) return; // une demande part déjà : un double clic ne publie pas deux fois
     envoiDemande = true;
     try {
-      await api('POST', '/api/claude/demander', {moteur: moteurIA(), qualite: qualiteIA(), publier: {video, reseaux, visibilite, avec_plan: true}});
+      await api('POST', '/api/claude/demander', {projet_attendu,moteur: moteurIA(), qualite: qualiteIA(), publier: {video, revision, reseaux, visibilite, mode_instagram, avec_plan: true}});
       montrerClaude();
       note(`${nomIA()} publie ta vidéo : suis-le dans la colonne de droite.`);
       await chargerClaude();
