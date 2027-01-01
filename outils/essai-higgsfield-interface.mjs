@@ -153,7 +153,18 @@ try {
     {js:'document.querySelector("[data-a=refaire]").click()'},voir('window.derush.projet().superpositions.length===1'),{attendre:1700},capture('pose')
   ] : [
     voir('window.derush?.projet()?.medias?.length===1 && document.querySelector("#b-connexions")?.offsetWidth>0'),{attendre:800},
-    intercepterLiens,{js:'document.querySelector("#b-connexions").click()'},
+    intercepterLiens,clic('[data-panneau=habiller]'),voir('document.querySelector("[data-hab=effets]")?.offsetWidth>0'),
+    clic('[data-hab=effets]'),voir('document.querySelector("#p-effets [data-higgsfield] .l-higgsfield img")?.naturalWidth>0'),
+    // La barre des catégories ne doit pas recouvrir le bas du bouton, même dans une petite fenêtre.
+    voir(`(() => {
+      const b=document.querySelector('#p-effets [data-higgsfield]'), rect=b.getBoundingClientRect();
+      return rect.width>0 && b.scrollWidth<=b.clientWidth+1 &&
+        rect.bottom<=document.querySelector('#p-effets .nav-effets').getBoundingClientRect().top+1 &&
+        b.contains(document.elementFromPoint(rect.left+rect.width/2,rect.bottom-2));
+    })()`),capture('habiller'),clic('#p-effets [data-higgsfield]'),
+    voir('document.querySelector(".hf-entete img.hf-marque")?.naturalWidth===3995 && window.sortiesEffets.length===0'),
+    clic('.hf-pilote [data-fermer]'),voir('!!document.querySelector("#voile.cache")'),
+    {js:'document.querySelector("#b-connexions").click()'},
     voir('!!document.querySelector("[data-cx-higgsfield]")',15000),{attendre:350},capture('connexions'),clic('[data-cx-higgsfield]'),
     voir('document.querySelector(".hf-pilote [name=modele]")?.options.length>1'),
     voir('document.querySelector(".hf-entete img.hf-marque")?.naturalWidth===3995 && document.querySelector(".hf-entete img.hf-marque")?.alt==="Higgsfield"'),
