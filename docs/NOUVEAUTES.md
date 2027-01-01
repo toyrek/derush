@@ -1,5 +1,10 @@
 # Dérush — ce qui est nouveau, version après version
 
+**16.3.1 — La 6T à Tottori.** Dans « Soutenir », découvre le film du projet, monté avec Dérush.
+
+- Mathéo, Tidjani et Mamadou ont 14 ans. Ils ont conçu INE 10, un piquet connecté pour mesurer le niveau d’eau dans la rizière de Farid, au Japon.
+- Le bandeau d’accueil et la carte du projet reprennent les découpes en papier du film. Tu peux voir les photos de l’atelier, regarder le film sur le site de YABAÏ ou ouvrir la collecte sur HelloAsso.
+
 **16.3.0 — Des routines pour ton agent IA.** Un agent comme OpenBot ou Hermes fabrique ta vidéo régulière avec tes rushes, et Dérush retient pour lui ce qui a déjà servi. [Brancher une IA à Dérush](CONNECTEUR.md) · [Confidentialité](CONFIDENTIALITE.md)
 
 - Dis à ton agent : « Crée une routine dans Dérush avec ce dossier de rushes », puis programme-la chaque jour chez lui. À chaque passage, Dérush lui dit où en est la vidéo du jour et quoi faire ensuite. Il retient les rushes déjà pris, les sujets déjà traités et la note de chaque vidéo.

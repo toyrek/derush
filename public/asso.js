@@ -270,7 +270,7 @@ export function creerAsso(o) {
       </div>
       ${papier ? `<div class="don-album">
         ${photos}
-        <button class="btn don-decouvrir" data-lien="${esc(new URL('/la-6t-a-tottori', d.asso.site).href)}" title="S’ouvre sur le site de YABAÏ">${ic('lire', 'plein')}Le film et le projet${FLECHE}</button>
+        <button class="btn don-decouvrir" data-lien="${esc(new URL('/la-6t-a-tottori', d.asso.site).href)}" title="Le film du projet a été monté avec Dérush. Ouvrir sur le site de YABAÏ.">${ic('lire', 'plein')}<span>Voir le film<small>Monté avec Dérush</small></span>${FLECHE}</button>
       </div>` : photos}
     </section>`;
   };

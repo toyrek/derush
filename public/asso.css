@@ -396,7 +396,9 @@
   font-weight: 700; font-size: 13px; color: var(--indigo);
 }
 .don-album .don-decouvrir .ic { width: 15px; height: 15px; }
-.don-album .don-decouvrir:hover { text-decoration: underline; text-underline-offset: 3px; }
+.don-album .don-decouvrir span { text-align: left; line-height: 1.15; }
+.don-album .don-decouvrir small { display: block; margin-top: 2px; color: var(--pin); font-size: 11.5px; font-weight: 600; }
+.don-album .don-decouvrir:hover span { text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 1060px) {
   .don-vol { display: none; }
   .don-tottori .don-b-txt { font-size: 13px; }
