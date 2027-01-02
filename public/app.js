@@ -5766,6 +5766,24 @@ async function preparerCoupe() {
     });
   } catch(e) {note(e.message,true);}
 }
+async function ouvrirCalendrier(cible={},options={}){
+  const cle=ui.cleProjet,video=P?.sequence;
+  const actif=()=>P&&ui.cleProjet===cle&&P.sequence===video;
+  if(!actif()||cible.projet_attendu&&cible.projet_attendu!==cle)return note('Rouvre le calendrier dans le projet choisi.',true);
+  try{
+    if(!await sauver(true))throw Error('Enregistre tes changements avant d’ouvrir le calendrier.');
+    const {ouvrirCalendrierPublication}=await import('./calendrier-publication.js');
+    if(!actif()||feuilleOuverte())return;
+    progPause();
+    await ouvrirCalendrierPublication({api,esc,ic,feuille,fermerFeuille,feuilleOuverte,actif,note,urlVideo,
+      lien:url=>NATIF?natif('ouvrir',{url}):window.open(url,'_blank','noopener'),
+      apercu:(id,piece)=>'/calendrier-media?'+new URLSearchParams({j:JETON,p:cle,f:FENETRE,id,piece}),
+      cible:{...cible,projet_attendu:cle,video_attendue:video},options,
+      essais:()=>ouvrirReels(cible,'calendrier'),
+      retour:()=>cible.video?PUB.ouvrir(cible.video,'partage'):null});
+  }catch(e){note(e.message,true);}
+}
+$('#b-calendrier').addEventListener('click',()=>ouvrirCalendrier());
 async function ouvrirReels(cible = {}, onglet = 'variante', legende = null) {
   const cle=ui.cleProjet, video=P?.sequence;
   const actif=()=>P && ui.cleProjet===cle && P.sequence===video;
@@ -5775,7 +5793,7 @@ async function ouvrirReels(cible = {}, onglet = 'variante', legende = null) {
     const {ouvrirReelsEssai}=await import('./reels-essai.js');
     if (!actif() || feuilleOuverte()) return;
     progPause();
-    await ouvrirReelsEssai({api,feuille,feuilleOuverte,fermerFeuille,esc,ic,note,actif,urlVideo,copierTexte,
+    await ouvrirReelsEssai({api,feuille,feuilleOuverte,fermerFeuille,esc,ic,note,actif,urlVideo,copierTexte,calendrier:ouvrirCalendrier,
       cible:{...cible,projet_attendu:cle,video_attendue:video},onglet,legende,
       creer:a=>changerSequencePreparee('/api/sequences/variante-reel',a),
       ouvrirLien:url=>NATIF?natif('ouvrir',{url}):window.open(url,'_blank','noopener'),
@@ -9578,10 +9596,12 @@ function feuillePublier(nom) {
   const treg = c.treg ?? {};
   const qui = nomIA();
   const infos = [x.duree ? dureeLisible(x.duree) : null, x.largeur ? ratioDe(x.largeur, x.hauteur) : null].filter(Boolean).join(' · ');
-  const f = feuille(`<h3>Publier</h3><p class="sous-titre">${qui} vérifie la vidéo, écrit le titre, la légende et les hashtags de chaque réseau, puis la publie avec Treg.</p>
+  const f = feuille(`<h3>Publier</h3><p class="sous-titre">Pour Instagram, choisis un essai ou un Reel classique. Tu peux fixer une date dans Dérush. Pour les réseaux cochés, ${qui} peut aussi préparer le texte et publier avec Treg sur ta demande.</p>
     <div class="pub-video">${vignetteVideo(x, 56)}<div><b>${esc(x.titre ?? 'Ta vidéo')}</b><small>${esc(infos)}</small></div></div>
     <div class="pub-reseaux">${Object.entries(RESEAUX_UI).map(([k, n]) => `<button class="pub-reseau${choix.has(k) ? ' actif' : ''}" data-reseau="${k}">${logo(k, 32)}<span><b>${n}</b><small>${esc(c.reseaux?.[k]?.aide ?? '')}</small></span><i class="coche">${ic('coche')}</i></button>`).join('')}</div>
-    <div class="re-mode" id="pub-ig"><p></p><button class="btn petit" data-mode-reel></button><button class="btn principal" data-essai>Préparer l’essai</button></div>
+    <div class="re-mode" id="pub-ig"><p></p><button class="btn petit" data-mode-reel></button>
+      <button class="btn" data-dater-reel>${ic('horloge')}Choisir une date sur Instagram</button>
+      <button class="btn principal" data-essai>Préparer l’essai</button></div>
     <div class="cx-qualite${choix.has('youtube') ? '' : ' cache'}" id="pub-visi"><span>Sur YouTube</span><div class="segmente">${[['unlisted', 'Non répertoriée'], ['public', 'Publique'], ['private', 'Privée']].map(([k, n]) => `<button data-visi="${k}"${k === visibilite ? ' class="actif"' : ''}>${n}</button>`).join('')}</div></div>
     <label class="champ"><span>Un mot pour ${qui} (facultatif)</span><textarea id="pub-consigne" rows="2" placeholder="Le ton, un appel à l’action, des hashtags à mettre, une mention…"></textarea></label>
     ${treg.pret && !treg.youtube ? `<p class="pub-treg attention" id="pub-yt-cle">${ic('attention')}<span>YouTube a besoin de ta clé Treg : le connecteur de ton compte Claude ne lui suffit pas.</span><button class="btn petit" data-guide-treg>Ajouter ma clé</button></p>` : ''}
@@ -9607,12 +9627,15 @@ function feuillePublier(nom) {
     const r = e.target.closest('[data-reseau]')?.dataset.reseau;
     if (r) { classique=false; if (choix.has(r)) choix.delete(r); else choix.add(r); prefs.ecrire('publier.reseaux', [...choix]); return maj(); }
     if (e.target.closest('[data-mode-reel]')) { classique=!classique;return maj(); }
-    if (e.target.closest('[data-essai]')) {
+    if (e.target.closest('[data-essai],[data-dater-reel]')) {
       try {
+        const dater=!!e.target.closest('[data-dater-reel]'),mode=classique?'classique':'essai';
         const liste=await api('GET','/api/publication/videos');
         const livraison=liste.videos.find(v=>v.nom===nom);
-        if(!livraison || liste.projet_attendu!==projet_attendu || !f.isConnected || !feuilleOuverte())throw Error('Rouvre la vidéo avant de préparer cet essai.');
+        if(!livraison || liste.projet_attendu!==projet_attendu || !f.isConnected || !feuilleOuverte() ||
+          !choix.has('instagram')||classique!==(mode==='classique'))throw Error('Rouvre la vidéo avant de préparer ce Reel.');
         fermerFeuille();
+        if(dater)return ouvrirCalendrier({video:nom,revision:livraison.revision,projet_attendu},{composer:true,mode});
         return ouvrirReels({video:nom,revision:livraison.revision,projet_attendu},'diffusion');
       } catch(err) { return note(err.message,true); }
     }
@@ -10757,6 +10780,7 @@ const miniatures = creerAtelierMiniatures({api, note, esc, ic, feuille, fermerFe
   connexions: () => feuilleConnexions()});
 const PUB = creerPublication({
   reels:ouvrirReels,
+  calendrier:ouvrirCalendrier,
   api, note, esc, ic, ill, logo, JETON, NATIF, natif, copierTexte, choisirSurOrdinateur,
   feuille: (html, large) => feuille(html, large), fermerFeuille: () => fermerFeuille(), feuilleOuverte: () => feuilleOuverte(),
   prefs: {lire: (k, d) => prefs.lire(k, d), ecrire: (k, v) => prefs.ecrire(k, v)},

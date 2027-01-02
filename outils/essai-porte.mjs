@@ -1916,6 +1916,17 @@ exports.renderFrames = async ({composition, serveUrl, outputDir, imageFormat, on
     essai('le brouillon Instagram se prépare sans conseiller et la deuxième demande garde le premier texte',
       [texteReel,gardeReel,relectureReel].every(r=>r?.plan?.moteur==='local' && r?.revision===cible.revision &&
         r.plan.reseaux.instagram?.legende===demandeTexte.legende_instagram && r.essai_instagram?.outil==='preparer_reels_essai'));
+    const calendrier=donneesDe(await ia.outil('lire_calendrier_publication',{}));
+    const brouillon={reference:calendrier.reference,lignes:[{...cible,local:(new Date().getFullYear()+1)+'-01-19T13:15'}]};
+    const refuse=await ia.outil('proposer_calendrier_publication',{...brouillon,confirmer:true});
+    const dateReel=donneesDe(await ia.outil('proposer_calendrier_publication',brouillon));
+    const dates=donneesDe(await ia.outil('lire_calendrier_publication',{}));
+    essai('MCP ajoute un brouillon d’essai au calendrier du projet. Aucun compte, chemin privé ni départ.',
+      refuse.isError&&dateReel.brouillons===1&&dateReel.programme===false&&dateReel.publie===false&&dates.peut_publier===false&&
+      dates.lignes.length===1&&dates.lignes[0].video===cible.video&&dates.lignes[0].mode==='essai'&&dates.lignes[0].etat==='brouillon'&&
+      !dates.instagram_relie&&!json(dates).includes(T)&&!json(dates).includes('billet'));
+    essai('MCP refuse le même lot sur une ancienne lecture du calendrier',
+      (await ia.outil('proposer_calendrier_publication',brouillon)).isError);
     const avantReel=await page();
     const planReel=donneesDe(await ia.outil('preparer_reels_essai',{}));
     const alternative={reference:planReel.reference,angle:'titre',titre:'Une cuisine ouverte',confirmer:true};

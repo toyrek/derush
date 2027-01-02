@@ -164,7 +164,7 @@ export async function ouvrirReelsEssai(o) {
       ${r.selection.length?`<p>Clique sur une date pour préparer la variante. Une même source revient le même jour, pendant quatre semaines. Rien n’est programmé.</p>
       <p>Les taux sont rapportés à 1 000 comptes touchés. Un tiret indique une valeur inconnue. ${signal}</p>`:''}
       ${r.import_possible?'<input type="file" id="re-fichier" accept=".json,application/json" hidden>':''}`;
-    actions.innerHTML=(r.import_possible?bouton('importer','Importer un relevé'):'')+(r.selection.length?bouton('copier','Copier le calendrier',true):'');
+    actions.innerHTML=(r.import_possible?bouton('importer','Importer un relevé'):'')+(r.selection.length?bouton('copier','Copier le calendrier'):'');
     dire(r.rythme?.heure === r.heure ? 'Heure habituelle de '+r.rythme.nombre+' des '+r.rythme.sur+' derniers Reels, arrondie à la demi-heure.' : '4 semaines · Heure modifiable');
   }
   function copierCalendrier(){
@@ -232,6 +232,8 @@ export async function ouvrirReelsEssai(o) {
     f.querySelectorAll('[data-onglet]').forEach(b=>b.setAttribute('aria-pressed',String(onglet===b.dataset.onglet)));
     dire();
     ({variante:montage,calendrier,resultats,diffusion:diffusion.dessiner})[onglet]();
+    if(o.calendrier&&['calendrier','diffusion'].includes(onglet))
+      actions.insertAdjacentHTML('beforeend',bouton('dates',onglet==='calendrier'?'Planifier les vidéos':'Choisir une date',true));
     corps.scrollTop=0;
   }
   async function relire(){
@@ -286,6 +288,13 @@ export async function ouvrirReelsEssai(o) {
     if(a==='fermer')return fermerFeuille();
     if(!valide())return dire('Le projet a changé. Rouvre les Reels d’essai.',true);
     if(a==='retour'){fermerFeuille();return o.retour();}
+    if(a==='dates'){
+      const legende=$('#re-legende')?.value??o.legende??r.legende;
+      const local=choisir?choisir.date+'T'+r.heure:undefined;
+      fermerFeuille();
+      return o.calendrier(cible,{legende,local,composer:!!cible.video,serie:onglet==='calendrier'&&!cible.video,
+        debut:r.debut,heure:r.heure});
+    }
     if(d.onglet){onglet=d.onglet;return dessiner();}
     if(d.angle){
       angle=d.angle;

@@ -69,6 +69,7 @@ export function creerPublication(o) {
         <div class="pa-titre"><b>Avant de publier</b><span id="pa-video"></span></div>
         <span class="espace"></span>
         <div class="segmente pa-onglets"><button data-onglet="analyse">${ic('eclair')}Note</button><button data-onglet="partage">${ic('publier')}Partage</button></div>
+        <button class="btn petit" data-pa="calendrier" title="Calendrier de publication">${ic('horloge')}Calendrier</button>
         <button class="btn petit" data-pa="miniature">${ic('image')}Miniature</button>
         <span class="espace"></span>
         <button class="icone-btn" data-pa="fermer" title="Fermer (Échap)">${ic('fermer')}</button>
@@ -375,6 +376,7 @@ export function creerPublication(o) {
         ${aPublier.includes('instagram') ? `<div class="re-mode">
           <p>${essai&&longue()?'Prépare un extrait court du film pour un Reel d’essai.':essai?'<b>Reel d’essai conseillé</b><br>Instagram seul, d’abord auprès de non-abonnés. Les autres réseaux restent en attente.':'<b>Reel classique</b><br>Visible aussi par les abonnés. Le bouton de publication concerne tous les réseaux cochés.'}</p>
           <button class="btn petit" data-pa="mode-reel">${essai?'Choisir le Reel classique':'Revenir à l’essai'}</button>
+          ${!longue()?'<button class="btn" data-pa="dater-reel">Choisir une date sur Instagram</button>':''}
           ${essai&&!longue()?'<button class="btn principal" data-pa="diffusion-reel">Préparer l’essai</button>':''}</div>`:''}
         <div class="pp-actions">
           <button class="btn" data-pa="copier-rapport" title="Le plan de chaque réseau (et l’analyse) en texte, pour publier toi-même ou le garder">${ic('copier')}Tout copier</button>
@@ -496,10 +498,10 @@ export function creerPublication(o) {
     const x = ficheActive();
     if (a === 'fermer') return fermer();
     if (a === 'mode-reel') {S.classique=!S.classique;return rendre(true);}
-    if (a === 'variante-reel' || a === 'diffusion-reel') {
+    if (a === 'variante-reel' || a === 'diffusion-reel' || a === 'calendrier' || a === 'dater-reel') {
       const cible = cibleFilm(S.video);
       try {
-        const essai=a==='diffusion-reel';
+        const essai=a==='diffusion-reel',mode=S.classique?'classique':'essai';
         if(essai && (S.classique || !S.choix.has('instagram')))return;
         if (S.onglet==='partage' && x) enregistrer();
         const derniere = numero;
@@ -508,7 +510,10 @@ export function creerPublication(o) {
         if(essai && (S.classique || !S.choix.has('instagram')))return;
         const ig = S.plan?.plan?.reseaux?.instagram;
         const legende = ig ? [ig.legende,ig.hashtags?.join(' ')].filter(Boolean).join('\n\n') : '';
+        if(a==='dater-reel'&&(!S.choix.has('instagram')||mode!==(S.classique?'classique':'essai')))return;
         fermer(true);
+        if(a==='dater-reel')return o.calendrier(cible,{legende:legende||undefined,composer:true,mode});
+        if(a==='calendrier')return o.calendrier(cible,{legende:legende||undefined});
         return o.reels(cible,a==='diffusion-reel'?'diffusion':'variante',legende);
       } catch(e) { return note(e.message,true); }
     }

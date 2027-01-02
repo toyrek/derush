@@ -1,5 +1,12 @@
 # Dérush — ce qui est nouveau, version après version
 
+**16.6.0 — Calendrier de publication.** Choisis quand Dérush publiera tes Reels sur Instagram.
+
+- Depuis le montage, ouvre **Outils → Calendrier de publication**. Place un Reel ou quatre variantes d’un même sujet, une par semaine. Retrouve aussi tes dates dans **Avant de publier**.
+- Relie ton compte professionnel avec Treg. Vérifie la vidéo, la légende, la couverture et le compte avant de confirmer. Le mode **Essai** garde le partage à tous désactivé. Les Reels classiques se valident séparément.
+- Garde Dérush ouvert et l’ordinateur éveillé et connecté. Tu peux déprogrammer plusieurs dates ensemble. Si un créneau est dépassé de plus de cinq minutes, Dérush te laisse choisir une autre heure.
+- Les agents IA peuvent proposer des brouillons au calendrier. Tu gardes la validation dans Dérush. Les dates YouTube, TikTok et LinkedIn servent à préparer tes publications manuelles.
+
 **16.5.0 — Effets spéciaux avec Higgsfield.** Retouche une zone de ton rush ou crée un plan de raccord.
 
 - Clique sur **VFX** dans un rush ou sur **Effets spéciaux · Higgsfield** dans l’inspecteur. Délimite le passage, joins tes photos de référence et indique la zone à préserver.

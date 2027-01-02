@@ -354,7 +354,12 @@ async function interfaceReels(P,video,maison){
     strategie:{resume:'Une rencontre.',ordre:['instagram'],premier_reseau:'instagram',apres:[]},a_eviter:[],
     reseaux:{instagram:{legende:'Une rencontre en cuisine',hashtags:['#recette'],moment:{},couverture:{},conseils:[]}}}));
   const ctx={P:essai,app:false,natif:false,file:new FileDAttente(),projetVivant:d=>path.resolve(d)===essai.racine?essai:null};
-  const {serveur}=await demarrerServeur(ctx,{port:0});
+  const {creerCalendrier}=await import('../lib/calendrier-publication.mjs');
+  const calendrier=creerCalendrier({support:path.join(T,'dates'),connexion:()=>({
+    profil:async()=>({id:'123456789012345',nom:'atelier.test'}),quota:async()=>({utilise:0,limite:50}),
+    confirmerCompte:async()=>{}
+  }),ouvrir:async()=>{throw Error('Transfert interdit pendant cet essai.');}});
+  const {serveur}=await demarrerServeur(ctx,{port:0,calendrier:{...calendrier,signe:()=>{}}});
   const base='http://127.0.0.1:'+serveur.address().port;
   const port=await portLibreIci();
   const fenetre=spawn(chrome,['--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking',
@@ -533,6 +538,44 @@ async function interfaceReels(P,video,maison){
     assert.deepEqual(await js('window.simulation.map(x=>x.action)'),['verifier','verifier','verifier','publier']);
     assert.deepEqual(await js('window.simulation.at(-1)'),{action:'publier',mode:'essai',partage_auto:false,
       compte:'atelier',billet:'verification-3',legende:'Nouvelle légende',confirmer:true});
+    await action('fermer');
+    await ouvrir('partage');
+    await attendre(q('[data-pa="dater-reel"]'));
+    await clic('[data-pa="dater-reel"]');
+    const boutonDate=n=>'[data-calpub="'+n+'"]';
+    const commande=n=>clic(boutonDate(n));
+    const dates=()=>calendrier.consulter(essai,{details:false}).lignes;
+    await attendre(q('#calpub-mode'));
+    assert.equal(await js(q('#calpub-mode')+'.value'),'essai');
+    assert.equal(await js(q('#calpub-legende')+'.value'),'Mes dernières corrections\n\n#recette');
+    await commande('enregistrer');
+    await attendre(q('[data-choix]:checked'));
+    assert.equal(dates().length,1);assert.equal(dates()[0].etat,'brouillon');
+    await commande('relire');await attendre(q('#calpub-cle'));
+    await saisir('#calpub-cle','mot-de-test-local-calendrier');
+    await commande('verifier');await attendre(q('#calpub-accord-cle'));
+    await commande('relier');
+    assert.equal(dates()[0].etat,'brouillon');
+    assert.equal(calendrier.consulter(essai,{details:false}).compte,null);
+    await clic('#calpub-accord-cle');await commande('relier');
+    await attendre(q('[data-choix]:checked'));
+    await commande('relire');await attendre(q('#calpub-accord'));
+    assert(await js(q(boutonDate('programmer'))+'.disabled'));
+    assert.equal(dates()[0].etat,'brouillon');
+    await clic('#calpub-accord');await commande('programmer');
+    await attendre(q('[data-etat="programme"]'));
+    assert.equal(dates()[0].etat,'programme');
+    await commande('deprogrammer-lot');
+    assert(await js(q(boutonDate('confirmer-retrait'))+'.disabled'));
+    await commande('cocher-retrait');await commande('confirmer-retrait');
+    await attendre(q('[data-etat="brouillon"]'));
+    assert.equal(dates()[0].etat,'brouillon');
+    await commande('fermer');
+    await clic('#b-calendrier');await attendre(q(boutonDate('serie')));
+    await commande('serie');
+    assert.equal(await js('document.querySelectorAll("[data-version]").length'),4);
+    await commande('fermer');
+    console.log('✓ Calendrier dans la fenêtre, conservation du texte, deux accords, déprogrammation et série.');
     assert.equal(await js('window.envois.length'),0);
     assert.deepEqual(erreurs,[]);
     console.log('✓ Fenêtre, calendrier, suivi, création réelle, Impact et diffusion sans envoi');

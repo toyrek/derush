@@ -1,0 +1,143 @@
+/* Le calendrier reste dans la fenêtre du montage. */
+.feuille.large.calpub-dates {
+  --ca-fond:var(--panneau-2);--ca-champ:#090b0f55;--ca-positif:#78dbb2;--ca-actif:#8fc4ff;
+  width:min(1040px,calc(100vw - 32px));height:min(768px,calc(100dvh - 40px));
+  max-height:calc(100dvh - 40px);padding:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+  overflow:hidden;background:var(--fenetre);color:var(--texte);font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums;
+}
+.calpub-dates * {box-sizing:border-box}
+.calpub-dates [hidden]{display:none!important}
+.calpub-aide{margin:12px 0;color:var(--dim);font-size:13px}
+.calpub-aide summary{color:var(--texte);font-weight:550}
+.calpub-aide ol{padding-left:22px}
+.calpub-aide li{margin-block:6px}
+.calpub-tete,.calpub-pied,.calpub-barre,.calpub-actions,.calpub-mois-tete,.calpub-outils,.calpub-raccourcis,.calpub-legende,.calpub-compte,.calpub-date {
+  display:flex;align-items:center;gap:10px;
+}
+.calpub-tete,.calpub-pied{padding:16px 21px;flex-wrap:wrap}
+.calpub-tete{border-bottom:1px solid var(--ligne-forte)}
+.calpub-dates .calpub-tete h3{margin:0;font:650 20px/1.3 var(--titre);letter-spacing:-.03em}
+.calpub-dates h4{margin:0;font:650 19px/1.35 var(--titre);letter-spacing:-.02em}
+.calpub-dates p{margin:7px 0 12px;color:var(--dim);line-height:1.48}
+.calpub-dates small,.calpub-dates [data-calpub-zone]{display:block;color:var(--dim);font-size:12px;line-height:1.45}
+.calpub-tete>div:first-child,.calpub-barre>div,.calpub-pied>[role=status]{flex:1 1 155px;min-width:0}
+.calpub-tete .calpub-compte{min-width:0}
+.calpub-dates .btn,.calpub-dates .icone-btn{flex-shrink:0}
+.calpub-pied{border-top:1px solid var(--ligne-forte);padding-block:13px}
+.calpub-pied>[role=status]{font-size:12.5px;color:var(--dim);line-height:1.45;overflow-wrap:anywhere}
+.calpub-dates .calpub-erreur{color:#ffb092}
+.calpub-actions,.calpub-outils,.calpub-raccourcis,.calpub-legende{flex-wrap:wrap;gap:7px}
+.calpub-corps{min-height:0;overflow:auto;overscroll-behavior:contain}
+.calpub-vue{display:grid;grid-template-columns:284px minmax(0,1fr);height:100%;min-height:0}
+.calpub-mois{min-width:0;overflow:auto;padding:21px 18px;background:var(--panneau);border-right:1px solid var(--ligne)}
+.calpub-mois-tete{justify-content:space-between;margin-bottom:12px}
+.calpub-mois-tete b,.calpub-barre h4,.calpub-flux h5,.calpub-serie small{display:block}
+.calpub-mois-tete b::first-letter,.calpub-barre h4::first-letter,.calpub-flux h5::first-letter,.calpub-serie small::first-letter{text-transform:uppercase}
+.calpub-mois button:not(.btn),.calpub-ligne button{
+  padding:0;border:1px solid transparent;color:inherit;background:transparent;box-shadow:none;
+}
+.calpub-mois-tete button:not(.btn){font-size:23px;border-radius:8px;width:30px;height:30px;line-height:1}
+.calpub-grille{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
+.calpub-grille>span{padding:4px 0;color:var(--dim-2);font-size:11px;font-weight:600}
+.calpub-grille>button:not(.btn){position:relative;font-size:13px;aspect-ratio:1;border-radius:9px;padding-bottom:4px}
+.calpub-grille>button.calpub-hors:not(.btn){color:var(--dim-2)}
+.calpub-grille>button[aria-current]:not(.btn){border-color:var(--action);color:var(--action);font-weight:680}
+.calpub-mois button:not(.btn):hover,.calpub-ligne button:hover,.calpub-a-relire summary:hover{background:#ffffff0b}
+.calpub-grille>button[aria-pressed=true]:not(.btn){background:var(--choix,#ff876f22);border-color:var(--action)}
+.calpub-mois i{width:5px;height:5px;flex:none;display:inline-block;border-radius:50%}
+.calpub-grille i{position:absolute;bottom:2px;left:calc(50% - 2.5px)}
+.calpub-propose{background:var(--action)}.calpub-actif{background:var(--ca-actif)}.calpub-fait{background:var(--ca-positif)}.calpub-incident{background:#ffc772}
+.calpub-legende{gap:7px 12px;font-size:11px;color:var(--dim);padding:14px 0}
+.calpub-legende span{display:inline-flex;align-items:center;gap:5px}
+.calpub-rythme{margin-top:22px;border-top:1px solid var(--ligne-forte);padding:18px 0 0}
+.calpub-rythme p{font-size:13px}
+.calpub-rythme .btn{margin-bottom:5px}
+.calpub-programme{min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden;padding:0 20px}
+.calpub-barre{padding:19px 0 12px;flex-wrap:wrap}
+.calpub-outils{padding:0 0 13px;border-bottom:1px solid var(--ligne)}
+.calpub-outils [data-calpub="actualiser"]{margin-left:auto}
+.calpub-flux{overflow:auto;overscroll-behavior:contain;min-height:0;padding:0 5px 16px 0}
+.calpub-dates .calpub-flux h5{font-size:12px;font-weight:600;letter-spacing:.015em;padding:15px 0 6px;color:var(--dim);margin:0}
+.calpub-ligne{display:grid;grid-template-columns:22px minmax(0,1fr);gap:5px;align-items:center;padding:2px 0}
+.calpub-dates input[type=checkbox]{appearance:auto;width:17px;height:17px;margin:0 0 0 2px;flex:none;accent-color:var(--action)}
+.calpub-ligne>button{display:grid;text-align:left;align-items:center;grid-template-columns:49px 35px minmax(0,1fr) auto 12px;
+  min-width:0;width:100%;gap:11px;border-radius:11px;padding:8px 11px;background:var(--panneau-2)}
+.calpub-ligne:has(input:checked)>button{border-color:var(--action);background:var(--choix,#ff876f22)}
+.calpub-ligne time{font-weight:620;font-size:14px}
+.calpub-ligne button>span:last-child{font-size:21px;color:var(--dim)}
+.calpub-image{flex:none;display:grid;place-items:center;overflow:hidden;border-radius:5px;height:52px;width:34px;background:#090a0d;color:var(--dim)}
+.calpub-image img{display:block;object-fit:cover;height:100%;width:100%}
+.calpub-sujet{min-width:0}
+.calpub-sujet>b,.calpub-sujet>small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.calpub-sujet b{font-size:14px;margin-bottom:4px}
+.calpub-etat{display:inline-flex;justify-self:start;align-items:center;white-space:nowrap;font-size:11px;font-weight:630;line-height:1.4;
+  color:var(--action);border-radius:8px;background:#ff876f14;padding:4px 8px}
+.calpub-etat:is([data-etat="programme"],[data-etat="envoi"],[data-etat="preparation"],[data-etat="pret"]){color:var(--ca-actif);background:#519dff1a}
+.calpub-etat[data-etat="publie"]{color:var(--ca-positif);background:#65d5ab1a}
+.calpub-etat:is([data-etat="bloque"],[data-etat="incertain"],[data-etat="manque"]){color:#ffca88;background:#edaa4d21}
+.calpub-vide{text-align:center;padding:52px 25px;max-width:470px;margin:auto}
+.calpub-vide>.ic,.calpub-edition aside>.ic{width:44px;height:44px;color:var(--action);margin-bottom:15px}
+.calpub-contenu,.calpub-edition{max-width:790px;margin:0 auto;padding:24px 28px 30px;overflow-wrap:anywhere}
+.calpub-contenu{max-width:690px}
+.calpub-edition{display:grid;grid-template-columns:minmax(160px,.68fr) minmax(0,1.3fr);gap:26px;max-width:960px}
+.calpub-edition aside{display:flex;flex-direction:column;align-items:center;gap:10px}
+.calpub-dates video{display:block;width:100%;max-height:min(480px,59vh);aspect-ratio:9/16;border-radius:14px;background:#060709;object-fit:contain}
+.calpub-edition section,.calpub-contenu{min-width:0}
+.calpub-edition h4{margin:8px 0}
+.calpub-dates label{display:grid;min-width:0;gap:5px;font-weight:560;font-size:13px;margin:13px 0 0;color:var(--texte)}
+.calpub-dates :is(input:not([type=checkbox]),select,textarea){
+  width:100%;min-width:0;max-width:100%;height:auto;margin:0;padding:9px 10px;
+  border:1px solid var(--ligne-forte);border-radius:9px;background:var(--ca-champ);color:var(--texte);
+  font:400 14px/1.35 var(--ui);color-scheme:dark;white-space:normal;
+}
+.calpub-dates select{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.calpub-dates .calpub-outils select{width:auto;padding:6px 9px;font-size:13px}
+.calpub-dates textarea{resize:vertical;min-height:95px;white-space:pre-wrap;user-select:text}
+.calpub-dates option{background:var(--carte);color:var(--texte)}
+.calpub-dates label.calpub-case{display:flex;align-items:flex-start;gap:9px;line-height:1.55;font-weight:500;cursor:default}
+.calpub-case input{margin-top:2px!important}
+.calpub-date{align-items:flex-start;flex-wrap:wrap}
+.calpub-date label{flex:1 1 132px}
+.calpub-texte{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;line-height:1.55;background:var(--ca-champ);border-radius:10px;padding:13px;margin:12px 0}
+.calpub-bloc{background:var(--ca-fond);border-radius:12px;padding:15px;margin:16px 0 10px}
+.calpub-bloc p:last-child{margin-bottom:0}
+.calpub-serie{margin:20px 0}
+.calpub-serie label{display:grid;grid-template-columns:190px minmax(0,1fr);gap:12px;align-items:center;padding-top:12px;border-top:1px solid var(--ligne)}
+.calpub-serie small{color:var(--dim);font-weight:420}
+.calpub-a-relire details{border:1px solid var(--ligne-forte);border-radius:11px;overflow:hidden;margin-bottom:8px}
+.calpub-a-relire summary{list-style:none;padding:10px 12px;display:flex;align-items:center;gap:13px}
+.calpub-a-relire summary::after{content:'+';font-size:19px;margin-left:auto}
+.calpub-a-relire details[open] summary::after{content:'−'}
+.calpub-revoir{display:grid;grid-template-columns:145px minmax(0,1fr);gap:16px;font-size:13px;padding:14px;border-top:1px solid var(--ligne)}
+.calpub-dates :is(button,input,select,summary,textarea):focus-visible{outline:2px solid var(--action);outline-offset:-2px}
+.calpub-dates[aria-busy=true]{cursor:progress}
+.calpub-dates[aria-busy=true] .calpub-actions{opacity:.55}
+@media(max-width:850px){
+  .calpub-vue{grid-template-columns:235px minmax(0,1fr)}
+  .calpub-mois,.calpub-programme{padding-inline:12px}
+  .calpub-ligne>button{grid-template-columns:39px 30px minmax(0,1fr) auto;gap:6px;padding:6px}
+  .calpub-ligne button>span:last-child{display:none}
+  .calpub-tete,.calpub-pied{padding:12px}
+  .calpub-ligne .calpub-image{width:28px;height:44px}
+  .pub-atelier .pa-barre [data-pa="miniature"],.pub-atelier .pa-barre [data-pa="calendrier"]{font-size:0;gap:0}
+  .pub-atelier .pa-barre [data-pa="miniature"] .ic,.pub-atelier .pa-barre [data-pa="calendrier"] .ic{width:17px;height:17px}
+}
+@media(max-width:700px){
+  .feuille.large.calpub-dates{width:calc(100vw - 14px);height:calc(100dvh - 18px);max-height:calc(100dvh - 18px)}
+  .calpub-vue{display:block;height:auto}
+  .calpub-mois{border-bottom:1px solid var(--ligne);border-right:none;padding-block:12px}
+  .calpub-mois .calpub-grille{max-width:420px;margin:auto}
+  .calpub-mois .calpub-grille>button{aspect-ratio:auto;height:31px}
+  .calpub-rythme{padding:12px 0 0;margin-top:12px}
+  .calpub-rythme b,.calpub-rythme p{display:none}
+  .calpub-actions .btn{max-width:100%;white-space:normal}
+  .calpub-tete .calpub-compte{max-width:100%}
+  .calpub-ligne>button{grid-template-columns:40px 32px minmax(0,1fr)}
+  .calpub-ligne .calpub-etat{grid-column:3}
+  .calpub-image,.calpub-ligne time{grid-row:span 2}
+  .calpub-edition,.calpub-revoir,.calpub-serie label{grid-template-columns:minmax(0,1fr);gap:10px}
+  .calpub-edition,.calpub-contenu{padding:16px}
+  .calpub-dates video{width:auto;max-width:100%;max-height:31vh;margin:auto}
+  .calpub-programme,.calpub-flux{overflow:visible}
+  .calpub-tete .btn.petit{max-width:100%;overflow:hidden}
+}

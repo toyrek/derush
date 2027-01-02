@@ -1,6 +1,6 @@
 ---
 name: derush-reels-essai
-description: Proposer une version alternative d’un Reel Instagram, exploiter les résultats du compte et comparer les abonnements à 24 h et 72 h. Pour le montage, l’analyse et le plan de partage. Aucun envoi.
+description: Proposer des variantes de Reel Instagram, placer les brouillons dans le calendrier de Dérush et comparer les abonnements à 24 h et 72 h. Pour le montage, l’analyse et le plan de partage. Aucun envoi depuis la compétence.
 ---
 
 # Reels d’essai sur Instagram
@@ -33,6 +33,10 @@ Avec les outils MCP disponibles, `preparer_reels_essai` lit la timeline ou la li
 ## Calendrier et mesure
 
 Sur quatre semaines, propose A1 à G1 puis A2 à G2 et ainsi de suite jusqu’à G4. Une version par jour à heure locale fixe, même source le même jour de la semaine. Le calendrier est une proposition.
+
+Une fois les vidéos livrées, propose à la personne de placer les variantes dans **Outils → Calendrier de publication**. Si elle le demande, lis `lister_livraisons` et `lire_calendrier_publication`. Utilise `proposer_calendrier_publication` avec la `reference` de ce calendrier et les `lignes` de ce projet. Chaque ligne reprend `video`, `revision`, `mode` réglé sur `essai` et `local` au format `AAAA-MM-JJTHH:MM` dans le fuseau indiqué. Garde la même heure locale d’une semaine à la suivante. Vérifie les dates après chaque lot. Si la connexion se coupe, relis d’abord les brouillons pour éviter un doublon.
+
+Indique clairement les dates à valider, les dates programmées et les publications confirmées. Ne demande jamais de clé. Seule la personne relie son compte, relit la sélection et confirme dans Dérush. Rappelle-lui que la diffusion a besoin de Dérush ouvert et de l’ordinateur éveillé et connecté.
 
 Si on te demande un brouillon dans Dérush, appelle `preparer_plan_partage` sur le MP4 choisi et sa révision avec `local: true`, `reseaux: ["instagram"]` et `legende_instagram`. Conserve les crédits et les mentions utiles. Relis le résultat. Un plan existant est conservé.
 
