@@ -40,7 +40,7 @@ Les paquets Debian eux-mêmes : [AMD64 · .deb](https://github.com/toyrek/derush
 > curl -fsSL https://github.com/toyrek/derush/releases/latest/download/Derush-macOS.sh | sh
 > ```
 
-**Version 16.6.1** · [Effets spéciaux avec Higgsfield](docs/HIGGSFIELD.md) · [Tester et programmer des Reels sur Instagram](docs/REELS-ESSAI.md) · [Donner une routine à ton agent IA](docs/CONNECTEUR.md#les-routines) · [Animer une mascotte en 3D](docs/MANUEL.md#demander-une-animation) · [Choisir où enregistrer sa vidéo](docs/MANUEL.md#exporter-et-choisir-où-ranger-ta-vidéo) · [Vidéo longue pour YouTube](docs/VIDEO-LONGUE.md) · [Nouveautés](docs/NOUVEAUTES.md) · [Dernière version publiée](https://github.com/toyrek/derush/releases/latest) · [Mettre à jour](#mettre-à-jour) · [Signaler un problème](https://github.com/toyrek/derush/issues)
+**Version 16.7.0** · [Effets spéciaux avec Higgsfield](docs/HIGGSFIELD.md) · [Tester et programmer des Reels sur Instagram](docs/REELS-ESSAI.md) · [Donner une routine à ton agent IA](docs/CONNECTEUR.md#les-routines) · [Animer une mascotte en 3D](docs/MANUEL.md#demander-une-animation) · [Choisir où enregistrer sa vidéo](docs/MANUEL.md#exporter-et-choisir-où-ranger-ta-vidéo) · [Vidéo longue pour YouTube](docs/VIDEO-LONGUE.md) · [Nouveautés](docs/NOUVEAUTES.md) · [Dernière version publiée](https://github.com/toyrek/derush/releases/latest) · [Mettre à jour](#mettre-à-jour) · [Signaler un problème](https://github.com/toyrek/derush/issues)
 
 [![Aperçu animé du trailer de lancement de Dérush](.github/medias/trailer-derush-apercu.gif)](.github/medias/trailer-derush.mp4?raw=true)
 
@@ -77,6 +77,7 @@ Dans **Connexions**, choisis **Codex avec ChatGPT**, **Claude Code** ou **Gemini
 | Tu veux… | Dans Dérush |
 | --- | --- |
 | Repérer les paroles, les réactions et les plans de coupe | **Médias → Dérusher → Planche** pour comparer les passages. |
+| Garder le sujet et [changer le décor](docs/ESSAI-VFX-CANAPE.md) | **VFX → Conseils** compare le calcul local et les modèles Higgsfield. Dans **Budget**, limite chaque plan et le projet. |
 | Enregistrer une voix à distance | **Studio voix** pour préparer les phrases et envoyer un lien à la personne qui les lit. |
 | Travailler depuis ton téléphone ou un agent IA | **Téléphone** pour le suivi ou **Connexions** pour le pilotage par MCP et les dossiers autorisés. |
 | Confier une vidéo régulière à ton agent IA | **Connexions → Routines** : ton agent prépare et lance la vidéo du jour, et Dérush retient les rushes déjà utilisés. |

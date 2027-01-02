@@ -96,6 +96,9 @@ try {
   const bilan=await donnees('etat_montage_distance',{reference});
   egal(bilan.importation.etat,'transmis');
   egal(bilan.rushes,1);
+  egal(bilan.effets.mode,'intelligent');
+  ok(!JSON.stringify(bilan.effets).includes('chemin'));
+  egal(bilan.effets.action,null);
   egal(demandes.length,1);
   egal(demandes[0].niveau,'max');
   ok(demandes[0].consigne.includes('préparatifs'));

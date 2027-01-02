@@ -379,7 +379,11 @@ Ce que tu poses ici, Claude le reçoit et le garde, sauf si tu lui demandes autr
 
 ## Retoucher un rush avec Higgsfield
 
-Sélectionne un passage vidéo et clique sur **VFX**, ou ouvre **Effets spéciaux · Higgsfield** dans l’inspecteur du plan. Trace la zone à modifier et, si nécessaire, une zone à protéger. Tu peux aussi partir d’une proposition du monteur ou créer un nouveau plan.
+Sélectionne un passage vidéo et clique sur **VFX**, ou ouvre **Effets spéciaux · Higgsfield** dans l’inspecteur du plan. Le mode **Intelligent** est actif par défaut. Dans **Conseils**, décris l’effet ou reprends les besoins du storyboard. Compare le résultat attendu, les risques et le coût de plusieurs essais.
+
+Dans **Sur cet ordinateur**, tu peux notamment [changer le décor en gardant la personne et le canapé](ESSAI-VFX-CANAPE.md), masquer une plaque ou ajuster la lumière. Pour commencer sans service vidéo, choisis **Budget → Local uniquement**. Les modèles locaux facultatifs demandent un téléchargement initial. Dans **Mes rendus**, choisis **Zone**, trace un rectangle puis clique sur **Contrôler** pour comparer un détail avec l’original.
+
+Si un effet Higgsfield apporte un gain utile, tu peux partir d’une proposition du monteur ou créer un plan. Vérifie le cadrage envoyé, notamment les personnes visibles. Dans **Budget**, fixe des plafonds pour chaque plan et pour le projet. Le connecteur MCP permet au monteur de voir ces limites, de calculer en local et de demander ton accord dans la fenêtre. Il ne valide aucun achat.
 
 Vérifie la copie muette, les photos et le texte avant de les envoyer. **Envoyer et obtenir le prix** transfère ces éléments à Higgsfield. Le clic suivant confirme le coût affiché en dollars avec ta clé API ou en crédits avec ton compte. Les raccords de couleur, de contour et de position se reprennent ensuite sur ton ordinateur. Le [guide Higgsfield](HIGGSFIELD.md) explique la connexion, la comparaison et la pose d’un calque muet sur le plan d’origine.
 

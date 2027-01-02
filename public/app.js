@@ -9090,7 +9090,7 @@ function sectionHollywood(d) {
 function ouvrirEffetsHiggsfield(options) {
   feuilleHiggsfield(options).catch(err=>note(err.message,true));
 }
-async function feuilleHiggsfield({plan,rush,idee,connexion=false}={}) {
+async function feuilleHiggsfield({plan,rush,idee,connexion=false,conseils=false}={}) {
   const projet=P, video=P?.sequence, espace=P?.espace, cle=ui.cleProjet;
   const courant=()=>P===projet && P?.sequence===video && P?.espace===espace && cle===ui.cleProjet;
   if (P) arreterLecture();
@@ -9107,13 +9107,13 @@ async function feuilleHiggsfield({plan,rush,idee,connexion=false}={}) {
     fin:idee ? idee.debut+idee.secondes : plan?.sortie ?? (ui.src.id===id ? ui.src.sortie : null)
   } : null;
   // Le son reste sur le plan d’origine. La retouche est un calque ordinaire que l’on peut retirer ou annuler.
-  function poser(idMedia,cible) {
+  function poser(idMedia,cible,nomEffet='Higgsfield') {
     if (!courant() || !media(idMedia) || !cible) throw new Error('Le montage a changé. Rouvre le plan.');
     const s=sequence(P).segs.find(x=>x.it.id===cible.plan);
     if (!s || JSON.stringify(s)!==cible.signature) throw new Error('Ce plan a changé. Rouvre le montage.');
     modifier(()=>{
       const couche={id:nouvelId(P,'S'),media:idMedia,entree:0,sortie:Math.min(cible.duree,media(idMedia).duree),debut:cible.debut,
-        titre:'Higgsfield · '+s.it.id,notes:'',cadre:'plein',son:{actif:false,gain_db:0,version:'original',avant_s:0,apres_s:0}};
+        titre:nomEffet+' · '+s.it.id,notes:'',cadre:'plein',son:{actif:false,gain_db:0,version:'original',avant_s:0,apres_s:0}};
       if (s.it.couleur) couche.couleur={...s.it.couleur};
       P.superpositions.push(couche);
       ui.sel={type:'dessus',id:couche.id};
@@ -9122,7 +9122,7 @@ async function feuilleHiggsfield({plan,rush,idee,connexion=false}={}) {
     note('Retouche posée par-dessus le plan. Le son original est conservé.');
   }
   return ouvrirHiggsfield({feuille, fermerFeuille, api, esc, urlMedia, retour:feuilleConnexions,
-    projet, cle, courant, selection, idee, connexion, poser, segments:()=>courant() && P ? sequence(P).segs : [],
+    projet, cle, courant, selection, idee, connexion, conseils, poser, segments:()=>courant() && P ? sequence(P).segs : [],
     rafraichir:rafraichirMedias, jeton:JETON, fenetre:FENETRE});
 }
 async function feuilleConnexions() {
@@ -10324,9 +10324,17 @@ async function rafraichirMedias() {
   const r = await api('GET', '/api/file');
   const avantFile = SRV.file;
   SRV.file = r.file;
-  if (r.idee_higgsfield && ui.ideeHiggsfieldVue!==r.idee_higgsfield) {
+  if (r.idee_higgsfield && ui.ideeHiggsfieldVue!==r.idee_higgsfield && !feuilleOuverte()) {
     ui.ideeHiggsfieldVue=r.idee_higgsfield;
-    if (!feuilleOuverte()) note('Une proposition de ton monteur est prête dans Habiller → Effets → Higgsfield → Propositions.');
+    ui.conseilEffetsVu=r.conseil_effets?.cle;
+    const projet=P,video=P?.sequence;
+    note('Proposition VFX prête. Vérifie le transfert puis le prix dans Dérush.',false,false,
+      {nom:'Examiner',faire:()=>{if(P===projet&&P?.sequence===video)ouvrirEffetsHiggsfield({idee:r.idee_higgsfield});}});
+  } else if (P && r.conseil_effets && ui.conseilEffetsVu!==r.conseil_effets.cle && !feuilleOuverte()) {
+    ui.conseilEffetsVu=r.conseil_effets.cle;
+    const projet=P,video=P.sequence;
+    note(r.conseil_effets.local?'Des effets sont possibles sur cet ordinateur.':'Des effets ont été repérés. Compare les options locales et le budget avant tout envoi.',false,false,
+      {nom:'Voir les plans',faire:()=>{if(P===projet&&P.sequence===video)ouvrirEffetsHiggsfield({conseils:true});}});
   }
   majBandeOeil(r.oeil ?? null);
   if (r.miniatures && ui.miniaturesVues !== r.miniatures.lot) {

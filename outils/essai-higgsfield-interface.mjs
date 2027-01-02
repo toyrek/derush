@@ -25,6 +25,7 @@ const {demarrerServeur}=await import('../lib/serveur.mjs');
 const {sonder}=await import('../lib/medias.mjs');
 const file=new FileDAttente();
 const accueil=process.argv.includes('--accueil'),montage=process.argv.includes('--montage'),compact=process.argv.includes('--compact');
+const intelligent=montage&&process.argv.includes('--intelligent');
 const origineFetch=globalThis.fetch;
 let idee;
 let serveur;
@@ -83,6 +84,7 @@ try {
   const capture=nom=>env.DERUSH_ESSAI_CAPTURES?{capture:path.join(env.DERUSH_ESSAI_CAPTURES,'hf-'+nom+'.png')}:{attendre:10};
   const valeur=(nom,v)=>({js:'(()=>{const e=document.querySelector(".hf-pilote [name='+nom+']");e.value='+JSON.stringify(v)+';e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}))})()'});
   const coord=p=>'(()=>{const r=document.querySelector(".hf-pilote video")?.getBoundingClientRect();return r&&{x:r.x+r.width*'+p+',y:r.y+r.height*'+p+'}})()';
+  const triangle={js:'(()=>{const e=document.querySelector(".hf-pilote [data-surface]"),r=e.getBoundingClientRect();for(const [x,y] of [[.33,.25],[.52,.25],[.46,.57]])e.dispatchEvent(new PointerEvent("pointerdown",{clientX:r.x+r.width*x,clientY:r.y+r.height*y,button:0,bubbles:true}))})()'};
   // Toutes les sorties sont interceptées dans la fenêtre jetable, y compris le lien direct et la console API.
   const intercepterLiens={js:`(() => {
     const origine=window.fetch;
@@ -104,6 +106,85 @@ try {
     voir('document.querySelector(".hf-pilote video")?.readyState>=2'),
     capture('accueil'),{js:'document.querySelector(".hf-pilote [data-importer]")?.hidden',dire:'Transfert verrouillé'},
     clic('.hf-pilote [data-fermer]'),voir('!!document.querySelector("#voile.cache")')
+  ] : intelligent ? [
+    voir('window.derush?.projet()?.medias?.length===2'),{attendre:750},
+    {js:'window.derush.aller(.75);window.derush.selectionner("P1")'},
+    voir('document.querySelector("[data-act=higgsfield] .l-higgsfield img")?.naturalWidth>0'),
+    {js:'document.querySelector("[data-act=higgsfield]").click()'},
+    voir('document.querySelector(".hf-pilote video")?.readyState>=2 && document.querySelector(".hf-pilote [name=secondes]")?.value==="2"'),
+    voir('document.querySelector(".hf-pilote [data-mode-effets]").textContent==="Intelligent" && document.querySelector(".hf-pilote [data-assistant]").getAttribute("aria-pressed")==="true"'),capture('intelligent'),
+    clic('.hf-pilote [data-catalogue]'),
+    valeur('filtrerEffets','Genjutsu'),
+    voir('document.querySelectorAll(".hf-pilote [data-modele-catalogue]").length>=5'),capture('catalogue'),
+    valeur('filtrerAcces','liste'),voir('document.querySelector(".hf-pilote [data-nombre-modeles]").textContent.includes("Vérifier")'),
+    valeur('filtrerAcces','zone'),valeur('filtrerEffets','lumière'),
+    clic('.hf-pilote [data-modele-catalogue="lumiere-photo"]'),
+    voir('document.querySelector(".hf-pilote [name=modele]").value==="lumiere-photo" && !document.querySelector(".hf-pilote [data-references]").hidden'),
+    clic('.hf-pilote [data-assistant]'),
+    valeur('intentionEffet','Le bureau devient une chambre, garder le canapé et le jeune. Modifier la lumière.'),
+    clic('.hf-pilote [data-analyser-effets]'),
+    voir('document.querySelectorAll(".hf-pilote [data-option=local]").length===2'),capture('conseils'),
+    {js:'(()=>{const choix=document.querySelector(".hf-pilote [data-voie]");choix.value="qualite";choix.dispatchEvent(new Event("change"))})()'},
+    valeur('nombreEssais',2),voir('document.querySelector(".hf-pilote [data-somme]").textContent.includes("8 crédits")'),
+    clic('.hf-pilote [data-garder]'),voir('document.querySelector(".hf-pilote [data-somme]").textContent.includes("1 effet")&&!document.querySelector(".hf-pilote [data-somme]").textContent.includes("8 crédits")'),
+    clic('.hf-pilote [data-budget]'),capture('budget'),
+    voir('document.querySelector(".hf-pilote [name=suggestions]").checked'),
+    clic('.hf-pilote [name=suggestions]'),
+    valeur('usd','2.50'),valeur('plan_usd','1.75'),valeur('credits','0'),valeur('plan_credits','0'),
+    clic('.hf-pilote [data-sauver-budget]'),
+    voir('document.querySelector(".hf-pilote [data-budget]").textContent.includes("2,5") && document.querySelector(".hf-pilote [data-panneau]").hidden'),
+    valeur('mode','clip'),valeur('modele','angle'),
+    voir('document.querySelector(".hf-pilote [name=styleHf]").options.length===16 && document.querySelector(".hf-pilote [name=acces]").value==="studio"'),
+    {js:'document.querySelector(".hf-pilote [data-action]")?.disabled',dire:'Transfert verrouillé'},
+    valeur('modele','relight'),
+    voir('document.querySelector(".hf-pilote [name=styleHf]").options.length===16'),capture('eclairage'),
+    clic('.hf-pilote [data-budget]'),voir('!document.querySelector(".hf-pilote [name=suggestions]").checked'),
+    clic('.hf-pilote [name=choixMode][value=local]'),
+    clic('.hf-pilote [data-sauver-budget]'),
+    voir('document.querySelector(".hf-pilote [data-distant]")?.disabled && !document.querySelector(".hf-pilote [data-atelier-local]").hidden'),
+    valeur('effetLocal','copie'),voir('document.querySelector(".hf-pilote [data-action]").disabled'),
+    clic('.hf-pilote [name=integral]'),clic('.hf-pilote [data-action]'),
+    voir('document.querySelector(".hf-pilote [data-fichier]")?.hidden===false && document.querySelector(".hf-pilote video")?.duration===2',35000),
+    voir('document.querySelector(".hf-pilote [data-poser]").hidden && document.querySelector(".hf-pilote [data-importer]").hidden'),
+    clic('.hf-pilote [data-modifier]'),valeur('effetLocal','retour'),
+    voir('document.querySelector(".hf-pilote [name=copieLocale]")?.options.length===2'),capture('retour'),
+    valeur('effetLocal','decor'),valeur('fondLocal','M2'),valeur('objetLocal','forme'),
+    voir('document.querySelector(".hf-pilote video")?.readyState>=2'),
+    {glisser:{de:coord(.16),vers:coord(.79),pas:6}},
+    valeur('outilPoint','garder'),triangle,voir('!document.querySelector(".hf-pilote [data-fin-contour]").disabled'),
+    clic('.hf-pilote [data-fin-contour]'),valeur('outilPoint','retirer'),triangle,clic('.hf-pilote [data-fin-contour]'),
+    voir('document.querySelectorAll(".hf-pilote [data-points-locaux] polygon").length===2 && document.querySelector(".hf-pilote [data-points-locaux] polygon").getBoundingClientRect().width>12'),capture('contours'),
+    clic('.hf-pilote [data-defaire-contour]'),voir('document.querySelectorAll(".hf-pilote [data-points-locaux] polygon").length===1'),
+    valeur('effetLocal','effacer'),voir('document.querySelector(".hf-pilote [data-outil=fin]").hidden && document.querySelector(".hf-pilote [name=styleLocal]").value==="voisins"'),
+    clic('.hf-pilote [data-verifier-decoupe]'),voir('!document.querySelector(".hf-pilote [data-decoupe]").hidden'),
+    clic('.hf-pilote [data-verifier-decoupe]'),valeur('effetLocal','palette'),valeur('fondLocal','M2'),
+    clic('.hf-pilote [data-verifier-decoupe]'),voir('!document.querySelector(".hf-pilote [data-decoupe]").hidden'),
+    clic('.hf-pilote [data-verifier-decoupe]'),
+    valeur('effetLocal','vert'),valeur('fondLocal','M2'),valeur('arrivee',.5),
+    voir('!document.querySelector(".hf-pilote [data-action]").disabled && document.querySelector(".hf-pilote [data-paiement]").hidden'),capture('local'),
+    clic('.hf-pilote [data-verifier-decoupe]'),
+    voir('document.querySelector(".hf-pilote [data-decoupe]")?.hidden===false && document.querySelector(".hf-pilote [data-decoupe]").naturalWidth>0',15000),capture('decoupe'),
+    valeur('ambianceFond','ambre'),voir('document.querySelector(".hf-pilote [data-decoupe]").hidden'),
+    clic('.hf-pilote [data-action]'),voir('document.querySelector(".hf-pilote [data-poser]")?.hidden===false',35000),
+    voir('document.querySelector(".hf-pilote video")?.duration===2 && document.querySelector(".hf-pilote [data-avant]")?.readyState>=2'),capture('local-compare'),
+    clic('.hf-pilote [data-controle-effet]'),voir('document.querySelector(".hf-pilote [data-message]")?.textContent.includes("images comparées")',35000),
+    valeur('mesure','debut'),voir('document.querySelector(".hf-pilote [data-controle-effet]").disabled'),
+    {glisser:{de:coord(.23),vers:coord(.64),pas:6}},
+    voir('!document.querySelector(".hf-pilote [data-mesure]").hidden && !document.querySelector(".hf-pilote [name=mesure] [value=fin]").disabled'),
+    valeur('mesure','fin'),{glisser:{de:coord(.35),vers:coord(.73),pas:6}},
+    clic('.hf-pilote [data-controle-effet]'),
+    voir('document.querySelector(".hf-pilote [data-message]")?.textContent.includes("Écart RVB maximal") && document.querySelector(".hf-pilote [data-message]").textContent.includes("Zone à préserver")',35000),
+    capture('zone-controle'),
+    valeur('mesure','cache'),clic('.hf-pilote [data-controle-effet]'),
+    voir('document.querySelector(".hf-pilote [data-message]")?.textContent.includes("Part claire maximale")',35000),
+    valeur('mesure','auto'),voir('document.querySelector(".hf-pilote [data-mesure]").hidden'),
+    clic('.hf-pilote [data-modifier]'),
+    voir('document.querySelector(".hf-pilote [data-message]")?.textContent.includes("variante") && document.querySelector(".hf-pilote [name=ambianceFond]").value==="ambre" && document.querySelector(".hf-pilote [name=arrivee]").value==="0.5" && document.querySelector(".hf-pilote [name=fondLocal]").value==="M2"'),
+    {js:'(()=>{const e=document.querySelector(".hf-pilote [name=plan]");e.selectedIndex=1;e.dispatchEvent(new Event("change"))})()'},
+    voir('document.querySelector(".hf-pilote [data-poser]")?.hidden===false && !document.querySelector(".hf-pilote [data-poser]").disabled'),
+    clic('.hf-pilote [data-poser]'),voir('window.derush.projet().superpositions.length===1 && !!document.querySelector("#voile.cache")'),
+    {js:'(()=>{const p=window.derush.projet(),s=p.superpositions[0];return s?.media==="M3" && !s.son.actif && s.debut===0 && s.sortie===2 && p.montage[0].media==="M1"})()',dire:'Calque et source'},
+    {attendre:1200}
   ] : montage ? [
     voir('window.derush?.projet()?.medias?.length===2'),{attendre:750},
     {js:'document.querySelector(".carte-media[data-id=M1] .nom").click()'},
@@ -115,6 +196,7 @@ try {
     voir('document.querySelector("[data-act=higgsfield] .l-higgsfield img")?.naturalWidth>0'),capture('inspecteur'),
     {js:'document.querySelector("[data-act=higgsfield]").click()'},
     voir('document.querySelector(".hf-pilote video")?.readyState>=2 && document.querySelector(".hf-pilote [name=secondes]")?.value==="2"'),
+    clic('.hf-pilote [data-distant]'),
     voir('[...document.querySelectorAll(".hf-pilote,.hf-option,.hf-visuel")].every(e=>e.scrollWidth<=e.clientWidth+1)'),
     clic('.hf-pilote [data-voir-acces]'),voir('document.activeElement?.name==="acces" && document.activeElement.getBoundingClientRect().bottom<=document.querySelector(".hf-option").getBoundingClientRect().bottom+1'),
     {js:'document.querySelector(".hf-option").scrollTop=0'},
@@ -194,7 +276,13 @@ try {
     {env:{...env,TMPDIR:dossier('chrome')},cwd:base,windowsHide:true,timeout:220000});
   assert.doesNotMatch(stdout,/jamais vrai|introuvable|ERREURS DE LA PAGE/);
   assert.match(stdout,/Transfert verrouillé.*true/);
-  if (montage) {
+  if(intelligent){
+    assert.match(stdout,/Calque et source.*true/);
+    assert.ok(!fs.existsSync(path.join(env.DERUSH_HIGGSFIELD_MOTEUR,'operations.txt')));
+    assert.equal(P.d.medias[2].effet_local,'vert');
+    assert.equal(P.d.superpositions[0]?.son.actif,false);
+    assert.equal(P.d.montage[0].media,'M1');
+  } else if (montage) {
     assert.match(stdout,/Calque et source.*true/);
     assert.deepEqual(fs.readFileSync(path.join(env.DERUSH_HIGGSFIELD_MOTEUR,'operations.txt'),'utf8').trim().split(/\s+/),['fichier','fichier','devis','devis','creer','etat']);
     assert.equal(P.d.superpositions[0]?.son.actif,false);
@@ -206,7 +294,7 @@ try {
   }
   assert.equal(P.d.medias.length,montage?3:1);
   assert.equal(fs.existsSync(path.join(env.DERUSH_HIGGSFIELD_MOTEUR,'budget-essai.json')),false);
-  console.log(montage?'Dérush en mode normal, proposition du monteur, devis simulé, retour, comparaison, calque et annulation vérifiés.':accueil?'Démarrage du pilote sans projet vérifié.':'Fenêtre, accès, vidéo, rectangle, extrait muet et refus du transfert sans accord vérifiés.');
+  console.log(intelligent?'Mode Intelligent, budget, styles, mode local, rendu et pose vérifiés dans la fenêtre.':montage?'Dérush en mode normal, proposition du monteur, devis simulé, retour, comparaison, calque et annulation vérifiés.':accueil?'Démarrage du pilote sans projet vérifié.':'Fenêtre, accès, vidéo, rectangle, extrait muet et refus du transfert sans accord vérifiés.');
 } catch(e) {
   console.error((String(e.stdout??'')+' '+String(e.message)).replace(/https?:\/\/\S+|\w{32,}/g,'…').slice(0,1200));process.exitCode=1;
 } finally {

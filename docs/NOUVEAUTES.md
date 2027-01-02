@@ -1,5 +1,12 @@
 # Dérush — ce qui est nouveau, version après version
 
+**16.7.0 — Effets spéciaux et budget.** Compare les effets sur ton ordinateur et les options Higgsfield avant de dépenser.
+
+- Dans **VFX → Conseils**, le mode Intelligent repère les besoins du brief et du storyboard. Il propose des prises utiles et compare plusieurs essais.
+- Change le décor en gardant la personne et le canapé, masque une plaque ou reprends les couleurs d’une image. Essaie la découpe sur une image puis contrôle les contours et les couleurs pendant le mouvement.
+- Dans **Budget**, choisis le calcul local ou fixe des plafonds pour le projet et chaque plan. Les dollars de la clé API et les crédits du compte restent séparés.
+- Ton monteur peut préparer et contrôler des effets par MCP. Pour Higgsfield, tu autorises le transfert dans Dérush, puis tu confirmes le prix.
+
 **16.6.1 — Suivi des publications.** Retrouve le reçu dès que le dernier Reel part.
 
 - Si tu regardes les **Programmés**, le calendrier te montre le résultat du dernier envoi. Ouvre la ligne pour voir le Reel ou le point à vérifier.

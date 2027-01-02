@@ -1,5 +1,7 @@
 // Le lecteur, les réglages et la comparaison restent dans la fenêtre locale de Dérush.
 import {inscription} from './services.js';
+import {navigationEffets,assistantEffets} from './effets-assistant.js';
+import {outilsLocaux,commandesLocales} from './effets-locaux.js';
 
 const intentions={
   objet:['Remplacer un objet','genjutsu','Remplacer uniquement le sac déjà porté par le modèle des photos. Respecter sa matière, ses proportions et ses coutures. Garder les bretelles en contact avec les épaules, suivre le mouvement du dos, retrouver les ombres et les passages des bras devant le sac.'],
@@ -30,7 +32,7 @@ export function cibleHiggsfield(segments,passage,plan) {
 }
 
 export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,retour,projet,cle,rafraichir,jeton,fenetre,
-  courant,selection,idee,connexion,poser,segments}) {
+  courant,selection,idee,connexion,conseils,poser,segments}) {
   let style=document.querySelector('link[href="/higgsfield.css"]');
   if (!style) {
     style=document.createElement('link');
@@ -54,33 +56,37 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
       <div data-plans hidden><select name="plan" aria-label="Rendus et demandes"></select></div>
       <button class="btn petit" data-fermer>Fermer</button>
     </header>
+    ${navigationEffets}
     <div class="hf-colonnes">
       <section class="hf-option">
         <fieldset data-reglages>
           <div class="hf-duo">
-            <label>Opération<select name="mode"><option value="zone" ${videos.length?'':'disabled'}>Retoucher un rush</option><option value="plan">Créer un plan</option></select></label>
+            <label>Opération<select name="mode"><option value="zone" ${videos.length?'':'disabled'}>Retoucher un rush</option><option value="plan">Créer un plan</option><option value="clip" ${videos.length?'':'disabled'}>Cadre entier</option><option value="photo">Créer un décor fixe</option><option value="local" hidden>Calcul local</option></select></label>
             <label data-intention>Intention<select name="idee">${['libre','objet','ajouter','fond','effacer','ambiance'].map(k=>option(k,intentions[k][0])).join('')}</select></label>
             <label data-cadre>Cadrage<select name="cadre"><option>16:9</option><option>9:16</option><option>1:1</option></select></label>
           </div>
           <div data-choix-zone><label>Rush<select name="media">${option('','Choisir une vidéo…')}${choix(videos)}</select></label></div>
           <div class="hf-ligne">
             <label data-debut>Début (s)<input name="debut" type="number" step=".001" value="0" min="0"></label>
-            <label>Durée (s)<input name="secondes" type="number" step=".001" value="4" min=".5" max="10"></label>
-            <label>Définition<select name="qualite"></select></label>
+            <label data-duree>Durée (s)<input name="secondes" type="number" step=".001" value="4" min=".5" max="10"></label>
+            <label data-definition>Définition<select name="qualite"></select></label>
           </div>
-          <div><label>Modèle<select name="modele"></select></label><small data-conseil></small></div>
+          ${outilsLocaux}
+          <div data-modele-hf><label>Modèle<select name="modele"></select></label><small data-conseil></small></div>
+          <div data-style-hf hidden><label>Préréglage<select name="styleHf"></select></label></div>
+          <label class="fx-case" data-cadre-entier hidden><input type="checkbox" name="cadreEntier"> Je choisis le cadre entier, sans zone masquée. Tout ce qui est visible pourra être envoyé et modifié.</label>
           <div data-references>
             <label>Photos de référence<select name="image">${option('',photos.length?'Ajouter une photo…':'Importe une photo dans les médias')}${choix(photos)}</select></label>
             <div data-images></div>
           </div>
-          <label><span data-description>Décris ce qui doit changer</span>
+          <label data-texte-hf><span data-description>Décris ce qui doit changer</span>
             <textarea name="consigne" rows="4" maxlength="1500" placeholder="Par exemple, ajouter une brume légère entre les arbres…"></textarea>
           </label>
         </fieldset>
         <div data-resume hidden></div>
         <fieldset data-raccord hidden></fieldset>
         <fieldset data-paiement>
-          <label>Accès<select name="acces"><option value="api">Clé API · dollars</option><option value="cli">Mon compte · crédits</option></select></label>
+          <label>Accès<select name="acces"><option value="api">Clé API · dollars</option><option value="cli">Mon compte · crédits</option><option value="studio">Editing Room · crédits</option></select></label>
           <div class="hf-liens"><button class="btn petit" data-installer hidden></button><button class="btn petit" data-verifier>Vérifier</button><button class="btn petit" data-connexion hidden>Se connecter</button><button class="btn petit" data-console>Créer une clé</button><button class="btn petit" data-cle>Fichier local</button></div>
           <small data-compte></small>
           <div data-inscription hidden></div>
@@ -100,7 +106,9 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
             <video data-avant playsinline preload="auto" muted hidden></video>
             <img data-image-hd alt="Image du rush d’origine" hidden>
             <div data-barre hidden></div>
-            <div data-zone hidden></div><div data-protection hidden></div>
+            <div data-zone hidden></div><div data-protection hidden></div><div data-mesure hidden></div>
+            <svg data-points-locaux viewBox="0 0 1000 1000" preserveAspectRatio="none" hidden></svg>
+            <img data-decoupe alt="Première image avec le nouveau décor" hidden>
           </div>
         </div>
         <div class="hf-lecture" data-lecture hidden>
@@ -126,6 +134,10 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
           </div>
         </div>
         <div data-comparaison hidden><span>Original</span><input name="part" type="range" min="0" max="100" step="1" value="50" aria-label="Part de l’original à gauche"><span>Retouche</span>
+          <select name="mesure" aria-label="Zone à contrôler" title="Compare le plan ou trace une zone à surveiller">
+            <option value="auto">Auto</option><option value="debut">Zone</option><option value="fin" disabled>Zone à la fin</option><option value="cache">Cache noir</option>
+          </select>
+          <button data-controle-effet class="btn petit" title="Comparer le son, la durée, la luminosité et les couleurs du rush et du rendu">Contrôler</button>
           <button data-detail class="btn petit" title="Mettre en pause et relire cette image du rush en haute définition">Détail HD</button>
         </div>
         <div data-photos hidden></div>
@@ -133,9 +145,11 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
         <label class="hf-accord" data-accord hidden><input type="checkbox" name="accord"><span data-droits></span></label>
         <div data-message role="status" aria-live="polite"></div>
         <div class="hf-commandes">
+          <button class="btn" data-refuser hidden>Refuser</button><button class="btn" data-stop-local hidden>Arrêter</button>
           <button class="btn" data-modifier hidden>Modifier</button>
           <button class="btn" data-importer hidden>Ajouter aux rushs</button>
           <button class="btn bleu" data-poser hidden>Poser sur le plan</button>
+          <button class="btn" data-verifier-decoupe hidden title="Contrôler le résultat sur une seule image, avant la transition" aria-pressed="false">Tester la découpe</button>
           <button class="btn bleu" data-action disabled>Préparer sur cet ordinateur</button>
         </div>
       </section>
@@ -148,6 +162,9 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
   const val=nom=>champ(nom).value;
   const num=nom=>Number(val(nom));
   const estZone=()=>val('mode')==='zone';
+  const surPlace=()=>val('mode')==='local';
+  const surRush=()=>estZone()||surPlace()||val('mode')==='clip';
+  const studio=()=>val('acces')==='studio';
   const parApi=()=>val('acces')==='api';
   const modele=()=>etat?.modeles.find(m=>m.id===val('modele'));
   const actif=()=>f.isConnected && !!el('video') && courant();
@@ -155,10 +172,18 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
   let etat,etape='choix',travail,devis,occupe=false,origine,outils='debut',minuteur,images=[],cadres={},resultat,cible;
   let depart=0,longueur=0,comparaison=false,fermeture=false,animation=0,espaceVerifie=null;
   let centre=[.5,.5],glissement=null,cadence=0,deplacer=false;
+  // Le tracé de contrôle reste indépendant des masques qui ont servi au rendu.
+  let mesure={};
   const surface=el('surface'),ecran=el('ecran');
   const imageHD=el('image-hd');
   let versionHD=0,urlHD=null;
   const dessiner=()=>surface.classList.contains('hf-dessiner');
+  const locaux=commandesLocales({el,f,etat:()=>etat,champ,val,num,appel:appeler,option,medias:()=>projet?.medias??[],
+    reprendre:r=>{champ('media').value=r.media;passage({debut:r.debut,fin:r.debut+r.secondes});},
+    actif,occupation,message,bilan,commandes,placer:()=>outil('debut'),instant:()=>Math.max(0,v.currentTime-depart)});
+  const pilotage=assistantEffets({f,etat:()=>etat,el,appel:appeler,esc,projet,actif,option,versLocal,versDistant,rafraichir:bilan,choix:surPlace,
+    cible:()=>surRush()&&val('media')?{media:val('media'),debut:num('debut'),secondes:num('secondes')}:{}});
+  let idLocal=null;
 
   function message(texte='',erreur=false) {
     if (!actif()) return;
@@ -173,6 +198,7 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
   }
   function liberer() {
     clearTimeout(minuteur); cancelAnimationFrame(animation);
+    fermerDecoupe();
     effacerDetail();
     v.pause();avant.pause();
     for (const lien of liens.values()) URL.revokeObjectURL(lien);
@@ -208,6 +234,50 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
       el('detail').setAttribute('aria-pressed','false');
     }
   }
+  const imageDecoupe=el('decoupe'),essaiDecoupe=el('verifier-decoupe');
+  let versionDecoupe=0,titreAvantDecoupe=null;
+  function fermerDecoupe() {
+    versionDecoupe++;
+    if(titreAvantDecoupe!==null)el('legende').textContent=titreAvantDecoupe;
+    titreAvantDecoupe=null;
+    if(imageDecoupe.hasAttribute('src'))URL.revokeObjectURL(imageDecoupe.src);
+    imageDecoupe.hidden=true;
+    imageDecoupe.removeAttribute('src');
+    essaiDecoupe.textContent='Tester la découpe';
+    essaiDecoupe.setAttribute('aria-pressed','false');
+  }
+  essaiDecoupe.onclick=()=>occupation(async()=>{
+    if(!imageDecoupe.hidden){fermerDecoupe();message();return;}
+    v.pause();
+    const version=++versionDecoupe;
+    message('Calcul local sur la première image…');
+    const r=await fetch('/api/higgsfield/image-locale',{method:'POST',cache:'no-store',
+      headers:{'Content-Type':'application/json','x-derush-jeton':jeton,'x-derush-fenetre':fenetre},
+      body:JSON.stringify({...locaux.donnees(cadres),projet_attendu:cle,video_attendue:projet.sequence,espace_attendu:projet.espace})});
+    if(!r.ok||!r.headers.get('content-type')?.startsWith('image/jpeg')) {
+      const e=await r.json().catch(()=>({}));
+      throw new Error(e.erreur||e.message||'La découpe n’a pas pu être calculée. Vérifie tes réglages.');
+    }
+    const image=await r.blob();
+    if(!actif()||version!==versionDecoupe)return;
+    imageDecoupe.src=URL.createObjectURL(image);
+    try {await imageDecoupe.decode();}
+    catch {if(actif()&&version===versionDecoupe){fermerDecoupe();message('Aperçu de la découpe illisible.',true);}return;}
+    if(!actif()||version!==versionDecoupe)return;
+    imageDecoupe.hidden=false;
+    titreAvantDecoupe=el('legende').textContent;
+    el('legende').textContent='Aperçu · première image';
+    essaiDecoupe.setAttribute('aria-pressed','true');
+    essaiDecoupe.textContent='Revenir au rush';
+    message('Première image avec l’effet complet, sans transition. Vérifie les détails au zoom.');
+  });
+  function reprendreDessin() {
+    if(!imageDecoupe.hidden){fermerDecoupe();message();commandes();}
+  }
+  f.addEventListener('input',e=>{if(e.target.name!=='zoom')reprendreDessin();},true);
+  f.addEventListener('click',e=>{
+    if(e.target.closest('button:not([data-verifier-decoupe],[data-deplacer])'))reprendreDessin();
+  },true);
   el('detail').onclick=async()=>{
     if (!comparaison || !resultat || !actif() || occupe) return;
     if (!imageHD.hidden) return effacerDetail();
@@ -232,11 +302,13 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
       if (actif() && version===versionHD) {effacerDetail();message('Image HD indisponible. La comparaison utilise l’aperçu du rush.',true);}
     } finally {if (actif()) el('detail').disabled=false;}
   };
-  function apercuCadres() {
-    const {debut,fin,protection}=cadres;
+  function cadreAuTemps({debut,fin}) {
     const k=limiter((v.currentTime-depart)/(longueur||1));
-    const actif=debut && fin?Object.fromEntries(['x','y','w','h'].map(p=>[p,debut[p]+(fin[p]-debut[p])*k])):debut;
-    tracer('zone',actif); tracer('protection',protection);
+    return debut && fin?Object.fromEntries(['x','y','w','h'].map(p=>[p,debut[p]+(fin[p]-debut[p])*k])):debut;
+  }
+  function apercuCadres() {
+    const {debut,protection}=cadres;
+    tracer('zone',cadreAuTemps(cadres)); tracer('protection',protection);
     el('effacer').disabled=!cadres[outils] || occupe;
     f.querySelector('[data-outil="fin"]').disabled=!debut || occupe;
     f.querySelector('[data-outil="protection"]').disabled=!debut || occupe;
@@ -248,6 +320,7 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
     champ('temps').value=longueur?dt/longueur:0;
     el('temps').textContent=temps(dt)+' / '+temps(longueur);
     if (etape==='choix' && estZone()) apercuCadres();
+    if(comparaison&&mesure.debut)tracer('mesure',cadreAuTemps(mesure));
     if (comparaison && avant.readyState>=1) {
       const t=resultat.passage.debut+dt;
       if (force || Math.abs(avant.currentTime-t)>.055) avant.currentTime=t;
@@ -331,7 +404,26 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
   observer.observe(ecran);observer.observe(surface);
   champ('zoom').onchange=agrandir;
   el('deplacer').onclick=()=>{deplacer=!deplacer;agrandir();};
+  champ('mesure').onchange=()=>{
+    if(!comparaison||occupe)return;
+    const nom=val('mesure');
+    if(nom==='auto')mesure={};
+    if(nom==='debut')delete mesure.fin;
+    origine=glissement=null;
+    deplacer=false;
+    surface.classList.toggle('hf-dessiner',nom!=='auto');
+    tracer('mesure',null);
+    if(nom!=='auto')positionner(nom==='fin'?1:0);
+    agrandir();commandes();
+    message(nom==='auto'?'Contrôle du cadre ou de la protection du rendu.':
+      nom==='cache'?'Trace la zone qui doit rester noire puis clique sur Contrôler. Vérifie aussi chaque image.':
+      nom==='fin'?'Trace la position à la fin. Dérush vérifie le trajet en ligne droite entre les deux cadres.':
+      'Trace la zone à vérifier. Si elle bouge, choisis ensuite « Zone à la fin ».');
+  };
   function montrer(url,titre,dessin=false,source=null,vue=null) {
+    fermerDecoupe();
+    origine=glissement=null;
+    mesure={};champ('mesure').value='auto';tracer('mesure',null);
     v.pause(); avant.pause();effacerDetail();
     el('legende').textContent=titre;
     el('vide').hidden=!!url;
@@ -386,7 +478,16 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
       glissement={x:e.clientX,y:e.clientY};
       return;
     }
-    if (!estZone() || etape!=='choix') return;
+    if(comparaison&&val('mesure')!=='auto') {
+      e.preventDefault();surface.setPointerCapture(e.pointerId);
+      v.pause();
+      positionner(val('mesure')==='fin'?1:0);
+      origine=point(e);
+      return;
+    }
+    if (!(estZone()||surPlace()&&!el('masques').hidden)||etape!=='choix')return;
+    if(!imageDecoupe.hidden){reprendreDessin();return;}
+    if(surPlace()&&locaux.ajouterPoint(point(e))){e.preventDefault();v.pause();return;}
     e.preventDefault(); el('surface').setPointerCapture(e.pointerId);
     v.pause();
     if (outils!=='protection') positionner(outils==='fin'?1:0);
@@ -402,6 +503,11 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
     const p=point(e),x=Math.min(p.x,origine.x),y=Math.min(p.y,origine.y);
     const w=Math.abs(p.x-origine.x),h=Math.abs(p.y-origine.y);
     if (w<.005 || h<.005) return;
+    if(comparaison) {
+      mesure[val('mesure')==='fin'?'fin':'debut']={x,y,w,h};
+      tracer('mesure',cadreAuTemps(mesure));
+      return;
+    }
     cadres[outils]={x,y,w,h};
     apercuCadres();
   };
@@ -409,10 +515,10 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
   for (const nom of ['forme','fondu']) champ(nom).oninput=apercuCadres;
 
   function references() {
-    const possible=estZone() || val('modele')!=='seedance25';
+    const possible=!surPlace()&&modele()?.maxPhotos!==0&&(estZone()||val('modele')!=='seedance25');
     el('references').hidden=!possible;
     if (!possible) images=[];
-    champ('image').disabled=!photos.length || images.length===8;
+    champ('image').disabled=!photos.length || images.length>=(modele()?.maxPhotos??8);
     for (const o of champ('image').options) o.disabled=images.includes(o.value);
     champ('image').value='';
     el('images').innerHTML=images.map(id=>`<button class="btn petit" data-enlever="${esc(id)}" title="Retirer ${esc(media(id).nom)}"><span>${esc(media(id).nom)}</span> ×</button>`).join('');
@@ -427,23 +533,33 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
   };
   function definition() {
     const m=modele();
-    const qualite=val('qualite') || '1080p';
+    if(!m||surPlace())return;
+    const haut=etat.suivi.budget.mode==='maximum';
+    const qualite=val('qualite') || (haut?'1080p':'720p');
     const tarifs=m[val('mode')];
     champ('qualite').innerHTML=Object.keys(tarifs).reverse().map(v=>option(v,v)).join('');
-    champ('qualite').value=Object.hasOwn(tarifs,qualite)?qualite:'1080p';
+    champ('qualite').value=Object.hasOwn(tarifs,qualite)?qualite:(haut?Object.keys(tarifs).at(-1):Object.keys(tarifs)[0]);
+    const styles=etat.stylesEffets[m.id]??[];
+    el('style-hf').hidden=!styles.length;
+    champ('styleHf').innerHTML=styles.map(v=>option(v.id,v.nom)).join('');
+    el('texte-hf').hidden=!!m.sansTexte;
+    el('cadre').hidden=surRush()&&!m.recadrage;
+    for(const o of champ('acces').options)o.disabled=!m.acces.includes(o.value);
+    if(!m.acces.includes(val('acces'))){champ('acces').value=m.acces[0];acces();}
     el('conseil').textContent=m.aide;
     references();commandes();
   }
   function modeles(souhaite) {
-    const choix=souhaite || val('modele');
+    const choix=souhaite || val('modele') || (etat.suivi.budget.mode==='maximum'?'seedance26':'flash');
     const possibles=etat.modeles.filter(m=>m[val('mode')]);
+    if(!possibles.length)return;
     champ('modele').innerHTML=possibles.map(m=>option(m.id,m.nom)).join('');
     if (possibles.some(m=>m.id===choix)) champ('modele').value=choix;
     definition();
   }
   function passage(initial) {
     const m=media(val('media'));
-    const zone=estZone();
+    const zone=surRush(),limite=surPlace()||studio()?30:10;
     const min=zone ? .5 : 4;
     champ('secondes').min=min;
     champ('secondes').step=zone ? .001 : 1;
@@ -453,13 +569,16 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
     const duree=initial? (initial.fin!=null?initial.fin-debut:4) : num('secondes');
     champ('debut').value=Math.floor(t*1000+1e-6)/1000;
     champ('debut').max=max-min;
-    champ('secondes').max=Math.min(10,max-num('debut'));
-    champ('secondes').value=Math.max(min,Math.floor(Math.min(10,max-num('debut'),zone?duree:Math.round(duree))*1000+.000001)/1000);
+    champ('secondes').max=Math.min(limite,max-num('debut'));
+    champ('secondes').value=Math.max(min,Math.floor(Math.min(limite,max-num('debut'),zone?duree:Math.round(duree))*1000+.000001)/1000);
     if (zone) {
       depart=num('debut');longueur=num('secondes');
       if (initial) {
         cadres={};
+        locaux.vider();champ('cadreEntier').checked=false;
         montrer(m?urlMedia(m.id,'lecture'):null,'Rush original',true);
+        if(val('mode')==='clip')el('masques').hidden=true;
+        if(surPlace())locaux.modifier();
         if (!m) el('vide').innerHTML='<strong>Choisis un rush</strong><small>La vidéo reste sur cet ordinateur pendant la préparation.</small>';
       }
       outil('debut');
@@ -467,22 +586,33 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
     commandes();
   }
   function reglages(initial=null) {
-    const z=estZone();
-    el('choix-zone').hidden=el('debut').hidden=el('intention').hidden=!z;
+    const z=surRush(),ici=surPlace();
+    el('choix-zone').hidden=el('debut').hidden=!z;
+    champ('mode').closest('label').hidden=ici;
+    el('intention').hidden=!estZone();
     el('cadre').hidden=z;
-    modeles();
+    el('atelier-local').hidden=!ici;
+    el('cadre-entier').hidden=val('mode')!=='clip';
+    el('duree').hidden=val('mode')==='photo';
+    el('definition').hidden=el('modele-hf').hidden=ici;
+    el('points-locaux').toggleAttribute('hidden',!ici);
+    f.querySelector('[data-outil="protection"]').hidden=ici;
+    f.querySelector('[data-outil="fin"]').hidden=false;
+    f.querySelector('.hf-rebord').hidden=ici;
+    if(ici)el('style-hf').hidden=el('texte-hf').hidden=el('references').hidden=true;
+    else modeles();
     if (!z) {
       el('vide').innerHTML='<strong>Ton prochain plan</strong><small>Décris le lieu, le sujet et le mouvement de caméra.</small>';
       montrer(null,'Nouveau plan');
     }
-    el('description').textContent=z?'Décris ce qui doit changer':'Décris ton plan';
+    el('description').textContent=z?'Décris ce qui doit changer':val('mode')==='photo'?'Décris le décor vide':'Décris ton plan';
     passage(initial ?? (z ? {debut:num('debut'),fin:num('debut')+num('secondes')}:null));
   }
   champ('mode').onchange=()=>{
     if (val('idee')!=='libre') {champ('consigne').value='';champ('idee').value='libre';}
     cadres={};message();reglages();
   };
-  champ('modele').onchange=definition;
+  champ('modele').onchange=()=>{definition();passage();};
   champ('idee').onchange=()=>{
     const [,id,idee]=intentions[val('idee')];
     if (!id) return;
@@ -494,13 +624,14 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
   function acces() {
     const api=parApi(), pret=etat[val('acces')];
     el('espaces').hidden=true; espaceVerifie=null;
-    el('connexion').hidden=api || !pret;
+    el('connexion').hidden=api || !studio()&&!pret;
+    el('connexion').textContent=studio()&&pret?'Déconnecter':'Se connecter';
     el('console').hidden=!api;
     el('cle').hidden=!api || !pret;
     el('verifier').hidden=!pret;
-    el('installer').hidden=pret;
+    el('installer').hidden=pret||studio();
     el('installer').textContent=api ? etat.mise_a_jour?'Mettre à jour le moteur':'Installer le moteur API' : 'Installer le CLI officiel';
-    el('compte').textContent=!pret?'Installation facultative via npm. Tu peux déjà préparer un extrait.':
+    el('compte').textContent=studio()?'Editing Room utilise les crédits du compte choisi. Connexion conservée en mémoire jusqu’à sa fermeture ou son expiration.':!pret?'Installation facultative via npm. Tu peux déjà préparer un extrait.':
       api?'La clé reste dans le dossier du moteur.':'Connexion par navigateur. Les crédits de cet espace seront utilisés.';
     commandes();
   }
@@ -516,6 +647,11 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
   function montrerCompte(r) {
     el('inscription').hidden=true;
     espaceVerifie=r.espace??null;
+    if(studio()){
+      el('espaces').hidden=true;
+      el('compte').textContent=r.nom+' · '+nombre(r.credits)+' crédits';
+      message('Editing Room connecté.');return;
+    }
     el('espaces').hidden=!!espaceVerifie && r.espaces.length===1;
     champ('espace').innerHTML=option('','Choisir un espace…')+r.espaces.map(e=>option(e.id,e.nom+(e.credits!=null?' · '+nombre(e.credits)+' crédits':''))).join('');
     champ('espace').value=espaceVerifie??'';
@@ -523,7 +659,7 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
     el('compte').textContent=espaceVerifie ?
       [r.courriel,r.nom,r.forfait,nombre(r.credits)+' crédits'].filter(Boolean).join(' · ') :
       'Choisis l’espace de facturation à utiliser dans le CLI.';
-    message(espaceVerifie?'Compte et espace vérifiés.':'Aucun espace sélectionné.');
+    message(espaceVerifie?'Compte et espace vérifiés.'+(r.catalogue?' '+r.catalogue+' entrées dans le catalogue CLI.':''):'Aucun espace sélectionné.');
   }
   champ('espace').onchange=()=>{
     el('choisir-espace').disabled=!val('espace') || val('espace')===espaceVerifie;
@@ -536,7 +672,11 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
   async function verifier() {
     message('Vérification de la connexion…');
     const r=await appeler('verifier',{acces:val('acces')});
+    if(!actif())return;
+    const relecture=await appeler('etat');
     if (!actif()) return;
+    etat.conseil=relecture.conseil;etat.repertoire=relecture.repertoire;
+    pilotage.actualiser();
     if (!parApi()) return montrerCompte(r);
     el('inscription').hidden=true;
     el('compte').textContent='Clé vérifiée par un devis sans génération.';
@@ -550,6 +690,15 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
     if (actif()) {acces(); message('Installation terminée. '+(parApi()?'Vérifie ta clé locale.':'Tu peux te connecter.'));}
   });
   el('connexion').onclick=()=>occupation(async()=>{
+    if(studio()){
+      const quitter=etat.studio;
+      message(quitter?'Déconnexion…':'Continue dans le navigateur. Les identifiants restent chez Higgsfield.');
+      const r=await appeler(quitter?'quitter-studio':'connexion-studio',{confirmer:true});
+      await bilan();
+      if(!actif())return;
+      acces();if(!quitter)montrerCompte(r);else message('Editing Room déconnecté de Dérush.');
+      return;
+    }
     message('Continue dans la page de connexion Higgsfield.');
     await appeler('connexion');await verifier();
   });
@@ -571,27 +720,44 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
   function commandes() {
     if (!actif() || !etat) return;
     const choix=etape==='choix',local=etape==='local',fini=etape==='fini';
-    const z=estZone(),m=modele();
-    const d=num('secondes'),facture=Math.max(4,Math.ceil(d));
+    const z=estZone(),m=modele(),ici=surPlace(),clip=val('mode')==='clip',photo=val('mode')==='photo';
+    const limite=etat.suivi.budget[parApi()?'usd':'credits'];
+    const indisponible=etat.suivi.budget.mode==='local'||limite.reste===0||limite.par_plan===0;
+    const invalidite=ici?locaux.aide(cadres):'';
+    essaiDecoupe.hidden=!(choix&&ici&&['decor','vert','effacer','palette'].includes(val('effetLocal')));
+    if(imageDecoupe.hidden)essaiDecoupe.textContent=['effacer','palette'].includes(val('effetLocal'))?'Tester sur une image':'Tester la découpe';
+    essaiDecoupe.disabled=occupe||!!invalidite;
+    const lecture=etape==='calcul';
+    pilotage.verrou(occupe,!choix&&!fini&&etape!=='interrompu');
+    el('stop-local').hidden=!lecture;
+    el('refuser').hidden=!((choix&&val('proposition')&&!ici)||local||etape==='devis');
+    el('refuser').disabled=occupe;
+    el('points-locaux').toggleAttribute('hidden',!choix||!ici);
+    const d=num('secondes'),facture=studio()?Math.round(d*24)/24:Math.max(4,Math.ceil(d));
     const unite=parApi()?'$':'crédits';
-    const valide=m && val('consigne').trim() && (!z || (cadres.debut && val('media'))) && (m.plan || images.length);
+    const valide=ici?!invalidite:!indisponible&&m&&m.acces.includes(val('acces'))&&(m.sansTexte||val('consigne').trim())&&
+      (!z||cadres.debut&&val('media'))&&(!clip||champ('cadreEntier').checked&&val('media'))&&images.length>=(m.minPhotos??0)&&images.length<=(m.maxPhotos??8);
     el('reglages').disabled=occupe || !choix;
     el('raccord').disabled=occupe;
-    el('reglages').hidden=el('paiement').hidden=fini || etape==='attente';
+    champ('mesure').disabled=occupe||!comparaison;
+    champ('mesure').querySelector('[value=fin]').disabled=!mesure.debut;
+    el('controle-effet').disabled=occupe||!comparaison||val('mesure')!=='auto'&&(!mesure.debut||val('mesure')==='fin'&&!mesure.fin);
+    el('reglages').hidden=fini || etape==='attente';
+    el('paiement').hidden=el('reglages').hidden||ici;
     el('resume').hidden=!el('reglages').hidden;
     el('paiement').disabled=occupe || !(choix || local);
     champ('acces').disabled=!choix;
-    el('voir-acces').hidden=!(choix || local);
+    el('voir-acces').hidden=ici||!(choix || local);
     el('voir-acces').disabled=occupe;
-    el('voir-acces').textContent=parApi()?'Accès · Clé API':'Accès · Mon compte';
+    el('voir-acces').textContent=parApi()?'Accès · Clé API':studio()?'Accès · Studio':'Accès · Mon compte';
     for (const b of f.querySelectorAll('[data-outil]')) b.disabled=occupe || (b.dataset.outil!=='debut' && !cadres.debut);
     el('effacer').disabled=occupe || !cadres[outils];
-    el('modifier').hidden=choix || etape==='envoi';
-    el('modifier').textContent=fini || etape==='attente'?'Nouvel effet':'Modifier';
+    el('modifier').hidden=choix || etape==='envoi'||lecture;
+    el('modifier').textContent=fini&&resultat?.modifiable?'Reprendre les réglages':fini||etape==='attente'?'Nouvel effet':'Modifier';
     el('modifier').disabled=occupe;
     champ('plan').disabled=occupe || !['choix','fini','interrompu','attente'].includes(etape);
-    champ('proposition').disabled=occupe || !choix;
-    el('importer').hidden=!fini || !projet;
+    champ('proposition').disabled=occupe || !choix||etat.suivi.budget.mode==='local';
+    el('importer').hidden=!fini || !projet||resultat?.effet==='copie';
     el('fichier').hidden=!fini;
     el('fichier').disabled=occupe;
     el('importer').disabled=occupe || !!resultat?.importe;
@@ -603,30 +769,33 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
     const changementEspace=!parApi() && !el('espaces').hidden && (!espaceVerifie || espaceVerifie!==val('espace'));
     champ('accord').disabled=occupe || !local || !apercusPrets();
     el('action').disabled=occupe || (choix && !valide) || (local && (champ('accord').disabled || !champ('accord').checked || !etat[val('acces')] || changementEspace)) || (etape==='devis' && !devis?.suffisant);
-    el('action').textContent=etape==='devis'?(devis?.suffisant?'Générer pour '+nombre(devis.prix)+' '+devis.unite:'Solde insuffisant'):
-      local?'Envoyer et obtenir le prix':z?'Préparer l’extrait':images.length?'Préparer les photos':'Préparer le plan';
+    el('action').textContent=ici?(val('effetLocal')==='copie'?'Préparer la copie muette':val('effetLocal')==='retour'?'Raccorder au rush':'Calculer sur cet ordinateur'):etape==='devis'?(devis?.suffisant?'Générer pour '+nombre(devis.prix)+' '+devis.unite:'Dépense bloquée'):
+      local?'Envoyer et obtenir le prix':z||clip?'Préparer l’extrait':images.length?'Préparer les photos':photo?'Préparer le décor':'Préparer le plan';
     el('accord').hidden=!local;
-    el('etape').textContent=({choix:'1 / 3 · Préparation',local:'2 / 3 · Vérification',devis:'3 / 3 · Autorisation',envoi:'Envoi',attente:'Génération',fini:'Résultat local',interrompu:'Interruption'})[etape];
-    el('reste').textContent=etat.essai && parApi() ? nombre(etat.reste)+' $ restants sur les 5 $ de l’essai' : 'Originaux conservés · Aucun achat automatique';
+    el('etape').textContent=lecture?'Calcul local':ici&&choix?'Sans envoi':({choix:'1 / 3 · Préparation',local:'2 / 3 · Vérification',devis:'3 / 3 · Autorisation',envoi:'Envoi',attente:'Génération',fini:'Résultat local',interrompu:'Interruption'})[etape];
+    el('reste').textContent=ici?'Sur cet ordinateur · Aucun transfert':etat.essai && parApi() ? nombre(etat.reste)+' $ restants sur les 5 $ de l’essai' : limite.reste===null?'Aucun achat automatique':'Reste du projet · '+nombre(limite.reste)+' '+unite;
     const tarif=m?.[val('mode')]?.[val('qualite')];
-    el('estimation').textContent= (fini || etape==='attente') && resultat ? (resultat.local?'Raccord local · 0 $':resultat.prix!=null?'Devis · '+nombre(resultat.prix)+(resultat.acces==='cli'?' crédits':' $'):'') :
+    el('estimation').textContent=resultat?.surPlace||ici&&!fini?'0 crédit':(fini || etape==='attente') && resultat ? (resultat.local?'Raccord local · 0 $':resultat.prix!=null?'Devis · '+nombre(resultat.prix)+(resultat.acces!=='api'?' crédits':' $'):'') :
       etape==='devis' ? 'Devis · '+nombre(devis.prix)+' '+unite :
       parApi() && tarif && d>0 && d<=10 ? 'Estimation · '+nombre(Math.round(tarif*facture*1e6)/1e6)+' $ pour '+facture+' s' : 'Prix en '+unite+' avant génération';
     if (choix) {
       const aide=outils==='protection'?'Trace la zone à préserver. Elle sera noire sur tout l’extrait envoyé et gardera l’image du rush au retour.':
         outils==='fin'?'Trace la position à la fin du geste. Le masque se déplace en ligne droite entre les deux cadres.':
         'Trace le cadre de départ. Si l’objet bouge, règle aussi « Fin ». Utilise « Protéger » pour exclure une zone fixe.';
-      el('aide').textContent=z ?
-        (val('media') ? aide+(d<facture?' La copie passe de '+temps(d)+' à '+temps(facture)+' pour l’envoi, puis retrouve sa durée.':'') : 'Choisis un rush pour délimiter le passage à retoucher.') :
+      el('aide').textContent=ici?invalidite||'L’original et sa piste sonore restent disponibles. Vérifie le résultat avant de le poser.':
+        indisponible?'Le budget ou le mode choisi bloque cet accès.':
+        clip?'Tu prépares le cadre entier, sans aucune zone protégée. Vérifie tous les visages.':z ?
+        (val('media') ? aide+(!studio()&&d<facture?' La copie passe de '+temps(d)+' à '+temps(facture)+' pour l’envoi, puis retrouve sa durée.':'') : 'Choisis un rush pour délimiter le passage à retoucher.') :
         'Tu pourras vérifier le texte et les photos avant de les envoyer à Higgsfield.';
     } else if (local) {
-      el('aide').textContent=(travail.extrait?'Regarde toute la copie muette. Le rectangle envoyé couvre le mouvement du masque. '+(travail.hdr?'Copie convertie en SDR. ':''):'')+
+      el('aide').textContent=(travail.extrait?(clip?'Vérifie tout le cadre, sans protection. ':'Regarde toute la copie muette. Le rectangle envoyé couvre le mouvement du masque. ')+(travail.hdr?'Copie convertie en SDR. ':''):'')+
         'Le devis transmet déjà les éléments à Higgsfield. Le son reste ici.';
-      const envoyes=[travail.extrait?'l’extrait muet de '+temps(travail.secondes):'',travail.photos?travail.photos+(travail.photos>1?' photos':' photo'):'','la description'].filter(Boolean);
+      const envoyes=[travail.extrait?'l’extrait muet de '+temps(travail.secondes):'',travail.photos?travail.photos+(travail.photos>1?' photos':' photo'):'',m?.sansTexte?'':'la description'].filter(Boolean);
       el('droits').textContent='J’ai vérifié les droits et j’autorise l’envoi à Higgsfield des éléments suivants — '+envoyes.join(', ')+'.';
     } else if (fini) {
       el('aide').textContent=comparaison?'Déplace le curseur pour comparer au rush. Vérifie les contours et les mouvements à plusieurs instants.':'Regarde le plan en entier avant de l’utiliser.';
-    } else el('aide').textContent=etape==='devis'?'Le tarif sera vérifié juste avant la génération. Une modification bloque l’achat.':'';
+    } else el('aide').textContent=etape==='devis'?(devis.motif||'Tarif revérifié avant la commande.')+' Projet après ce devis · '+nombre(devis.apres)+' '+unite+(limite.plafond!=null?' sur '+nombre(limite.plafond):'')+
+      (limite.par_plan!=null?' · Plan '+nombre(devis.budget[parApi()?'usd':'credits'].engage_plan+devis.prix)+' sur '+nombre(limite.par_plan):''):lecture?'Tu peux fermer et retrouver le calcul dans Mes rendus.':'';
   }
   async function bilan(id) {
     try {etat=await appeler('etat');}
@@ -645,11 +814,14 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
     const creer=inscription('higgsfield',{ok:etat.compte_verifie},etat.liensAffilies,esc);
     el('inscription').innerHTML=creer;
     el('inscription').hidden=!creer;
+    pilotage.actualiser();
+    for(const x of etat.locaux??[])if(['fini','calcul'].includes(x.etat))etat.historique.push({...x,surPlace:true,prix:0,passage:{media:x.media,debut:x.debut,secondes:x.secondes}});
+    etat.historique.sort((a,b)=>b.date-a.date);
     if (etat.exemple) etat.historique.push({id:'exemple',etat:'fini',modele:'seedance25',secondes:5});
     champ('plan').innerHTML=option('','Mes rendus ('+etat.historique.length+')')+etat.historique.map(r=>{
-      const nom=etat.modeles.find(m=>m.id===r.modele)?.nom;
+      const nom=r.surPlace?r.nom:etat.modeles.find(m=>m.id===r.modele)?.nom;
       const date=new Date(r.date).toLocaleString('fr-FR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
-      return option(r.id,r.id==='exemple'?'Coucher de soleil · 5 s':(r.local?'Raccord':noms[r.etat])+' · '+nom+' · '+(r.passage?.media??'Plan')+' · '+date);
+      return option(r.id,r.id==='exemple'?'Coucher de soleil · 5 s':(r.surPlace?r.etat==='calcul'?'Calcul':'Local':r.local?'Raccord':noms[r.etat])+' · '+nom+' · '+(r.passage?.media??'Plan')+' · '+date);
     }).join('');
     champ('plan').value=id || '';
     el('plans').hidden=!etat.historique.length;
@@ -658,14 +830,14 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
       (i.media?i.media+' · '+temps(i.debut):'Nouveau plan')+' · '+i.consigne.slice(0,55))).join('');
   }
   function resume(r) {
-    const m=etat.modeles.find(m=>m.id===r.modele), p=r.passage;
+    const m=r.surPlace?r:etat.modeles.find(m=>m.id===r.modele), p=r.passage;
     const details=p ? `<small>ORIGINAL</small><strong>${esc(media(p.media)?.nom || p.media)}</strong>
       <span>${temps(p.debut)} → ${temps(p.debut+p.secondes)}</span>` : '';
     el('resume').innerHTML=`<small>${p?'RETOUCHE':'PLAN CRÉÉ'}</small><strong>${esc(m.nom)}</strong>
-      <span>${temps(p?.secondes??r.secondes)} · ${r.local?'Variante locale':r.acces==='cli'?'Compte Higgsfield':'API'}</span>${details}
+      <span>${r.mode==='photo'?'Image':temps(p?.secondes??r.secondes)} · ${r.surPlace?'Calcul local':r.local?'Variante locale':r.acces==='studio'?'Editing Room':r.acces==='cli'?'Compte Higgsfield':'API'}</span>${details}
       <small>À VÉRIFIER</small>
       <p>${p?'Observe les bords, les ombres et les points de contact. Vérifie que le mouvement reste naturel et que les visages sont préservés.':'Vérifie les détails, les mouvements et le cadrage.'}</p>
-      ${p?'<p>La piste sonore provient du rush. Le calque est muet pour éviter de doubler le son.</p>':''}`;
+      ${p?'<p>Le calque est muet. Si le rush contient du son, il reste sur le plan d’origine.</p>':''}`;
   }
 
   function reglerRaccord(options) {
@@ -729,6 +901,78 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
     el('photos').replaceChildren();el('photos').hidden=true;
     message();
   }
+  function choisirPassage(i) {
+    const id=i?.media??(val('media')||selection?.id||videos[0]?.id);
+    if(media(id))champ('media').value=id;
+    const debut=i?.debut??(selection?.id===id?selection.debut:num('debut'))??0;
+    return {debut,fin:debut+(i?.secondes??((selection?.id===id?selection.fin-debut:num('secondes'))||4))};
+  }
+  function versLocal(i=null) {
+    nettoyer();etape='choix';champ('proposition').value='';
+    champ('mode').value='local';
+    reglages(choisirPassage(i));
+    if(i?.local)locaux.appliquer(i);else locaux.modifier();
+    if(i?.parametres?.objet)message('Cadre le meuble à conserver, puis choisis un fond vide. Vérifie le contour sur toute la prise.');
+    commandes();
+    q('.hf-option').scrollTop=0;
+    if(!videos.length)message('Importe une vidéo pour lancer un effet local.');
+  }
+  function versDistant(i=null,option=null) {
+    if(etat.suivi.budget.mode==='local')return versLocal(i);
+    nettoyer();etape='choix';champ('proposition').value='';
+    const init=choisirPassage(i);
+    champ('mode').value=option?.mode??(val('media')?'zone':'plan');
+    champ('cadreEntier').checked=false;
+    if(option) {
+      champ('acces').value=option.acces;
+      images=[];champ('idee').value='libre';
+      champ('consigne').value=i?.description_proposee??'';
+    }
+    reglages(init);modeles(option?.modele);
+    if(option&&surRush())passage(init);
+    if(option) {
+      champ('qualite').value=option.qualite;
+      if(option.style)champ('styleHf').value=option.style;
+      message((option.motif?option.motif+'. ':'')+'Vérifie le modèle, le cadrage et la consigne. '+(i.alerte??''));
+    }
+    acces();commandes();q('.hf-option').scrollTop=0;
+  }
+  async function suivreLocal(id) {
+    if(!actif()||idLocal!==id)return;
+    try {
+      const r=await appeler('suivre-local',{id});
+      if(!actif()||idLocal!==id)return;
+      if(r.etat==='calcul'){
+        message('Calcul local · '+Math.round(r.progression*100)+' %');
+        minuteur=setTimeout(()=>suivreLocal(id),600);
+      } else if(r.etat==='fini'){
+        idLocal=null;
+        await occupation(async()=>{
+          await bilan(id);
+          const recu=etat.historique.find(r=>r.id===id);
+          if(!recu){etape='choix';throw new Error('Résultat local introuvable.');}
+          await ouvrirResultat(recu);
+        });
+      } else throw new Error(r.erreur||'Calcul local interrompu.');
+    } catch(e) {
+      if(actif()){etape='choix';idLocal=null;message(e.message,true);commandes();}
+    }
+  }
+  function demarrerLocal(id) {
+    v.pause();idLocal=id;etape='calcul';commandes();message('Préparation du calcul local…');
+    minuteur=setTimeout(()=>suivreLocal(id),550);
+  }
+  el('stop-local').onclick=async()=>{
+    if(!idLocal)return;
+    try{await appeler('arreter-local',{id:idLocal});}catch(e){message(e.message,true);}
+  };
+  el('refuser').onclick=()=>occupation(async()=>{
+    if(travail?.id)await appeler('abandonner',{id:travail.id,refuser:true});
+    else if(val('proposition'))await appeler('refuser-idee',{idee:val('proposition'),confirmer:true});
+    travail=null;modifier();champ('proposition').value='';
+    await bilan();
+    message('Demande refusée. Aucune génération lancée.');
+  });
   function modifier() {
     const brouillon=travail?.id;
     if (brouillon && ['local','devis','interrompu'].includes(etape)) appeler('abandonner',{id:brouillon}).catch(()=>{});
@@ -741,7 +985,9 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
   }
   async function ouvrirResultat(r,vue=null) {
     if (!r) return modifier();
+    pilotage.fermer();
     nettoyer();
+    if(r.surPlace&&r.etat==='calcul')return demarrerLocal(r.id);
     resultat=r;champ('plan').value=r.id;resume(r);
     if (r.etat!=='fini') {
       if (r.etat==='attente') {
@@ -758,15 +1004,30 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
       }
       return;
     }
-    const url=await local(r.id,'plan');
+    const url=await local(r.id,r.surPlace?'local':'plan');
     if (!actif()) return;
     etape='fini';
-    const configuration=r.passage?await appeler('raccord',{id:r.id}).catch(()=>null):null;
+    if(r.effet==='copie') {
+      cible=null;
+      montrer(url,'Copie muette · '+r.id.slice(0,6));
+      message('Vérifie le cadre puis choisis « Afficher le fichier ». Aucun envoi. Pour reprendre la retouche, importe-la dans les médias et choisis « Retour » avec cette copie.');
+      return;
+    }
+    if(r.mode==='photo') {
+      montrer(null,'Décor prêt à utiliser');
+      const img=document.createElement('img');img.src=url;img.alt='Décor généré';img.className='fx-photo';
+      el('vide').replaceChildren(img);
+      message('Ajoute cette image aux rushs, puis choisis-la comme fond dans le calcul local.');
+      return;
+    }
+    const configuration=r.surPlace?{source:true}:r.passage?await appeler('raccord',{id:r.id}).catch(()=>null):null;
     if (!actif()) return;
     const m=configuration?.source ? media(r.passage.media) : null;
-    if (m) reglerRaccord(configuration.reglages);
-    cible=m?cibleHiggsfield(segments(),r.passage,selection?.plan):null;
-    montrer(url,m?'Avant / après':'Plan enregistré',false,m?.id,vue);
+    if (m) reglerRaccord(configuration.reglages??null);
+    const independant=['reframe','masque','sam3','profondeur'].includes(r.modele)||r.effet==='recadrer';
+    el('detail').hidden=false;
+    cible=m&&!independant?cibleHiggsfield(segments(),r.passage,selection?.plan):null;
+    montrer(url,m&&!independant?'Avant / après':'Plan enregistré',false,independant?null:m?.id,vue);
     if (r.passage && !m) return message('Le rush ou la génération d’origine est indisponible. Ce plan reste consultable et importable.',true);
     message(cible?'Pose un calque muet sur le plan '+cible.plan+' ou garde la retouche dans les rushs.':
       r.passage?'Pour superposer directement la retouche, ouvre le plan correspondant à vitesse normale.':'Plan disponible sur cet ordinateur.');
@@ -796,27 +1057,67 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
   async function importer(appliquer) {
     const r=resultat;
     if (!r.importe) {
-      const ajout=await appeler('importer',{id:r.id});
+      const ajout=await appeler(r.surPlace?'importer-local':'importer',{id:r.id});
       await rafraichir();
       if (!actif() || !media(ajout.media)) throw new Error('Rouvre la vidéo pour vérifier l’import.');
       r.importe=ajout.media;
       if (!ajout.source && r.passage) {cible=null;reglerRaccord(null);}
+      const nouveau=media(r.importe);
+      if(nouveau?.type==='image'&&!photos.some(x=>x.id===nouveau.id)) {
+        photos.push(nouveau);champ('image').insertAdjacentHTML('beforeend',choix([nouveau]));
+        locaux.changerMedias();champ('fondLocal').value=nouveau.id;
+      }
     }
     if (appliquer) {
-      const source=await appeler('raccord',{id:r.id});
+      const source=r.surPlace?{source:(await appeler('suivre-local',{id:r.id})).etat==='fini'}:await appeler('raccord',{id:r.id});
       if (!source.source || !actif()) throw new Error('La source a changé, aucun calque posé.');
       const actuelle=cibleHiggsfield(segments(),r.passage,selection?.plan);
       if (!actuelle || actuelle.signature!==cible?.signature) throw new Error('Le plan a changé. La retouche reste dans les rushs.');
-      poser(r.importe,cible);fermeture=true;
+      poser(r.importe,cible,r.surPlace?r.nom:'Higgsfield');fermeture=true;
     } else message('Plan ajouté aux rushs sous le numéro '+r.importe+'.');
   }
   el('importer').onclick=()=>occupation(()=>importer(false));
-  el('fichier').onclick=()=>occupation(()=>appeler('montrer',{id:resultat.id}));
+  el('controle-effet').onclick=()=>occupation(async()=>{
+    if(!resultat?.id||!comparaison)return;
+    const id=resultat.id;
+    v.pause();message('Comparaison avec le rush sur cet ordinateur…');
+    const r=await appeler('controler',{id,zone:mesure.debut,finZone:mesure.fin,cache:val('mesure')==='cache'});
+    if(!actif()||resultat?.id!==id)return;
+    const instant=r.couleur?.maximum>r.maximum?r.couleur.instant_s:r.instant_s;
+    if(longueur>0)positionner((r.instants_figes_s[0]??instant)/longueur);
+    el('controle-effet').title=r.limites;
+    message(r.texte);
+  });
+  el('fichier').onclick=()=>occupation(()=>appeler('montrer',{id:resultat.id,local:!!resultat.surPlace}));
   el('poser').onclick=async()=>{await occupation(()=>importer(true));if(fermeture)fermerFeuille();};
-  el('modifier').onclick=modifier;
+  el('modifier').onclick=()=>{
+    if(etape!=='fini'||!resultat?.surPlace||!resultat.modifiable)return modifier();
+    const id=resultat.id;
+    return occupation(async()=>{
+      const a=await appeler('suivre-local',{id,reglages:true});
+      if(!actif()||resultat?.id!==id)return;
+      versLocal(a);
+      locaux.restaurer(a);
+      cadres={debut:a.zone,fin:a.finZone};
+      outil('debut');
+      message('Réglages et contours repris. Le prochain calcul créera une variante. Le premier rendu reste disponible.');
+    });
+  };
   async function preparer() {
     v.pause();message('Préparation sur cet ordinateur…');
+    if(surPlace()) {
+      if(locaux.aide(cadres))throw new Error(locaux.aide(cadres));
+      const r=await appeler('calcul-local',locaux.donnees(cadres));
+      if(actif())demarrerLocal(r.id);
+      return;
+    }
     const donnees=Object.fromEntries(['acces','mode','modele','cadre','media','consigne','qualite','forme'].map(n=>[n,val(n)]));
+    if(val('proposition'))donnees.idee=val('proposition');
+    if(val('styleHf'))donnees.style=val('styleHf');
+    if(!surRush())delete donnees.media;
+    if(val('mode')==='clip') {
+      donnees.debut=num('debut');donnees.plan_complet=champ('cadreEntier').checked;
+    }
     if (estZone()) {
       donnees.zone=cadres.debut;donnees.finZone=cadres.fin;donnees.protection=cadres.protection;
       donnees.fondu=num('fondu');donnees.debut=num('debut');
@@ -835,7 +1136,7 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
     etape='local';champ('accord').checked=false;
     montrer(url,url?'Extrait muet · avant envoi':'Éléments à envoyer');
     if (!url) {
-      el('vide').innerHTML='<strong>Plan de '+temps(travail.secondes)+' · '+esc(val('cadre'))+'</strong><small></small>';
+      el('vide').innerHTML='<strong>'+(travail.mode==='photo'?'Décor fixe':'Plan de '+temps(travail.secondes))+' · '+esc(val('cadre'))+'</strong><small></small>';
       el('vide').querySelector('small').textContent=val('consigne');
     }
     el('photos').replaceChildren(...refs);el('photos').hidden=!refs.length;
@@ -851,7 +1152,9 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
         if (actif()) el('inscription').hidden=true;
         etape='devis';
         const solde=(devis.espace?' · '+devis.espace:'')+(devis.disponible!=null?' · '+nombre(devis.disponible)+' '+devis.unite+' disponibles':'');
-        message((devis.bareme?'Barème avant remises · ':'Devis · ')+nombre(devis.prix)+' '+devis.unite+solde+'. Aucune génération lancée.',!devis.suffisant);
+        const montant=devis.budget[parApi()?'usd':'credits'];
+        const apres=montant.plafond==null||!devis.suffisant?'':' Reste après accord · '+nombre(Math.max(0,montant.plafond-devis.apres))+' '+devis.unite+'.';
+        message((devis.bareme?'Barème avant remises · ':'Devis · ')+(modele()?.nom??'Higgsfield')+' · 1 rendu · '+nombre(devis.prix)+' '+devis.unite+solde+'.'+apres+' Aucune génération lancée.',!devis.suffisant);
       } catch(e) {etape='interrompu';throw e;}
       return;
     }
@@ -879,12 +1182,20 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
   };
   function reprendreIdee(i) {
     if (!i) return;
-    champ('mode').value=i.media?'zone':'plan';
+    pilotage.fermer();
+    champ('mode').value=i.mode??(i.media?'zone':'plan');
+    if(i.acces)champ('acces').value=i.acces;
+    if(i.cadre)champ('cadre').value=i.cadre;
+    champ('proposition').value=i.id;
     champ('idee').value='libre';
     if (i.media) champ('media').value=i.media;
     champ('secondes').value=i.secondes;
     reglages({debut:i.debut,fin:i.debut+i.secondes});
     modeles(i.modele);
+    if(i.media)passage({debut:i.debut,fin:i.debut+i.secondes});
+    if(i.qualite)champ('qualite').value=i.qualite;
+    if(i.style)champ('styleHf').value=i.style;
+    acces();
     champ('consigne').value=i.consigne;
     images=i.images.filter(id=>photos.some(m=>m.id===id));references();
     if (i.zone) {cadres={debut:i.zone,fin:i.finZone,protection:i.protection};apercuCadres();}
@@ -908,7 +1219,10 @@ export async function ouvrirHiggsfield({feuille,fermerFeuille,api,esc,urlMedia,r
       if (style.sheet) cadrer();
       else style.addEventListener('load',cadrer,{once:true});
     }
-    if (idee) reprendreIdee(idee);
+    if (etat.suivi.budget.mode==='local'&&projet)versLocal();
+    else if (idee) reprendreIdee(typeof idee==='string'?etat.idees.find(i=>i.id===idee):idee);
+    const suggerer=etat.suivi.budget.mode==='intelligent'||etat.conseil.effets.some(x=>!selection||!x.media||x.media===selection.id);
+    if(!connexion&&projet&&(conseils||!idee&&suggerer&&etat.suivi.budget.suggestions!==false))pilotage.conseiller();
     else if (etat.exemple && !projet) await ouvrirResultat(etat.historique.find(r=>r.id==='exemple'));
   });
 }

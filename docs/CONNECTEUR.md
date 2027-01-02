@@ -87,6 +87,21 @@ Ton IA peut aussi lire les dates du projet avec `lire_calendrier_publication` et
 
 ## Préparer un effet spécial
 
+Dans `faire_le_point`, lis `effets` pour les besoins repérés, les plafonds et la prochaine action. L’analyse se fait dans le projet actif. Avec la liste compacte, cherche le nom par `chercher_outils` puis utilise `utiliser_outil`.
+
+| Commande | Utilisation |
+| --- | --- |
+| `inventorier_effets` | Voir les moteurs locaux, les modèles intégrés et les accès à vérifier. `catalogue: true` inclut la liste CLI si la personne l’a déjà vérifiée. |
+| `preparer_effets` | Étudier le storyboard, le brief et une intention. Comparer les coûts indicatifs et une solution locale. `essais` simule plusieurs tentatives. `suite` indique le prochain `decalage`. |
+| `creer_effet_local` | Préparer une retouche sur une copie. Pour un décor, un fond vert, un effacement fixe ou une palette, `apercu: true` renvoie une image au client MCP. Omettre ce champ pour calculer tout le passage. |
+| `suivre_effets` | Vérifier le budget et l’état d’un rendu ou d’une proposition. `attendre_s` attend un changement, jusqu’à 45 s. Sur un rendu local modifiable, `reglages: true` fournit les réglages à reprendre. |
+| `arreter_effet_local` | Interrompre un calcul local. |
+| `controler_effet` | Vérifier le son, la durée, la lumière et les couleurs RVB sur des images réduites. `zone` et `finZone` permettent de suivre un détail en ligne droite. Vérifie aussi le rendu à l’œil. |
+| `importer_effet_local` | Ajouter une copie terminée dans les médias, sans la poser ni remplacer le rush. |
+| `proposer_effet_higgsfield` | Déposer une proposition locale et donner à la personne la prochaine action. |
+
+Le mode **Intelligent** est le choix de départ. Le MCP ne valide jamais le transfert ou l’achat et ne relève aucun plafond. La personne règle ces limites dans **VFX → Budget**. Si les images doivent rester exclusivement sur la machine, évite de les demander par MCP à un client distant. [Essayer le plan du canapé](ESSAI-VFX-CANAPE.md).
+
 Demande « Repère un passage de dos et prépare le remplacement du sac avec les photos du projet. » L’outil `proposer_effet_higgsfield` laisse un brouillon dans **Habiller → Effets → Higgsfield → Propositions**. Il peut préciser le passage, les cadres de début et de fin, une zone à protéger et les photos de référence.
 
 Relis le brouillon dans [l’atelier Higgsfield](HIGGSFIELD.md). Seule la fenêtre permet d’autoriser le transfert des éléments et de confirmer ensuite le prix de la génération. Tu peux reprendre les contours et les couleurs localement avant de poser un calque sur le plan.
