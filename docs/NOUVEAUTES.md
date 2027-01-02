@@ -1,5 +1,10 @@
 # Dérush — ce qui est nouveau, version après version
 
+**16.6.1 — Suivi des publications.** Retrouve le reçu dès que le dernier Reel part.
+
+- Si tu regardes les **Programmés**, le calendrier te montre le résultat du dernier envoi. Ouvre la ligne pour voir le Reel ou le point à vérifier.
+- Si le Reel est prêt, Dérush l’envoie dès sa première vérification à partir de l’heure choisie. Un contrôle juste avant cette heure ne retarde plus l’envoi.
+
 **16.6.0 — Calendrier de publication.** Choisis quand Dérush publiera tes Reels sur Instagram.
 
 - Depuis le montage, ouvre **Outils → Calendrier de publication**. Place un Reel ou quatre variantes d’un même sujet, une par semaine. Retrouve aussi tes dates dans **Avant de publier**.

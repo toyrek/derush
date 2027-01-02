@@ -114,7 +114,34 @@ export async function ouvrirCalendrierPublication(o){
     const programmes=donnees.lignes.filter(x=>actifs.includes(x.etat)).length;
     preciser(n?pluriel(n,'vidéo sélectionnée','vidéos sélectionnées')+' · Aucun envoi avant confirmation':
       programmes?pluriel(programmes,'envoi programmé','envois programmés')+' · Garde Dérush ouvert et l’ordinateur éveillé.':
-      'Aucun envoi programmé. Les dates restent modifiables.');
+      filtre==='publie'&&affichees().length?'Ouvre une publication pour consulter son reçu.':
+      filtre==='alerte'&&affichees().length?'Ouvre une publication pour voir ce qui reste à vérifier.':
+      'Aucun envoi programmé.');
+  }
+  // Quand le dernier envoi quitte « Programmés », garder son résultat sous
+  // les yeux. Un autre jour ou une autre sélection ne doit pas bouger.
+  async function actualiser(manuel=false){
+    const revision=donnees.revision,avant=filtre,date=choisi;
+    const suivis=new Set(affichees().filter(x=>actifs.includes(x.etat)||x.etat==='incertain').map(x=>x.id));
+    await charger(manuel);
+    if(!edition()||(!manuel&&(ecran!=='liste'||revision===donnees.revision)))return;
+    let resultat;
+    if(avant===filtre&&date===choisi&&['prevu','alerte'].includes(filtre)&&!affichees().length){
+      const fins=visible().filter(x=>suivis.has(x.id)&&(x.etat==='publie'||alertes.includes(x.etat)));
+      if(fins.length){
+        const incidents=fins.filter(x=>alertes.includes(x.etat));
+        filtre=incidents.length===0?'publie':incidents.length===fins.length?'alerte':'tous';
+        resultat=incidents[0]??fins.at(-1);
+      }
+    }
+    liste({garder:true});
+    if(resultat){
+      const ligne=Array.from(corps.querySelectorAll('[data-ligne]')).find(el=>el.dataset.ligne===resultat.id);
+      ligne?.scrollIntoView({block:'nearest'});
+      const erreur=resultat.etat!=='publie';
+      preciser(libelleTitre(resultat)+' · '+etats[resultat.etat]+(erreur?' · Ouvre la ligne pour vérifier.':
+        resultat.compte?' sur @'+resultat.compte:''),erreur);
+    }
   }
   function liste({garder=false}={}){
     const defilement=garder?$('.calpub-flux')?.scrollTop??0:0;
@@ -290,7 +317,8 @@ export async function ouvrirCalendrierPublication(o){
   function relecture(r){
     preuve=r;
     const essai=r.mode==='essai';
-    const nom=essai?'Reels d’essai':'Reels classiques';
+    const seul=r.lignes.length===1;
+    const nom=seul?destinations[r.mode]:essai?'Reels d’essai':'Reels classiques';
     page('confirmation',`<div class="calpub-contenu calpub-relecture">
       <h4>${nom} · @${esc(r.compte)}</h4><p>${explication(r.mode)}</p>
       <div class="calpub-a-relire">${r.lignes.map((x,i)=>`<details ${r.lignes.length===1?'open':''}>
@@ -302,10 +330,10 @@ export async function ouvrirCalendrierPublication(o){
       <div class="calpub-bloc"><b>Garde Dérush ouvert, l’ordinateur éveillé et connecté à Internet.</b>
         <p>Le transfert peut commencer 10 min avant l’heure. Si Dérush a plus de 5 min de retard, tu devras choisir un nouveau créneau. Tu peux déprogrammer jusqu’à la demande finale de publication.</p>
         <p>${r.relais?'':'Dérush téléchargera le relais Cloudflare au premier transfert. '}Meta récupérera le MP4 et sa couverture par des liens temporaires transmis à Treg et Meta via Cloudflare. Toute personne disposant d’un lien peut lire ce fichier pendant le transfert.</p></div>
-      <label class="calpub-case"><input type="checkbox" id="calpub-accord">Je valide le compte @${esc(r.compte)}, les ${pluriel(r.lignes.length,'vidéo','vidéos')}, les légendes, les dates et le transfert.
+      <label class="calpub-case"><input type="checkbox" id="calpub-accord">Je valide le compte @${esc(r.compte)}, ${seul?'cette vidéo, sa légende et sa date':'les '+r.lignes.length+' vidéos, leurs légendes et leurs dates'}. J’autorise le transfert.
       ${essai?'Je choisis le mode Essai sans partage automatique à tous.':'Je choisis une publication classique dans le fil de mes abonnés.'}</label></div>`,
       bouton('programmer',essai?'Programmer '+pluriel(r.lignes.length,'essai'):'Programmer '+pluriel(r.lignes.length,'Reel classique','Reels classiques'),'principal','disabled'),
-      'La confirmation activera les envois.');
+      seul?'La confirmation activera cet envoi.':'La confirmation activera les envois.');
     const montrer=(el,i)=>{const zone=$('[data-lecteur="'+i+'"]');if(el.open){if(!zone.querySelector('video'))zone.innerHTML=lecteur(r.lignes[i]);}
       else{zone.querySelector('video')?.pause();zone.replaceChildren();}};
     f.querySelectorAll('.calpub-a-relire details').forEach((el,i)=>{el.addEventListener('toggle',()=>montrer(el,i));if(el.open)montrer(el,i);});
@@ -370,7 +398,7 @@ export async function ouvrirCalendrierPublication(o){
     if(action==='lien'&&/^https:\/\/www\.instagram\.com\/reel\/[A-Za-z0-9_-]+\/?$/.test(lecture.lien))return o.lien(lecture.lien);
     if(action==='actualiser'||action==='recu'){
       if(action==='recu')await appel('recu',{id:lecture.id});
-      await charger(true);if(edition())liste({garder:true});return;
+      return actualiser(true);
     }
     if(action==='vider'||action==='essais-visibles'){
       selection.clear();
@@ -483,10 +511,7 @@ export async function ouvrirCalendrierPublication(o){
     if(!edition()||occupe||ecran!=='liste'||!donnees.lignes.some(x=>actifs.includes(x.etat)))return;
     if(Date.now()-derniereLecture<4000)return;
     derniereLecture=Date.now();
-    garder(async()=>{
-      const v=donnees.revision;await charger();
-      if(edition()&&ecran==='liste'&&donnees.revision!==v)liste({garder:true});
-    });
+    garder(()=>actualiser());
   },5000);
   f.avantFermeture=()=>{
     if(occupe){preciser('Attends la fin de la vérification.');return false;}

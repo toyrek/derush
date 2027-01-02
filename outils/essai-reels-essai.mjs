@@ -355,10 +355,20 @@ async function interfaceReels(P,video,maison){
     reseaux:{instagram:{legende:'Une rencontre en cuisine',hashtags:['#recette'],moment:{},couverture:{},conseils:[]}}}));
   const ctx={P:essai,app:false,natif:false,file:new FileDAttente(),projetVivant:d=>path.resolve(d)===essai.racine?essai:null};
   const {creerCalendrier}=await import('../lib/calendrier-publication.mjs');
-  const calendrier=creerCalendrier({support:path.join(T,'dates'),connexion:()=>({
+  const recuDiffere=process.argv.includes('--recu-differe');
+  let horloge,transferts=0,lectures=0;
+  const departs=[];
+  const calendrier=creerCalendrier({support:path.join(T,'dates'),maintenant:()=>horloge??Date.now(),connexion:()=>({
     profil:async()=>({id:'123456789012345',nom:'atelier.test'}),quota:async()=>({utilise:0,limite:50}),
-    confirmerCompte:async()=>{}
-  }),ouvrir:async()=>{throw Error('Transfert interdit pendant cet essai.');}});
+    confirmerCompte:async()=>{},verifierAbsence:async()=>{},
+    preparer:async x=>{assert.equal(x.mode,'essai');transferts++;return '17911111111111111';},
+    etat:async()=>departs.length?'PUBLISHED':'FINISHED',
+    publier:async x=>{assert.equal(x.mode,'essai');departs.push(horloge);return '18111111111111111';},
+    recu:async()=>{
+      if(++lectures===1&&recuDiffere)throw Error('La lecture du reçu a été interrompue.');
+      return {fil:false,publie_le:new Date(horloge).toISOString(),lien:'https://www.instagram.com/reel/Exemple/'};
+    }
+  }),ouvrir:async()=>({complet:()=>true,fermer:async()=>{}}),inscrire:()=>{}});
   const {serveur}=await demarrerServeur(ctx,{port:0,calendrier:{...calendrier,signe:()=>{}}});
   const base='http://127.0.0.1:'+serveur.address().port;
   const port=await portLibreIci();
@@ -560,6 +570,7 @@ async function interfaceReels(P,video,maison){
     await clic('#calpub-accord-cle');await commande('relier');
     await attendre(q('[data-choix]:checked'));
     await commande('relire');await attendre(q('#calpub-accord'));
+    assert.match(await js(q('#calpub-accord')+'.parentElement.textContent'),/cette vidéo, sa légende et sa date/);
     assert(await js(q(boutonDate('programmer'))+'.disabled'));
     assert.equal(dates()[0].etat,'brouillon');
     await clic('#calpub-accord');await commande('programmer');
@@ -570,6 +581,32 @@ async function interfaceReels(P,video,maison){
     await commande('cocher-retrait');await commande('confirmer-retrait');
     await attendre(q('[data-etat="brouillon"]'));
     assert.equal(dates()[0].etat,'brouillon');
+    assert.equal(transferts,0);
+    await commande('essais-visibles');await commande('relire');await attendre(q('#calpub-accord'));
+    await clic('#calpub-accord');await commande('programmer');
+    await attendre(q('[data-etat="programme"]'));
+    assert.equal(await js(q('#calpub-filtre')+'.value'),'prevu');
+    const heure=dates()[0].quand;
+    horloge=heure-600000;await calendrier.examiner();
+    assert.equal(dates()[0].etat,'pret',dates()[0].message);
+    assert.equal(transferts,1);
+    horloge=heure-1;calendrier.signe();
+    assert.deepEqual(departs,[]);
+    horloge=heure;calendrier.signe();
+    if(recuDiffere){
+      await attendre(q('[data-etat="incertain"]'));
+      assert.equal(await js(q('#calpub-filtre')+'.value'),'alerte');
+      await commande('detail');await commande('recu');
+      console.log('✓ Une coupure montre « À vérifier ». La nouvelle lecture ne republie rien.');
+    }
+    await attendre(q('[data-etat="publie"]'));
+    assert.deepEqual(departs,[heure]);
+    assert.equal(lectures,recuDiffere?2:1);
+    assert.equal(await js(q('#calpub-filtre')+'.value'),'publie');
+    assert.match(await js(q('.calpub-pied [role=status]')+'.textContent'),/Publié sur @atelier\.test/);
+    await commande('detail');await attendre(q(boutonDate('lien')));
+    assert.equal(dates()[0].lien,'https://www.instagram.com/reel/Exemple/');
+    console.log('✓ Départ simulé au premier signe de vie à l’heure prévue et reçu visible après le dernier envoi.');
     await commande('fermer');
     await clic('#b-calendrier');await attendre(q(boutonDate('serie')));
     await commande('serie');

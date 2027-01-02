@@ -68,6 +68,7 @@ const {Projet} = await lib('projet.mjs');
 const {WINDOWS, envPowerShell} = await lib('plateforme.mjs');
 const {FileDAttente, FFMPEG} = await lib('outils.mjs');
 const {demarrerServeur, cleFenetre, forceDemandee, suivreFenetres} = await lib('serveur.mjs');
+const {creerCalendrier} = await lib('calendrier-publication.mjs');
 const SOURCE = fs.readFileSync(path.join(D, 'lib', 'serveur.mjs'), 'utf8');
 const APP = fs.readFileSync(path.join(D, 'public', 'app.js'), 'utf8');
 
@@ -117,7 +118,9 @@ try {
     return ctx;
   };
   const ctx = nouveauCtx();
-  ({serveur} = await demarrerServeur(ctx, {port: 0}));
+  const calendrier = creerCalendrier();
+  let transfert = false;
+  ({serveur} = await demarrerServeur(ctx, {port: 0, calendrier: {...calendrier, occupe: () => transfert || calendrier.occupe()}}));
   // Le banc gèle parfois ce programme plus de cinq secondes d'affilée (PowerShell lit la corbeille de Windows). Le
   // serveur, qui tourne dans le même programme, refermait alors sa connexion au repos à l'instant où la demande suivante
   // la reprenait : « fetch failed », et les essais s'arrêtaient là. Une vraie fenêtre, elle, renvoie sa demande.
@@ -437,7 +440,15 @@ try {
   await api('DELETE', `/api/enregistrements/${r.j?.id}`);
   const apresPrise = (await fetch(`${base}/api/ping`).then((x) => x.json())).occupe;
   essai('/api/ping dit « occupé » pendant une prise de voix (la fenêtre qui se ferme ne coupe plus la prise)', avantPrise === false && pendantPrise === true && apresPrise === false, {avantPrise, pendantPrise, apresPrise});
-  essai('la mise à jour et /api/ping comptent les travaux du PC, la corbeille vérifie aussi le carnet du projet', /const travailEnCours = \(\) => .*claudeTravaille\(\).*conseilEnCours\(\).*publicationEnCours\(\).*enregistrementEnCours\(\)/.test(SOURCE) && SOURCE.includes('travailEnCours() || carnets.occupe()') && SOURCE.includes('if (travailSurPC()) throw new Error') && SOURCE.includes('occupe: travailSurPC()') && SOURCE.includes('if (carnets.occupeProjet(d))'));
+  transfert = true;
+  const pendantTransfert = (await api('GET', '/api/ping')).j?.occupe;
+  const relance = await api('POST', '/api/connexions/maj/redemarrer', {});
+  transfert = false;
+  const apresTransfert = (await api('GET', '/api/ping')).j?.occupe;
+  essai('un transfert du calendrier garde le PC occupé et empêche le redémarrage jusqu’à la fin',
+    apresPrise === false && pendantTransfert === true && relance.code === 400 && /travail est en cours/.test(relance.j?.erreur ?? '') && apresTransfert === false,
+    {pendantTransfert, relance, apresTransfert});
+  essai('les travaux du PC incluent les carnets et la corbeille vérifie celui du projet', /const travailEnCours = \(\) => .*claudeTravaille\(\).*conseilEnCours\(\).*publicationEnCours\(\).*enregistrementEnCours\(\)/.test(SOURCE) && /const travailSurPC = \(\) => [^;]*travailEnCours\(\)[^;]*carnets\.occupe\(\)/.test(SOURCE) && SOURCE.includes('if (carnets.occupeProjet(d))'));
 
   titre('Connexions : Gemini');
   r = await api('POST', '/api/connexions/gemini/action-qui-n-existe-pas', {});

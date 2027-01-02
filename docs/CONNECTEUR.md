@@ -81,7 +81,9 @@ La porte n’écoute que ton ordinateur. Un agent qui tourne sur les machines de
 
 Demande par exemple « À partir de mes Reels les plus vus, quelle autre ouverture testerais-tu sur cette vidéo ? ». Ton IA peut proposer une idée concrète avec `preparer_reels_essai`, à partir de la timeline ou du MP4 choisi. Elle lit les résultats disponibles dans cet espace et suggère un calendrier sur quatre semaines.
 
-Après ton accord, `creer_variante_reel` ouvre une nouvelle vidéo modifiable dans la fenêtre. Tu gardes l’original. Si le montage a changé, ton IA doit relire la référence. Les deux outils laissent la publication et la programmation entre tes mains. Le [guide des Reels d’essai](REELS-ESSAI.md) détaille les variantes, les mesures et les possibilités de diffusion.
+Après ton accord, `creer_variante_reel` ouvre une nouvelle vidéo modifiable dans la fenêtre. Tu gardes l’original. Si le montage a changé, ton IA doit relire la référence.
+
+Ton IA peut aussi lire les dates du projet avec `lire_calendrier_publication` et en ajouter en brouillon avec `proposer_calendrier_publication`. Pour activer les envois, vérifie le compte, les vidéos et les dates dans **Outils → Calendrier de publication** puis confirme la sélection dans Dérush. Le [guide des Reels d’essai](REELS-ESSAI.md) détaille les variantes, les mesures et les possibilités de diffusion.
 
 ## Préparer un effet spécial
 
